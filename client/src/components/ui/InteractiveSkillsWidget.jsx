@@ -6,6 +6,12 @@ import { playTick } from '../../utils/audio';
 import { ScrollWriteText } from '../common/ScrollWriteText';
 import { TechLogo } from '../common/TechLogos';
 import { useInView } from '../../hooks/useInView';
+import {
+  formatEditorialString,
+  DEFAULT_SKILLS_EYEBROW,
+  DEFAULT_SKILLS_HEADING,
+  resolveSkillsHeading
+} from '../../utils/editorialText';
 
 try {
   gsap.registerPlugin(ScrollTrigger);
@@ -270,7 +276,7 @@ export const getSkillVisuals = (item) => {
 };
 
 const getCanonicalCategoryColor = (name, customColor) => {
-  if (customColor && customColor !== '#d4af37' && customColor !== '#e8c547') return customColor;
+  if (customColor && typeof customColor === 'string' && customColor.trim()) return customColor.trim();
   const n = String(name || '').toLowerCase();
   if (/front/i.test(n)) return '#38bdf8'; // Sky Cyan
   if (/back/i.test(n)) return '#4ade80'; // Emerald Green
@@ -307,7 +313,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
         const mappedItems = visibleItems.map((item, iIdx) => {
           const name = item.name || '';
           const normKey = normalizeSkillKey(name);
-          const brandColor = SKILL_PILL_COLORS[normKey] || (item.color && item.color !== '#e8c547' && item.color !== '#d4af37' ? item.color : catColor);
+          const brandColor = SKILL_PILL_COLORS[normKey] || (item.color && typeof item.color === 'string' && item.color.trim() ? item.color.trim() : catColor);
           return {
             id: item.id || `skill-${catId}-${iIdx}`,
             name,
@@ -328,10 +334,11 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
       });
     }
 
-    // Baseline fallbacks matching skills-pro.html exactly
+    // Respect Admin CMS categories strictly once configured (no resurrecting deleted/hidden baseline items)
+    const hasCmsSkills = Array.isArray(appState?.skills) && appState.skills.length > 0;
     const findCategory = (regex, fallback) => {
       const match = allCategories.find((c) => regex.test(c.name || ''));
-      if (match && Array.isArray(match.items) && match.items.length > 0) {
+      if (match) {
         const resolvedName = (match.name && typeof match.name === 'string' && match.name.trim())
           ? match.name.trim()
           : fallback.name;
@@ -340,7 +347,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           : ((match.description && typeof match.description === 'string' && match.description.trim())
             ? match.description.trim()
             : fallback.subtitle);
-        const resolvedColor = (match.color && typeof match.color === 'string' && match.color.trim() && match.color !== '#d4af37' && match.color !== '#e8c547')
+        const resolvedColor = (match.color && typeof match.color === 'string' && match.color.trim())
           ? match.color.trim()
           : fallback.color;
 
@@ -351,6 +358,9 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           subtitle: resolvedSubtitle,
           color: resolvedColor
         };
+      }
+      if (hasCmsSkills) {
+        return { ...fallback, items: [] };
       }
       return fallback;
     };
@@ -620,7 +630,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
               mode="scramble"
               scrambleDuration={20}
             >
-              {(ui.homeSkillsEyebrow || '02 · TECHNICAL CAPABILITIES').replace(/^03\b/, '02')}
+              {(ui.homeSkillsEyebrow || DEFAULT_SKILLS_EYEBROW).replace(/^03\b/, '02')}
             </ScrollWriteText>
             <ScrollWriteText
               as="h2"
@@ -629,7 +639,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
               stagger={0.038}
               highlightWords={['Tech', 'Stack']}
             >
-              Skills & *Tech Stack*
+              {formatEditorialString(resolveSkillsHeading(ui.homeSkillsHeading), DEFAULT_SKILLS_HEADING)}
             </ScrollWriteText>
           </div>
 
@@ -705,7 +715,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
         {/* 3-Tier Pipeline Container */}
         <div className="skills-flow-pipeline">
           {/* Layer 1: Frontend */}
-          {frontendCat && (
+          {frontendCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-frontend"
               style={{ '--c': frontendCat.color || '#38bdf8' }}
@@ -734,7 +744,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           </FlowLink>
 
           {/* Layer 2: Backend */}
-          {backendCat && (
+          {backendCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-backend"
               style={{ '--c': backendCat.color || '#4ade80' }}
@@ -763,7 +773,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           </FlowLink>
 
           {/* Layer 3: Databases */}
-          {databasesCat && (
+          {databasesCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-databases"
               style={{ '--c': databasesCat.color || '#22c55e' }}
@@ -789,7 +799,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
         {/* Base Grid: Languages, Tools, Problem Solving, + Extra CMS Categories */}
         <div className="flow-base">
           {/* Base Card 1: Languages */}
-          {languagesCat && (
+          {languagesCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-languages"
               style={{ '--c': languagesCat.color || '#818cf8' }}
@@ -809,7 +819,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           )}
 
           {/* Base Card 2: Tools */}
-          {toolsCat && (
+          {toolsCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-tools"
               style={{ '--c': toolsCat.color || '#f05133' }}
@@ -829,7 +839,7 @@ export function SkillsSection({ isStandalonePage = false, showCta = false, onCta
           )}
 
           {/* Base Card 3: Problem Solving */}
-          {problemSolvingCat && (
+          {problemSolvingCat?.items?.length > 0 && (
             <LayerCard
               id="flow-layer-dsa"
               style={{ '--c': problemSolvingCat.color || '#a78bfa' }}

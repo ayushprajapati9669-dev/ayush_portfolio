@@ -60,11 +60,11 @@ export function validateProjectForm({ title, category, shortDescription, technol
   if (!technologies || !String(technologies).trim()) {
     errors.technologies = 'Please specify at least one technology.';
   }
-  if (!isValidUrl(liveDemoUrl)) {
+  if (liveDemoUrl && String(liveDemoUrl).trim() && !isValidUrl(liveDemoUrl)) {
     errors.liveDemoUrl = 'Valid Live Demo URL starting with https:// or http:// is required.';
   }
-  if (!isValidUrl(githubUrl)) {
-    errors.githubUrl = 'Valid GitHub repository URL is required.';
+  if (githubUrl && String(githubUrl).trim() && !isValidUrl(githubUrl)) {
+    errors.githubUrl = 'Valid GitHub repository URL starting with https:// or http:// is required.';
   }
   if (!thumbnailUrl || !String(thumbnailUrl).trim()) {
     errors.thumbnailUrl = 'Please upload a project cover image or enter an image URL.';

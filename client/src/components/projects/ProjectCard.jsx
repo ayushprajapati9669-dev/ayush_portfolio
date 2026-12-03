@@ -127,15 +127,16 @@ export function ProjectCard({
     categoryKey = 'fullstack';
   }
 
-  // Derive badge text
+  // Derive badge text cleanly from project metadata without misleading positional overrides
   const badgeText =
     proj.badge ||
+    proj.category ||
     (isFlagship
       ? 'Flagship Full-Stack App'
       : categoryKey === 'aiml'
       ? 'AI Integration'
       : categoryKey === 'frontend'
-      ? (indexNum === 3 ? 'FinTech Dashboard' : 'E-Commerce')
+      ? 'Frontend Architecture'
       : 'Full-Stack Web App');
 
   // Parse technologies
@@ -265,9 +266,9 @@ export function ProjectCard({
         <div>
           <div className="project-meta flex items-center justify-between mb-2">
             <span className="project-num">PROJECT {indexNum < 10 ? `0${indexNum}` : indexNum}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               {proj.category && (
-                <span className="font-mono text-[10px] text-zinc-400 tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/[0.03] border border-white/5">
+                <span className="font-mono text-[10px] text-zinc-400 tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/[0.03] border border-white/5 whitespace-nowrap max-w-[140px] truncate">
                   {proj.category}
                 </span>
               )}

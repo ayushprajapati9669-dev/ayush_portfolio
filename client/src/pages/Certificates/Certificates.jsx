@@ -7,6 +7,12 @@ import { CertificateCard } from '../../components/projects/CertificateCard';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
+import {
+  formatEditorialString,
+  DEFAULT_CERTIFICATES_EYEBROW,
+  DEFAULT_CERTIFICATES_HEADING,
+  DEFAULT_CERTIFICATES_DESCRIPTION
+} from '../../utils/editorialText';
 import { itemListSchema } from '../../utils/seo';
 
 export const isCanonicalPublishedCertificate = (c) => {
@@ -230,7 +236,7 @@ export function CertificatesPage() {
     <main className="certificates-page" ref={containerRef}>
       <SEO
         title="Verified Certificates & Professional Credentials"
-        description="Browse accredited software engineering, MERN full-stack, AI/ML, and cloud computing certificates earned by Ayush Prajapati."
+        description={`Browse accredited software engineering, MERN full-stack, AI/ML, and cloud computing certificates earned by ${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}.`}
         schema={itemListSchema(certList, 'Credential')}
       />
       {/* Page Header */}
@@ -241,7 +247,7 @@ export function CertificatesPage() {
           mode="scramble"
           scrambleDuration={20}
         >
-          {ui.homeCertsEyebrow || '04 · VERIFIED ACCREDITATIONS'}
+          {ui.homeCertificatesEyebrow || ui.homeCertsEyebrow || DEFAULT_CERTIFICATES_EYEBROW}
         </ScrollWriteText>
         <ScrollWriteText
           as="h1"
@@ -250,7 +256,13 @@ export function CertificatesPage() {
           stagger={0.04}
           highlightWords={['Credentials']}
         >
-          Certifications & *Credentials*
+          {formatEditorialString(
+            ui.homeCertificatesHeading ||
+              (ui.homeCertsHeading && ui.homeCertsHeading !== 'Certifications & Achievements'
+                ? ui.homeCertsHeading
+                : ''),
+            DEFAULT_CERTIFICATES_HEADING
+          )}
         </ScrollWriteText>
         <ScrollWriteText
           as="p"
@@ -258,7 +270,7 @@ export function CertificatesPage() {
           mode="words"
           stagger={0.02}
         >
-          Accredited certifications and professional credentials earned across software engineering, cloud computing, and full-stack web development.
+          {ui.certificatesDescription || DEFAULT_CERTIFICATES_DESCRIPTION}
         </ScrollWriteText>
       </div>
 

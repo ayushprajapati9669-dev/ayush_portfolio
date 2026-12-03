@@ -36,10 +36,10 @@ export default {
         },
       },
       fontFamily: {
-        // VSLFlow: Cormorant Garamond (display) + Jost (UI/body)
-        display: ['Cormorant Garamond', 'Georgia', 'Times New Roman', 'serif'],
-        serif: ['Cormorant Garamond', 'Georgia', 'serif'],
-        sans: ['Plus Jakarta Sans', 'Jost', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        // VSLFlow: Cormorant Garamond (display) + Plus Jakarta Sans / Admin configurable body font
+        display: ['var(--font-display)', 'Cormorant Garamond', 'Georgia', 'Times New Roman', 'serif'],
+        serif: ['var(--font-editorial)', 'Cormorant Garamond', 'Georgia', 'serif'],
+        sans: ['var(--font-sans)', 'Plus Jakarta Sans', 'Jost', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace']
       }
     }

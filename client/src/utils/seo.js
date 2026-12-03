@@ -4,17 +4,20 @@
 
 export function personSchema(profile = {}, extra = {}) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+  const rawPhoto = profile.photoUrl || profile.portrait?.url || '/uploads/hero_cutout_1794562459704_847.webp';
+  const resolvedImage = rawPhoto.startsWith('http') ? rawPhoto : `${origin}${rawPhoto}`;
+  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
   return {
     '@context': 'https://schema.org',
     '@type': 'Person',
-    name: profile.displayName || profile.name || 'Ayush Prajapati',
-    alternateName: 'Ayush Prajapati',
+    name: displayName,
+    alternateName: displayName,
     jobTitle: 'Full-Stack Developer & Software Engineer',
     description: profile.headline || 'Building resilient full-stack systems and high-performance interfaces.',
     email: profile.email || 'ayushprajapati9669@gmail.com',
     telephone: profile.phone || '+919669802554',
     url: origin,
-    image: `${origin}/images/ayush-hero-portrait.jpg`,
+    image: resolvedImage,
     alumniOf: {
       '@type': 'EducationalOrganization',
       name: profile.education?.college || 'SISTec (Sagar Institute of Science and Technology), Bhopal'
@@ -43,14 +46,15 @@ export function personSchema(profile = {}, extra = {}) {
 
 export function websiteSchema(profile = {}) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'Ayush Prajapati | Full-Stack Developer Portfolio',
+    name: `${displayName} | Full-Stack Developer Portfolio`,
     url: origin,
     author: {
       '@type': 'Person',
-      name: profile.displayName || profile.name || 'Ayush Prajapati'
+      name: displayName
     }
   };
 }
@@ -107,11 +111,12 @@ export function itemListSchema(items = [], type = 'SoftwareApplication') {
 
 export function contactPageSchema(profile = {}) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
   return {
     '@context': 'https://schema.org',
     '@type': 'ContactPage',
-    name: 'Contact & Hire Ayush Prajapati',
-    description: 'Get in touch with Ayush Prajapati for software engineering roles, full-stack internships, or freelance collaboration.',
+    name: `Contact & Hire ${displayName}`,
+    description: `Get in touch with ${displayName} for software engineering roles, full-stack internships, or freelance collaboration.`,
     url: `${origin}/contact`,
     mainEntity: personSchema(profile)
   };

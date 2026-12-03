@@ -8,10 +8,11 @@ import * as THREE from 'three';
  * - Interactive 3D drag-to-rotate with realistic inertia physics & auto-spin when idle.
  * - Lightweight WebGL implementation with 60FPS performance & clean memory disposal.
  */
-export function InteractiveGlobe3D({ className = '' }) {
+export function InteractiveGlobe3D({ className = '', locationLabel = '' }) {
   const mountRef = useRef(null);
   const [isInteracting, setIsInteracting] = useState(false);
-  const [currentCity, setCurrentCity] = useState('Bhopal, India');
+  const displayLocation = (locationLabel || '').trim() || 'Bhopal, India (UTC+5:30)';
+  const isBhopal = /bhopal/i.test(displayLocation);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -416,11 +417,11 @@ export function InteractiveGlobe3D({ className = '' }) {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           </span>
           <span className="font-mono text-[10px] tracking-widest text-emerald-400 uppercase font-semibold">
-            Global Telemetry Node
+            Location Node
           </span>
         </div>
         <span className="font-mono text-[10px] text-slate-400">
-          23.25°N · 77.41°E
+          {isBhopal ? '23.25°N · 77.41°E' : 'Interactive 3D Globe'}
         </span>
       </div>
 
@@ -432,11 +433,11 @@ export function InteractiveGlobe3D({ className = '' }) {
       />
 
       {/* Interactive Bottom Overlay */}
-      <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[11px]">
-        <div className="flex items-center gap-1.5 text-stone-300 font-mono">
-          <i className="fa-solid fa-location-dot text-amber-400 text-xs" />
-          <span className="font-semibold text-white">Base:</span>
-          <span>Bhopal, India (UTC+5:30)</span>
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5 text-[11px]">
+        <div className="flex items-center gap-1.5 text-stone-300 font-mono truncate">
+          <i className="fa-solid fa-location-dot text-amber-400 text-xs shrink-0" />
+          <span className="font-semibold text-white shrink-0">Base:</span>
+          <span className="truncate">{displayLocation}</span>
         </div>
         <div className="font-mono text-[10px] text-amber-300/80 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
           {isInteracting ? 'Free Orbit Mode' : 'Drag to Orbit'}

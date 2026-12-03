@@ -5,6 +5,7 @@ import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { useSmoothScroll } from '../../components/common/SmoothScrollProvider';
 import { ScrollReactivePortraitParticles } from '../../components/particles/ScrollReactivePortraitParticles';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary';
+import { extractHeroTagline } from '../../utils/editorialText';
 
 const loadHomeBelowTheFold = () => {
   return import('./components/HomeBelowTheFold')
@@ -132,14 +133,14 @@ export function HomePage() {
   }, [shouldRenderBelowFold, lenis]);
 
   const handleCopyEmail = () => {
-    const email = p.email || 'ayushprajapati9669@gmail.com';
+    const email = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
     navigator.clipboard.writeText(email);
     setCopiedEmail(true);
     if (showToast) showToast('Email copied to clipboard!');
     setTimeout(() => setCopiedEmail(false), 2500);
   };
 
-  const coreTechList = [
+  const DEFAULT_CORE_TECH_LIST = [
     { name: 'React', label: 'React.js' },
     { name: 'Node.js', label: 'Node.js' },
     { name: 'TypeScript', label: 'TypeScript' },
@@ -211,7 +212,12 @@ export function HomePage() {
     }
   }
   const showcaseProjects = (uniqueProjects.length >= 3 ? uniqueProjects : displayProjects).slice(0, 3);
-  const allSkillItems = (appState.skills || []).flatMap((g) => g.items || []);
+  const allSkillItems = (appState.skills || []).flatMap((g) =>
+    (Array.isArray(g?.items) ? g.items : []).filter((item) => item && item.isVisible !== false)
+  );
+  const coreTechList = allSkillItems.length > 0
+    ? allSkillItems.map((item) => ({ name: item.name, label: item.name }))
+    : DEFAULT_CORE_TECH_LIST;
   const certificates = (appState.certificates || []).filter(
     (c) =>
       c &&
@@ -409,8 +415,8 @@ export function HomePage() {
   return (
     <div ref={containerRef} className="relative overflow-hidden">
       <SEO
-        title={s.seoTitle || s.siteTitle || "Ayush Prajapati | Full-Stack Developer & Software Engineer"}
-        description={s.seoDescription || p.headline || p.heroDescription || 'Full-Stack Developer crafting high-performance web products, scalable backend systems, and interactive architectures.'}
+        title={s.seoTitle || s.siteTitle || `${p.displayName || p.name || 'Ayush Prajapati'} | Full-Stack Developer & Software Engineer`}
+        description={s.seoDescription || p.headline || 'Full-Stack Developer crafting high-performance web products, scalable backend systems, and interactive architectures.'}
         schema={[personSchema(p), websiteSchema(p)]}
       />
 
@@ -422,7 +428,7 @@ export function HomePage() {
         <div ref={heroPhotoBoxRef} className="hero-photo-container">
           <ScrollReactivePortraitParticles
             imageUrl={heroPortraitUrl}
-            alt={p.portrait?.alt || p.name || 'Ayush Prajapati'}
+            alt={p.portrait?.alt || p.displayName || p.name || 'Ayush Prajapati'}
             imgClassName={`hero-photo-img ${isPhotoWide ? 'wide' : ''}`}
             onPhotoFit={checkPhotoFit}
           />
@@ -442,53 +448,51 @@ export function HomePage() {
             <span className="capsule-arrow" aria-hidden="true">→</span>
           </div>
 
-          {/* Hero Editorial Headline matching Image 1 & index (14).html */}
-          <h1 className="hero-modern-title hero-editorial-title">
-            {(!p.headline || /from\s+blank\s+screen/i.test(p.headline)) ? (
-              <>
-                <span className="hero-title-line">
-                  From <em className="hero-title-accent">blank screen</em>
-                </span>
-                <span className="hero-title-line">
-                  to <em className="hero-title-accent">live product.</em>
-                </span>
-              </>
-            ) : (
-              (() => {
-                const cleanHeadline = (p.headline || '').replace(/(?:,\s*|\.\s*|\s+)(?:That’s|That's)[\s\S]*$/i, '').trim();
-                const parts = cleanHeadline.split(/\n+|\.\s+/).filter(Boolean);
-                if (parts.length > 1) {
-                  return parts.map((part, idx) => (
+          {/* Hero Editorial Headline & Dynamic Display Name */}
+          {(() => {
+            const displayName = (p.displayName || p.name || 'Ayush Prajapati').trim();
+            const heroTagline = extractHeroTagline(p.headline, 'From blank screen to live product.');
+            const isDefaultTagline = !heroTagline || /^from\s+blank\s+screen\s+to\s+live\s+product\.?$/i.test(heroTagline);
+            const accessibleTitle = [heroTagline || 'From blank screen to live product.', `That’s ${displayName}.`].join(' ');
+            const taglineParts = !isDefaultTagline
+              ? heroTagline.split(/\r?\n+|(?<=[.!?])\s+/).filter(Boolean)
+              : [];
+
+            return (
+              <h1 className="hero-modern-title hero-editorial-title" aria-label={accessibleTitle}>
+                {isDefaultTagline ? (
+                  <>
+                    <span className="hero-title-line">
+                      From <em className="hero-title-accent">blank screen</em>
+                    </span>
+                    <span className="hero-title-line">
+                      to <em className="hero-title-accent">live product.</em>
+                    </span>
+                  </>
+                ) : (
+                  taglineParts.map((part, idx) => (
                     <span key={idx} className="hero-title-line">
-                      {part}{idx === parts.length - 1 && !part.endsWith('.') ? '.' : ''}
+                      {part}
                     </span>
-                  ));
-                }
-                return (
-                  <span className="hero-title-line">
-                    {cleanHeadline}
-                  </span>
-                );
-              })()
-            )}
-            <span className="hero-title-name">
-              That’s{' '}
-              <span className="hero-name-shimmer">
-                <span className="sr-only">{p.displayName || p.name || 'Ayush Prajapati'}</span>
-                <span aria-hidden="true">
-                  {(p.displayName || p.name || 'Ayush Prajapati').split('').map((char, i) => (
-                    <span
-                      key={i}
-                      className={`hero-name-letter${char === ' ' ? ' hero-name-space' : ''}`}
-                      style={{ '--i': i }}
-                    >
-                      {char === ' ' ? '\u00A0' : char}
-                    </span>
-                  ))}
+                  ))
+                )}
+                <span className="hero-title-name">
+                  That’s{' '}
+                  <span className="hero-name-shimmer" aria-hidden="true">
+                    {displayName.split('').map((char, i) => (
+                      <span
+                        key={i}
+                        className={`hero-name-letter${char === ' ' ? ' hero-name-space' : ''}`}
+                        style={{ '--i': i }}
+                      >
+                        {char === ' ' ? '\u00A0' : char}
+                      </span>
+                    ))}
+                  </span>.
                 </span>
-              </span>.
-            </span>
-          </h1>
+              </h1>
+            );
+          })()}
         </div>
 
         {/* Bottom Hero Features Strip matching Image 1 & index (14).html */}
@@ -531,7 +535,7 @@ export function HomePage() {
                 <polyline points="10 9 9 9 8 9" />
               </svg>
             </span>
-            <span>{p.secondaryCtaText && p.secondaryCtaText !== "Let's Connect" ? p.secondaryCtaText : 'Download Resume'}</span>
+            <span>{p.secondaryCtaText || 'Download Resume'}</span>
           </button>
 
           <button
@@ -541,7 +545,7 @@ export function HomePage() {
               navigate('/contact');
             }}
             className="hero-feature-item"
-            title="Send Ayush a direct message"
+            title={`Send ${p.displayName || p.name || 'Ayush'} a direct message`}
           >
             <span className="hero-feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current stroke-2">
@@ -566,6 +570,7 @@ export function HomePage() {
             <HomeBelowTheFold
               ui={ui}
               p={p}
+              s={s}
               coreTechList={coreTechList}
               showcaseProjects={showcaseProjects}
               publishedProjects={publishedProjects}

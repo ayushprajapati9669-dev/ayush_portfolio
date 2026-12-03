@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick, setSwitchPreset, getSoundSettings, startLofiAmbient, stopLofiAmbient, isLofiPlaying } from '../../utils/audio';
+import { askPortfolioAi } from '../../services/api';
+import { sendTelemetryEvent } from '../../utils/telemetry';
 
 function renderAnsiText(text) {
   if (!text || typeof text !== 'string') return text;
@@ -78,9 +80,13 @@ export function DeveloperCliDrawer() {
 
   const { appState, showToast } = usePortfolio();
   const navigate = useNavigate();
+  const location = useLocation();
   const inputRef = useRef(null);
   const terminalEndRef = useRef(null);
   const containerRef = useRef(null);
+  const wasOpenRef = useRef(false);
+  const currentPathRef = useRef('/');
+  currentPathRef.current = location.pathname || '/';
 
   // Toggle terminal listener: Ctrl + ~ / Ctrl + ` or custom event
   useEffect(() => {
@@ -110,8 +116,17 @@ export function DeveloperCliDrawer() {
     };
   }, [isOpen]);
 
-  // Focus input on open
+  // Focus input on open and record telemetry when launched on public pages
   useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      sendTelemetryEvent({
+        type: 'cli_launch',
+        path: currentPathRef.current || '/',
+        title: 'Terminal CLI Opened'
+      });
+    }
+    wasOpenRef.current = isOpen;
+
     if (isOpen) {
       setTimeout(() => {
         inputRef.current?.focus();
@@ -156,6 +171,7 @@ export function DeveloperCliDrawer() {
             '  whoami                    → Telemetry & visitor environment diagnostics',
             '  cat bio.txt               → View Ayush\'s engineering bio & mission statement',
             '  projects [--tag=NAME]     → List featured full-stack & systems projects',
+            '  ask <question>            → Ask Ayush AI about stack, projects, CGPA, or hiring',
             '  skills                    → Interactive matrix of technical proficiencies',
             '  leetcode                  → Pull live verified problem-solving metrics from LeetCode (@ayush7162)',
             '  architecture              → High-level microservices & portfolio blueprint',
@@ -197,17 +213,18 @@ export function DeveloperCliDrawer() {
       case 'cat': {
         if (args[0] === 'bio.txt' || args[0] === 'bio') {
           const profile = appState.profile || {};
+          const degreeLine = [profile.education?.degree, profile.education?.college].filter(Boolean).join(' · ') || 'B.Tech in Computer Science & Engineering';
+          const bioSnippet = Array.isArray(profile.aboutBio) && profile.aboutBio[0] ? profile.aboutBio[0] : 'Building full-stack MERN applications and modern AI integrations.';
           addLog({
             type: 'output',
             content: [
               `======================= [ BIO.TXT ] =======================`,
-              `Name:        ${profile.name || 'Ayush Prajapati'}`,
-              `Role:        ${profile.title || 'Full Stack & AI Engineer'}`,
-              `Location:    ${profile.location || 'India (Open to Remote / Hybrid Worldwide)'}`,
-              `Education:   B.Tech in Computer Science & Engineering`,
-              `Focus:       High-throughput distributed systems, React/Next.js, Node.js microservices,`,
-              `             and GenAI/Agentic automation workflows.`,
-              `Status:      🟢 Actively interviewing for Full-Stack, Backend & Systems Engineering roles.`,
+              `Name:        ${profile.displayName || profile.name || 'Ayush Prajapati'}`,
+              `Headline:    ${profile.headline || 'From blank screen to live product.'}`,
+              `Location:    ${profile.location || profile.education?.location || 'Bhopal, Madhya Pradesh, India'}`,
+              `Education:   ${degreeLine}${profile.education?.cgpa ? ` (${profile.education.cgpa})` : ''}`,
+              `Status:      ${profile.availabilityLabel || 'Open to Full-Stack & Software Engineering roles'}`,
+              `Summary:     ${bioSnippet}`,
               `============================================================`
             ].join('\n')
           });
@@ -220,23 +237,25 @@ export function DeveloperCliDrawer() {
       case 'projects': {
         const tagArg = args.find((a) => a.startsWith('--tag='));
         const tagFilter = tagArg ? tagArg.replace('--tag=', '').toLowerCase() : null;
-        let projs = appState.projects || [];
+        let projs = (appState.projects || []).filter((p) => !p.status || p.status === 'published');
         if (tagFilter) {
           projs = projs.filter(
             (p) =>
-              (p.tags && p.tags.some((t) => t.toLowerCase().includes(tagFilter))) ||
+              (Array.isArray(p.technologies) && p.technologies.some((t) => t.toLowerCase().includes(tagFilter))) ||
+              (Array.isArray(p.tags) && p.tags.some((t) => t.toLowerCase().includes(tagFilter))) ||
               (p.category && p.category.toLowerCase().includes(tagFilter))
           );
         }
 
         if (projs.length === 0) {
           addLog({ type: 'output', content: `No projects found matching tag: "${tagFilter}". Showing top 3 featured:` });
-          projs = (appState.projects || []).slice(0, 3);
+          projs = (appState.projects || []).filter((p) => !p.status || p.status === 'published').slice(0, 3);
         }
 
         const projectLines = projs.slice(0, 6).map((p, i) => {
-          const tagsStr = Array.isArray(p.tags) ? p.tags.slice(0, 3).join(', ') : '';
-          return `  [${i + 1}] ${p.title.padEnd(28)} | ${tagsStr.padEnd(30)} | ${p.liveUrl || p.githubUrl || 'Internal'}`;
+          const stack = Array.isArray(p.technologies) && p.technologies.length > 0 ? p.technologies : (Array.isArray(p.tags) ? p.tags : []);
+          const tagsStr = stack.slice(0, 3).join(', ');
+          return `  [${i + 1}] ${p.title.padEnd(28)} | ${tagsStr.padEnd(30)} | ${p.liveDemoUrl || p.liveUrl || p.githubUrl || 'Internal'}`;
         });
 
         addLog({
@@ -257,9 +276,20 @@ export function DeveloperCliDrawer() {
         const skills = appState.skills || [];
         const byCat = {};
         skills.forEach((s) => {
-          const c = s.category || 'Core Technologies';
-          if (!byCat[c]) byCat[c] = [];
-          byCat[c].push(s.name);
+          if (!s || typeof s !== 'object') return;
+          if (Array.isArray(s.items)) {
+            const c = s.category || s.categoryName || s.name || 'Core Technologies';
+            const visibleNames = s.items
+              .filter((item) => item && item.isVisible !== false && item.name)
+              .map((item) => item.name);
+            if (visibleNames.length > 0) {
+              byCat[c] = [...(byCat[c] || []), ...visibleNames];
+            }
+          } else if (s.name) {
+            const c = s.category || 'Core Technologies';
+            if (!byCat[c]) byCat[c] = [];
+            byCat[c].push(s.name);
+          }
         });
 
         const lines = Object.entries(byCat).map(([cat, list]) => {
@@ -280,30 +310,25 @@ export function DeveloperCliDrawer() {
         addLog({ type: 'output', content: 'Fetching live LeetCode stats for @ayush7162...' });
         try {
           const res = await fetch('/api/public/leetcode-stats');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const s = data.stats || {};
+          const s = data.stats;
+          if (!s || s.totalSolved === undefined) throw new Error('Stats unavailable');
           addLog({
             type: 'output',
             content: [
               `LEETCODE PROBLEM SOLVING METRICS (Live Profile: ${s.username || 'ayush7162'}):`,
-              `  • Problems Solved:     ${s.totalSolved || 65} / ${s.totalQuestions || 4096} Problems`,
-              `  • Easy Solved:         ${s.easySolved || 15}  [===================>         ]`,
-              `  • Medium Solved:       ${s.mediumSolved || 41}  [========================>     ]`,
-              `  • Hard Solved:         ${s.hardSolved || 9}   [========>                     ]`,
-              `  • Global Ranking:      #${Number(s.ranking || 2350736).toLocaleString()}`,
-              `  • Acceptance Rate:     ${s.acceptanceRate || 59.6}%`,
-              `  • Primary Language:    Java (Data Structures & Algorithmic Foundations)`,
+              `  • Problems Solved:     ${s.totalSolved} / ${s.totalQuestions || 'N/A'}`,
+              `  • Easy / Med / Hard:   ${s.easySolved ?? '-'} / ${s.mediumSolved ?? '-'} / ${s.hardSolved ?? '-'}`,
+              `  • Global Ranking:      ${s.ranking ? `#${Number(s.ranking).toLocaleString()}` : 'N/A'}`,
+              `  • Acceptance Rate:     ${s.acceptanceRate !== undefined ? `${s.acceptanceRate}%` : 'N/A'}`,
               `  • Verified Live URL:   ${s.profileUrl || 'https://leetcode.com/u/ayush7162/'}`
             ].join('\n')
           });
         } catch (_e) {
           addLog({
-            type: 'output',
-            content: [
-              'LEETCODE PROBLEM SOLVING METRICS (Profile: ayush7162):',
-              '  • Problems Solved:     65 Algorithmic Challenges (15 Easy, 41 Medium, 9 Hard)',
-              '  • Verified Live URL:   https://leetcode.com/u/ayush7162/'
-            ].join('\n')
+            type: 'error',
+            content: 'Unable to fetch live LeetCode metrics right now. View profile directly: https://leetcode.com/u/ayush7162/'
           });
         }
         break;
@@ -342,23 +367,18 @@ export function DeveloperCliDrawer() {
         addLog({
           type: 'output',
           content: [
-            'SYSTEM ARCHITECTURE BLUEPRINT (High-Availability Edge Microservices):',
+            'PORTFOLIO SYSTEM ARCHITECTURE (MERN + Three.js):',
             '',
-            '  [Client / Browser]  <-- WebSocket / HTTPS TLS 1.3 -->  [Cloudflare Edge CDN]',
-            '                                                                 │',
-            '                                                          [Reverse Proxy / WAF]',
-            '                                                                 │',
-            '                                                          [Express API Gateway]',
-            '                                                           ├── Rate Limiting (Redis)',
-            '                                                           ├── JWT Auth + HMAC Token',
-            '                                                           └── JSON Schema Validation',
-            '                                                                 │',
-            '                       ┌─────────────────────────────────────────┴─────────────────────────────────────────┐',
-            '                       ▼                                                                                   ▼',
-            '              [Redis In-Memory Cache]                                                             [MongoDB Atlas Cluster]',
-            '              (Sub-millisecond latency)                                                           (Replica Sets, Indexes)',
+            '  [React 18 + Vite]  <-- HTTPS JSON + Cookie Auth -->  [Express API Server]',
+            '     (Three.js WebGL + Tailwind)                        ├── Validation & Rate Limits',
+            '                                                        ├── Gemini AI Assistant',
+            '                                                        └── Visitor Telemetry',
+            '                                                                │',
+            '                                        ┌───────────────────────┴───────────────────────┐',
+            '                                        ▼                                               ▼',
+            '                               [MongoDB Persistence]                           [Cloudinary / Uploads]',
             '',
-            '  * Interactive visual graph available inside Case Studies (/projects/:id).'
+            '  * Interactive case study deep-dives available inside /projects/:slug.'
           ].join('\n')
         });
         break;
@@ -368,13 +388,13 @@ export function DeveloperCliDrawer() {
         addLog({
           type: 'output',
           content: [
-            'LIVE API SANDBOX ENDPOINTS (Public Sandbox & REST Microservices):',
-            '  • GET  /api/v1/properties/search?city=bhopal&guests=2     [Status 200 OK | ~42ms]',
-            '  • POST /api/v1/auth/demo-session                          [Status 201 Created | ~68ms]',
-            '  • GET  /api/public/leetcode-stats                         [Status 200 OK | ~28ms cached]',
-            '  • POST /api/public/telemetry                              [Status 200 OK | ~15ms async]',
-            '',
-            '  Try testing live API queries and endpoints in the interactive sandbox!'
+            'PORTFOLIO PUBLIC API ENDPOINTS:',
+            '  • GET  /api/health                  Server status & DB connection state',
+            '  • GET  /api/public/bootstrap        Profile, published projects, skills, certificates & settings',
+            '  • GET  /api/public/projects/:slug   Published project case study detail',
+            '  • GET  /api/public/leetcode-stats   Live LeetCode problem-solving telemetry',
+            '  • POST /api/public/contact          Validated visitor inquiry persistence',
+            '  • POST /api/public/ask-ai           Context-aware AI portfolio assistant'
           ].join('\n')
         });
         break;
@@ -432,6 +452,33 @@ export function DeveloperCliDrawer() {
         break;
       }
 
+      case 'ask':
+      case 'ai': {
+        const question = args.join(' ').replace(/^["']|["']$/g, '').trim();
+        if (!question) {
+          addLog({
+            type: 'system',
+            content: 'Usage: ask <your question>  (Example: ask What stack did Ayush use in Airbnb Clone?)'
+          });
+          break;
+        }
+        addLog({ type: 'system', content: '✨ Querying Ask Ayush AI...' });
+        try {
+          const data = await askPortfolioAi({ question });
+          const cleanText = (data.answer || data.reply || 'No response available.').replace(/\*\*/g, '');
+          addLog({
+            type: 'output',
+            content: `\x1b[33m[AI • ${data.source === 'gemini' ? 'Gemini' : 'Hybrid RAG'}]\x1b[0m\n${cleanText}`
+          });
+        } catch (err) {
+          addLog({
+            type: 'error',
+            content: `AI query failed: ${err.message}`
+          });
+        }
+        break;
+      }
+
       case 'clear':
       case 'cls': {
         setLogs([]);
@@ -485,7 +532,7 @@ export function DeveloperCliDrawer() {
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const available = ['help', 'whoami', 'cat bio.txt', 'projects', 'skills', 'leetcode', 'architecture', 'api', 'sudo hire', 'theme', 'sound', 'lofi', 'clear', 'exit'];
+      const available = ['help', 'whoami', 'cat bio.txt', 'projects', 'ask ', 'skills', 'leetcode', 'architecture', 'api', 'sudo hire', 'theme', 'sound', 'lofi', 'clear', 'exit'];
       const match = available.find((c) => c.startsWith(inputVal.trim().toLowerCase()));
       if (match) {
         setInputVal(match);
@@ -548,7 +595,7 @@ export function DeveloperCliDrawer() {
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              ONLINE 99.9%
+              CONNECTED
             </span>
             <span className="text-[10px] text-white/40 hidden md:inline">Ctrl + ~ to toggle</span>
             <button

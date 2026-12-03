@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../../services/api';
+import { applyThemeTokensToRoot } from '../../../utils/themeTokens';
 import { playTick } from '../../../utils/audio';
 
 const ACCENT_PRESETS = [
@@ -50,6 +51,7 @@ export function AdminAppearance({
   const [previewActive, setPreviewActive] = useState(false);
 
   useEffect(() => {
+    if (isDirty || isSaving) return;
     setForm({
       themeMode: currentSettings.themeMode || 'dark',
       accentColor: currentSettings.accentColor || '#dfb740',
@@ -60,8 +62,7 @@ export function AdminAppearance({
       glowIntensity: currentSettings.glowIntensity || 'medium',
       particlesEnabled: currentSettings.particlesEnabled !== undefined ? currentSettings.particlesEnabled : true
     });
-    setIsDirty(false);
-  }, [currentSettings.updatedAt]);
+  }, [currentSettings, isDirty, isSaving]);
 
   const handleChange = (field, value) => {
     setForm((prev) => {
@@ -73,16 +74,7 @@ export function AdminAppearance({
 
   const applyPreviewToDom = () => {
     playTick();
-    const root = document.documentElement;
-    root.style.setProperty('--brand-color', form.accentColor);
-    root.style.setProperty('--accent-primary', form.accentColor);
-    root.style.setProperty('--gold', form.accentColor);
-    root.style.setProperty('--brand-cyan', form.accentColor);
-    root.style.setProperty('--bg-base', form.bgBase);
-    root.style.setProperty('--bg-surface', form.bgSurface);
-    root.style.setProperty('--font-heading', form.fontHeading);
-    root.style.setProperty('--font-sans', form.fontBody);
-    root.setAttribute('data-theme', form.themeMode);
+    applyThemeTokensToRoot(form);
     setPreviewActive(true);
     showToast('Live DOM preview applied! (Not saved until published)', 'info');
   };
@@ -120,7 +112,6 @@ export function AdminAppearance({
     setIsSaving(true);
     try {
       const payload = {
-        ...currentSettings,
         themeMode: form.themeMode,
         accentColor: form.accentColor,
         bgBase: form.bgBase,
@@ -137,14 +128,14 @@ export function AdminAppearance({
         body: payload
       });
 
-      // 2. Update local state and trigger cross-tab broadcast
+      // 2. Update local state cleanly (settings already persisted above)
       updateAppState((prev) => ({
         ...prev,
         settings: {
           ...prev.settings,
           ...(res.settings || payload)
         }
-      }), session?.csrfToken || session?.token);
+      }));
 
       setIsSaving(false);
       setIsDirty(false);
@@ -161,12 +152,9 @@ export function AdminAppearance({
       {/* Top Action Banner */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #dfb740)' }}>
-            <i className="fa-solid fa-palette" /> APPEARANCE & DESIGN SYSTEM
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Appearance & Visual Theme Settings</h2>
+          <h2 className="text-xl font-bold text-white">Theme &amp; Appearance</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Configure luxury themes, metallic accent palettes, background tones, typography, and interactive particle effects.
+            Customize accent colors, background tones, typography, and visual effects.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -321,7 +309,7 @@ export function AdminAppearance({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div>
-                <label className="block text-xs font-mono text-slate-400 mb-1.5">Canvas Base Hex (--bg-base)</label>
+                <label className="block text-xs font-mono text-slate-400 mb-1.5">Background Base Color</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -339,7 +327,7 @@ export function AdminAppearance({
               </div>
 
               <div>
-                <label className="block text-xs font-mono text-slate-400 mb-1.5">Surface / Panel Hex (--bg-surface)</label>
+                <label className="block text-xs font-mono text-slate-400 mb-1.5">Card Surface Color</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -414,10 +402,10 @@ export function AdminAppearance({
             <div className="border-b border-white/5 pb-3">
               <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                 <i className="fa-solid fa-atom text-yellow-400 text-xs" />
-                Visual Effects & Particle Animation Engine
+                Visual Effects &amp; Glow
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Control interactive 3D WebGL particle buffers and ambient glow intensity.
+                Configure interactive particles and accent glow intensity.
               </p>
             </div>
 
@@ -481,14 +469,11 @@ export function AdminAppearance({
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <h3 className="text-xs font-mono uppercase tracking-wider text-slate-300 font-bold flex items-center gap-2">
                 <i className="fa-solid fa-display text-yellow-400" />
-                Live Design Simulation
+                Live Theme Preview
               </h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-yellow-500/30 bg-yellow-500/10 text-yellow-300">
-                Simulated Canvas
-              </span>
             </div>
 
-            {/* Simulated Stage Box */}
+            {/* Theme Preview Box */}
             <div
               className="p-5 rounded-xl border transition-all space-y-4"
               style={{
@@ -497,7 +482,7 @@ export function AdminAppearance({
                 color: '#ffffff'
               }}
             >
-              {/* Simulated Card Surface */}
+              {/* Preview Card Surface */}
               <div
                 className="p-4 rounded-xl border space-y-3.5 shadow-xl transition-all"
                 style={{
@@ -515,7 +500,7 @@ export function AdminAppearance({
                       color: form.accentColor
                     }}
                   >
-                    THEME & COMPONENT PREVIEW
+                    THEME PREVIEW
                   </span>
                   <span className="text-[10px] font-mono text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
                     {form.themeName || 'Custom'}
@@ -544,7 +529,7 @@ export function AdminAppearance({
                     className="text-xs text-slate-300 leading-relaxed"
                     style={{ fontFamily: form.fontBody }}
                   >
-                    This card simulates your live portfolio design. As you customize accents, typography, surface depth, and glow intensity, buttons and badges dynamically update here.
+                    Preview how your selected accent color, background tones, and typography pair across headings, body text, and buttons.
                   </p>
                 </div>
 
@@ -617,7 +602,7 @@ export function AdminAppearance({
                 {isSaving ? (
                   <>
                     <i className="fa-solid fa-spinner fa-spin" />
-                    <span>Publishing to Database...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>

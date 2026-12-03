@@ -8,6 +8,12 @@ const LazyCertificatesPage = React.lazy(() => import('../Certificates/Certificat
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
+import {
+  formatEditorialString,
+  DEFAULT_PROJECTS_EYEBROW,
+  DEFAULT_PROJECTS_HEADING,
+  DEFAULT_PROJECTS_DESCRIPTION
+} from '../../utils/editorialText';
 import { itemListSchema } from '../../utils/seo';
 
 function normalizeCategoryKey(cat) {
@@ -190,7 +196,7 @@ export function ProjectsPage({ viewMode = 'projects' }) {
       <link rel="preload" as="image" href="/images/airbnb-clone-preview.webp" type="image/webp" fetchpriority="high" />
       <SEO
         title="Featured Projects & Live Software"
-        description="A collection of full-stack web applications, interactive dashboards, and AI-powered tools engineered and deployed by Ayush Prajapati."
+        description={`A collection of full-stack web applications, interactive dashboards, and AI-powered tools engineered and deployed by ${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}.`}
         schema={itemListSchema(allProjects, 'SoftwareApplication')}
       />
       {/* Page Header */}
@@ -201,7 +207,7 @@ export function ProjectsPage({ viewMode = 'projects' }) {
           mode="scramble"
           scrambleDuration={20}
         >
-          03 · FEATURED ENGINEERING WORK
+          {ui.homeProjectsEyebrow || DEFAULT_PROJECTS_EYEBROW}
         </ScrollWriteText>
         <ScrollWriteText
           as="h1"
@@ -210,7 +216,7 @@ export function ProjectsPage({ viewMode = 'projects' }) {
           stagger={0.04}
           highlightWords={['Projects']}
         >
-          Live Deployed *Projects*
+          {formatEditorialString(ui.homeProjectsHeading, DEFAULT_PROJECTS_HEADING)}
         </ScrollWriteText>
         <ScrollWriteText
           as="p"
@@ -218,7 +224,7 @@ export function ProjectsPage({ viewMode = 'projects' }) {
           mode="words"
           stagger={0.02}
         >
-          A collection of full-stack web applications, interactive dashboards, and AI-powered tools I've designed, built, and deployed.
+          {ui.projectsDescription || DEFAULT_PROJECTS_DESCRIPTION}
         </ScrollWriteText>
       </div>
 
@@ -263,7 +269,7 @@ export function ProjectsPage({ viewMode = 'projects' }) {
             Projects In Development
           </h3>
           <p className="font-sans text-sm sm:text-base text-slate-400 leading-relaxed max-w-md mx-auto">
-            Production full-stack applications and software engineering systems will appear here once published via the Admin CMS.
+            Featured projects and applications will appear here soon.
           </p>
         </div>
       ) : filteredProjects.length === 0 ? (

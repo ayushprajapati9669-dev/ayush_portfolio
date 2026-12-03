@@ -125,7 +125,7 @@ export function ProjectDetailPage() {
     return (
       <main className="project-detail-page min-h-screen flex items-center justify-center">
         <SEO
-          title="Project Not Found | Ayush Prajapati"
+          title={`Project Not Found | ${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}`}
           description="The requested project case study could not be found or has not been published."
         />
         <div className="max-w-xl mx-auto text-center py-16 px-8 rounded-3xl border border-white/10 bg-[#0a0f16]/90 backdrop-blur-2xl shadow-2xl">
@@ -212,7 +212,7 @@ export function ProjectDetailPage() {
         title={`${project.title || 'Engineering Project'} | Software Engineering Project`}
         description={
           project.shortDescription ||
-          `${project.title || 'Project'} - Full-Stack software engineering project by Ayush Prajapati.`
+          `${project.title || 'Project'} - Full-Stack software engineering project by ${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}.`
         }
         image={projectCoverImage}
         schema={projectSchema(project)}
@@ -274,6 +274,25 @@ export function ProjectDetailPage() {
                 <span>View Source Code</span>
               </a>
             )}
+            <button
+              type="button"
+              className="pd-btn-code border-yellow-500/35 text-yellow-300 hover:border-yellow-400 hover:bg-yellow-500/10"
+              onClick={() => {
+                playTick();
+                window.dispatchEvent(
+                  new CustomEvent('ams-open-ask-ai', {
+                    detail: {
+                      projectSlug: project.slug,
+                      projectTitle: project.title,
+                      question: `Explain the architecture, tech decisions, and highlights of ${project.title}.`
+                    }
+                  })
+                );
+              }}
+            >
+              <i className="fa-solid fa-wand-magic-sparkles text-xs text-yellow-400" />
+              <span>Ask AI About Project</span>
+            </button>
           </div>
         </header>
 

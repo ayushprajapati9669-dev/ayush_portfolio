@@ -2,6 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import '../../../styles/components/home-below-the-fold.css';
 import { LazyInView } from '../../../components/common/LazyInView';
 import { TiltCard } from '../../../components/ui/TiltCard';
+import {
+  formatEditorialString,
+  DEFAULT_HOME_INTRO_EYEBROW,
+  DEFAULT_HOME_INTRO_HEADING,
+  resolveHomeIntroHeading
+} from '../../../utils/editorialText';
 
 const InteractiveMeshWave = React.lazy(() =>
   import('../../../components/ui/InteractiveMeshWave').then((m) => ({ default: m.InteractiveMeshWave }))
@@ -19,6 +25,7 @@ const ScrollWriteText = React.lazy(() =>
 export function HomeBelowTheFold({
   ui = {},
   p = {},
+  s = {},
   coreTechList = [],
   showcaseProjects = [],
   publishedProjects = [],
@@ -35,6 +42,11 @@ export function HomeBelowTheFold({
 }) {
   const foldRef = useRef(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+
+  const displayName = p.displayName || p.name || 'Ayush Prajapati';
+  const effectiveEmail = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
+  const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
+  const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -71,17 +83,17 @@ export function HomeBelowTheFold({
           return;
         }
 
-        // 1. Bento Intro & Focus Areas
+        // 1. Bento Intro & Focus Areas (subtle fail-open entrance so elements never stick invisible)
         gsap.from('.bento-section .bento-header > *', {
           scrollTrigger: {
             trigger: '.bento-section',
-            start: 'top 92%',
+            start: 'top 96%',
             once: true
           },
-          y: 20,
-          opacity: 0,
+          y: 16,
+          opacity: 0.72,
           stagger: 0.08,
-          duration: 0.6,
+          duration: 0.55,
           ease: 'power2.out',
           clearProps: 'all'
         });
@@ -89,12 +101,12 @@ export function HomeBelowTheFold({
         gsap.from('.bento-bio-card', {
           scrollTrigger: {
             trigger: '.bento-section',
-            start: 'top 90%',
+            start: 'top 95%',
             once: true
           },
-          y: 20,
-          opacity: 0,
-          duration: 0.6,
+          y: 16,
+          opacity: 0.72,
+          duration: 0.55,
           ease: 'power2.out',
           clearProps: 'all'
         });
@@ -104,12 +116,12 @@ export function HomeBelowTheFold({
           gsap.from(particleCard, {
             scrollTrigger: {
               trigger: '.bento-section',
-              start: 'top 90%',
+              start: 'top 95%',
               once: true
             },
-            y: 20,
-            opacity: 0,
-            duration: 0.6,
+            y: 16,
+            opacity: 0.72,
+            duration: 0.55,
             ease: 'power2.out',
             clearProps: 'all'
           });
@@ -121,12 +133,12 @@ export function HomeBelowTheFold({
           gsap.from(navBtns, {
             scrollTrigger: {
               trigger: '#portfolio-directories',
-              start: 'top 92%',
+              start: 'top 96%',
               once: true
             },
-            y: 16,
-            opacity: 0,
-            stagger: 0.08,
+            y: 14,
+            opacity: 0.75,
+            stagger: 0.07,
             duration: 0.5,
             ease: 'power2.out',
             clearProps: 'all'
@@ -137,13 +149,13 @@ export function HomeBelowTheFold({
         gsap.from('.home-cta-banner', {
           scrollTrigger: {
             trigger: '.home-cta-banner',
-            start: 'top 92%',
+            start: 'top 96%',
             once: true
           },
-          scale: 0.98,
-          opacity: 0,
-          y: 20,
-          duration: 0.6,
+          scale: 0.985,
+          opacity: 0.78,
+          y: 16,
+          duration: 0.55,
           ease: 'power2.out',
           clearProps: 'all'
         });
@@ -176,7 +188,7 @@ export function HomeBelowTheFold({
               mode="scramble"
               scrambleDuration={20}
             >
-              {ui.homeIntroEyebrow || '01 · THE PERSON BEHIND THE WORK'}
+              {ui.homeIntroEyebrow || DEFAULT_HOME_INTRO_EYEBROW}
             </ScrollWriteText>
             <ScrollWriteText
               as="h2"
@@ -185,7 +197,10 @@ export function HomeBelowTheFold({
               stagger={0.035}
               highlightWords={['Technology', 'People']}
             >
-              Technology is the starting point. *People are the point.*
+              {formatEditorialString(
+                resolveHomeIntroHeading(ui.homeIntroHeading),
+                DEFAULT_HOME_INTRO_HEADING
+              )}
             </ScrollWriteText>
           </div>
 
@@ -218,20 +233,20 @@ export function HomeBelowTheFold({
             </div>
             <div className="pt-4 border-t hairline-border flex flex-wrap items-center gap-2.5 text-xs font-mono">
               <a
-                href={`mailto:${p.email || 'ayushprajapati9669@gmail.com'}`}
+                href={`mailto:${effectiveEmail}`}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 hover:border-amber-400/40 text-amber-300 hover:text-amber-200 transition-all text-xs"
-                title="Email Ayush"
+                title={`Email ${displayName}`}
               >
                 <i className="fa-regular fa-envelope text-amber-400" />
-                <span>{p.email || 'ayushprajapati9669@gmail.com'}</span>
+                <span>{effectiveEmail}</span>
               </a>
               <a
-                href={`tel:${p.phone || '(+91) 9669802554'}`}
+                href={`tel:${telHref}`}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 hover:border-amber-400/40 text-slate-300 hover:text-white transition-all text-xs"
-                title="Call Ayush"
+                title={`Call ${displayName}`}
               >
                 <i className="fa-solid fa-phone text-amber-400" />
-                <span>{p.phone || '(+91) 9669802554'}</span>
+                <span>{effectivePhone}</span>
               </a>
             </div>
           </TiltCard>
@@ -473,14 +488,23 @@ export function HomeBelowTheFold({
             {ui.homeBannerHeading || "Let's build something extraordinary together."}
           </ScrollWriteText>
 
-          <ScrollWriteText
-            as="p"
-            className="text-sm sm:text-base text-stonewarm"
-            mode="words"
-            stagger={0.02}
-          >
-            {ui.homeBannerSubtext || "Available for software engineering roles, full-stack development, and high-impact engineering projects."}
-          </ScrollWriteText>
+          <p className="text-sm sm:text-base text-stonewarm leading-relaxed">
+            Reach out at{' '}
+            <a
+              href={`mailto:${effectiveEmail}`}
+              className="text-amber-300 hover:text-amber-200 underline decoration-amber-400/35 underline-offset-4 transition-colors"
+            >
+              {effectiveEmail}
+            </a>{' '}
+            or{' '}
+            <a
+              href={`tel:${telHref}`}
+              className="text-alabaster hover:text-amber-200 underline decoration-white/25 hover:decoration-amber-400/40 underline-offset-4 transition-colors whitespace-nowrap"
+            >
+              {effectivePhone}
+            </a>{' '}
+            to discuss collaborations, internships, or engineering roles.
+          </p>
 
           {/* Quick Contact Micro-Row */}
           <div className="pt-2 flex flex-wrap items-center gap-4 text-xs font-mono text-white/60">
@@ -489,7 +513,7 @@ export function HomeBelowTheFold({
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5 text-white/70">
-              <i className="fa-solid fa-location-dot" /> Bhopal, India (Open to Remote / Relocation)
+              <i className="fa-solid fa-location-dot" /> {p.location || p.education?.location || 'Bhopal, India (Open to Remote / Relocation)'}
             </span>
           </div>
         </div>
@@ -499,7 +523,7 @@ export function HomeBelowTheFold({
             type="button"
             onClick={handleCopyEmail}
             className="px-5 py-3 rounded-full border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-xs font-mono text-white font-medium transition-all flex items-center justify-center gap-2 group cursor-pointer shadow-lg backdrop-blur-md active:scale-95"
-            title="Copy Ayush's email address"
+            title={`Copy ${displayName}'s email address`}
           >
             <i className={`fa-regular ${copiedEmail ? 'fa-circle-check text-emerald-400' : 'fa-copy text-amber-300'}`} />
             <span>{copiedEmail ? 'Email Copied!' : 'Copy Email'}</span>

@@ -10,7 +10,7 @@ function sanitizeText(val, maxLen = 2000) {
 function isValidUrlOrEmpty(val) {
   if (!val) return true;
   if (typeof val !== 'string') return false;
-  if (val.startsWith('/uploads/') || val.startsWith('data:image/')) return true;
+  if (val.startsWith('/uploads/') || val.startsWith('/images/') || val.startsWith('data:image/')) return true;
   try {
     const parsed = new URL(val);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -67,15 +67,33 @@ function validateProjectInput(body, isPartial = false) {
     }
   }
 
-  if (body.problemContext !== undefined) data.problemContext = sanitizeText(body.problemContext, 4000);
-  if (body.approachArchitecture !== undefined) data.approachArchitecture = sanitizeText(body.approachArchitecture, 4000);
-  if (body.lessonsLearned !== undefined) data.lessonsLearned = sanitizeText(body.lessonsLearned, 4000);
+  if (body.problemContext !== undefined) data.problemContext = sanitizeText(body.problemContext, 5000);
+  if (body.approachArchitecture !== undefined) data.approachArchitecture = sanitizeText(body.approachArchitecture, 5000);
+  if (body.lessonsLearned !== undefined) data.lessonsLearned = sanitizeText(body.lessonsLearned, 5000);
   if (body.disclaimer !== undefined) data.disclaimer = sanitizeText(body.disclaimer, 1000);
   if (body.thumbnailType !== undefined) data.thumbnailType = sanitizeText(body.thumbnailType, 80);
   if (body.thumbnailUrl !== undefined) {
     const url = sanitizeText(body.thumbnailUrl, 500);
     if (!isValidUrlOrEmpty(url)) errors.push('Thumbnail URL must be a valid URL or /uploads/ path.');
     data.thumbnailUrl = url;
+  }
+
+  if (body.galleryImages !== undefined) {
+    if (!Array.isArray(body.galleryImages)) {
+      errors.push('Gallery images must be an array.');
+    } else {
+      if (body.galleryImages.length > 5) {
+        errors.push('Gallery images array cannot exceed 5 items.');
+      }
+      const cleanedGallery = body.galleryImages
+        .slice(0, 5)
+        .map(s => sanitizeText(String(s || ''), 2000000))
+        .filter(Boolean);
+      if (cleanedGallery.some(url => !isValidUrlOrEmpty(url))) {
+        errors.push('Each gallery image must be a valid http(s) URL, /uploads/, /images/, or image data URL.');
+      }
+      data.galleryImages = cleanedGallery;
+    }
   }
 
   if (body.githubUrl !== undefined) {
@@ -148,12 +166,18 @@ function validateProjectInput(body, isPartial = false) {
         }
       };
 
-      // Ensure max 5 screenshots validation
+      // Ensure diagram/screenshots URLs and array sizes stay valid
+      if (caseStudyData.architectureDiagramUrl && !isValidUrlOrEmpty(caseStudyData.architectureDiagramUrl)) {
+        errors.push('Architecture diagram URL must be a valid http(s) URL, /uploads/, /images/, or image data URL.');
+      }
       if (Array.isArray(cs.beforeScreenshots) && cs.beforeScreenshots.length > 5) {
         errors.push('Before screenshots array cannot exceed 5 items.');
       }
       if (Array.isArray(cs.afterScreenshots) && cs.afterScreenshots.length > 5) {
         errors.push('After screenshots array cannot exceed 5 items.');
+      }
+      if ([...caseStudyData.beforeScreenshots, ...caseStudyData.afterScreenshots].some(url => !isValidUrlOrEmpty(url))) {
+        errors.push('Case study screenshots must be valid http(s) URLs, /uploads/, /images/, or image data URLs.');
       }
 
       data.caseStudy = caseStudyData;
@@ -165,7 +189,7 @@ function validateProjectInput(body, isPartial = false) {
 
 function validateMediaUpload(payload) {
   const errors = [];
-  const allowedMimes = ['image/png', 'image/webp', 'image/jpeg'];
+  const allowedMimes = ['image/png', 'image/webp', 'image/jpeg', 'application/pdf'];
   const filename = String(payload?.filename || '').trim();
   const mimeType = String(payload?.mimeType || '').trim().toLowerCase();
   const base64Data = String(payload?.base64Data || '').trim();
@@ -174,21 +198,29 @@ function validateMediaUpload(payload) {
     errors.push('Invalid or unsafe filename.');
   }
   if (!allowedMimes.includes(mimeType)) {
-    errors.push('Unsupported file type. Only PNG, WebP, and JPEG images are allowed.');
+    errors.push('Unsupported file type. Only PNG, WebP, JPEG images and PDF documents are allowed.');
   }
   if (!base64Data) {
-    errors.push('Image payload is required.');
+    errors.push('File payload is required.');
   } else {
-    const rawBase64 = base64Data.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
+    const rawBase64 = mimeType === 'application/pdf'
+      ? base64Data.replace(/^data:application\/pdf(?:;[a-zA-Z0-9=+-]+)*;base64,/, '')
+      : base64Data.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
     const buf = Buffer.from(rawBase64, 'base64');
-    if (buf.length > 5 * 1024 * 1024) {
-      errors.push('File size exceeds 5MB limit.');
+    if (buf.length > 10 * 1024 * 1024) {
+      errors.push('File size exceeds 10MB limit.');
     }
     // Verify magic bytes so client MIME spoofing is rejected
     const isPng = buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
     const isJpeg = buf.length >= 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
     const isWebp = buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
-    if (!isPng && !isJpeg && !isWebp) {
+    const isPdf = buf.length >= 5 && buf.toString('ascii', 0, 5) === '%PDF-';
+
+    if (mimeType === 'application/pdf') {
+      if (!isPdf) {
+        errors.push('File binary header does not match a valid PDF document.');
+      }
+    } else if (!isPng && !isJpeg && !isWebp) {
       errors.push('File binary header does not match a valid PNG, JPEG, or WebP image.');
     }
   }
@@ -196,7 +228,105 @@ function validateMediaUpload(payload) {
   return { valid: errors.length === 0, errors };
 }
 
+const MAX_PARTICLE_SLIDES = 8;
+const DEFAULT_PARTICLE_SLIDES = Object.freeze([
+  { line1: 'AYUSH', line2: 'PRAJAPATI' },
+  { line1: 'FULL STACK', line2: 'ENGINEER' },
+  { line1: 'AI / ML', line2: 'LEARNER' }
+]);
+
+/**
+ * Normalizes and validates Home interactive particle morphing slides.
+ * Enforces uppercase typography, bounded length, and at least one non-empty slide.
+ */
+function sanitizeParticleSlides(inputSlides, { fallbackToDefault = false } = {}) {
+  if (!Array.isArray(inputSlides)) {
+    if (fallbackToDefault) {
+      return { valid: true, error: null, slides: DEFAULT_PARTICLE_SLIDES.map((s) => ({ ...s })) };
+    }
+    return { valid: false, error: 'particleSlides must be an array.', slides: [] };
+  }
+
+  if (!fallbackToDefault && inputSlides.length > MAX_PARTICLE_SLIDES) {
+    return {
+      valid: false,
+      error: `Particle card cannot exceed ${MAX_PARTICLE_SLIDES} slides.`,
+      slides: []
+    };
+  }
+
+  const normalized = [];
+  for (const item of inputSlides.slice(0, MAX_PARTICLE_SLIDES)) {
+    if (!item || typeof item !== 'object') continue;
+    let line1 = sanitizeText(String(item.line1 || ''), 24).replace(/[\r\n\t]+/g, ' ').toUpperCase();
+    let line2 = sanitizeText(String(item.line2 || ''), 24).replace(/[\r\n\t]+/g, ' ').toUpperCase();
+    if (!line1 && line2) {
+      line1 = line2;
+      line2 = '';
+    }
+    if (line1) {
+      normalized.push({ line1, line2 });
+    }
+  }
+
+  if (normalized.length === 0) {
+    if (fallbackToDefault) {
+      return { valid: true, error: null, slides: DEFAULT_PARTICLE_SLIDES.map((s) => ({ ...s })) };
+    }
+    return {
+      valid: false,
+      error: 'At least one particle slide with text is required.',
+      slides: []
+    };
+  }
+
+  return { valid: true, error: null, slides: normalized };
+}
+
+const DEFAULT_HOME_INTRO_EYEBROW = '01 · ABOUT & EDUCATION';
+const DEFAULT_HOME_INTRO_HEADING = 'Technology is the starting point. *People are the point.*';
+const LEGACY_HOME_INTRO_HEADING = 'Full-Stack MERN Developer & B.Tech CSE Undergraduate at SISTec, Bhopal.';
+
+const DEFAULT_SKILLS_HEADING = 'Skills & *Tech Stack*';
+const LEGACY_SKILLS_HEADING = 'Interactive Skills & Tech Stack';
+
+function sanitizeUiLabelsPatch(rawLabels) {
+  if (!rawLabels || typeof rawLabels !== 'object' || Array.isArray(rawLabels)) {
+    return {};
+  }
+  const clean = {};
+  for (const [key, val] of Object.entries(rawLabels)) {
+    if (key === 'homeBannerSubtext') continue;
+    if (typeof val !== 'string') continue;
+    const maxLen = /(?:Description|Desc)$/i.test(key) ? 600 : 240;
+    const sanitized = sanitizeText(val, maxLen);
+    if (key === 'homeIntroHeading') {
+      clean[key] = !sanitized || sanitized === LEGACY_HOME_INTRO_HEADING
+        ? DEFAULT_HOME_INTRO_HEADING
+        : sanitized;
+    } else if (key === 'homeIntroEyebrow') {
+      clean[key] = sanitized || DEFAULT_HOME_INTRO_EYEBROW;
+    } else if (key === 'homeSkillsHeading') {
+      clean[key] = !sanitized || sanitized === LEGACY_SKILLS_HEADING
+        ? DEFAULT_SKILLS_HEADING
+        : sanitized;
+    } else {
+      clean[key] = sanitized;
+    }
+  }
+  return clean;
+}
+
 module.exports = {
+  MAX_PARTICLE_SLIDES,
+  DEFAULT_PARTICLE_SLIDES,
+  DEFAULT_HOME_INTRO_EYEBROW,
+  DEFAULT_HOME_INTRO_HEADING,
+  LEGACY_HOME_INTRO_HEADING,
+  DEFAULT_SKILLS_HEADING,
+  LEGACY_SKILLS_HEADING,
+  sanitizeUiLabelsPatch,
+  sanitizeParticleSlides,
   sanitizeText,
   isValidUrlOrEmpty,
   validateContactInput,

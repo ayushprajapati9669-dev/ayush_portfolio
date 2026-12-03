@@ -5,6 +5,7 @@ import '../../styles/components/cards.css';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
 import { useScrollLock } from '../../utils/scrollLock';
+import { sendTelemetryEvent } from '../../utils/telemetry';
 
 export function ResumeModal() {
   const { appState, resumeModalOpen, closeResumeModal } = usePortfolio();
@@ -15,8 +16,9 @@ export function ResumeModal() {
 
   const p = appState.profile || {};
   const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
-  const pdfUrl = activeResume?.fileUrl || p.resumeUrl || '/images/Ayush_Prajapati_Resume.pdf';
+  const pdfUrl = p.resumeUrl || activeResume?.fileUrl || '/images/Ayush_Prajapati_Resume.pdf';
   const displayName = p.displayName || p.name || 'Ayush Prajapati';
+  const downloadFileName = activeResume?.fileName || `${displayName.replace(/[^a-zA-Z0-9]+/g, '_')}_Resume.pdf`;
 
   // Entrance animation
   useEffect(() => {
@@ -53,15 +55,12 @@ export function ResumeModal() {
 
   const handleDownload = () => {
     playTick('click');
-    fetch('/api/public/telemetry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'resume_download',
-        path: pdfUrl,
-        title: `${displayName} — Resume`
-      })
-    }).catch(() => {});
+    const safePath = typeof pdfUrl === 'string' && !pdfUrl.startsWith('data:') ? pdfUrl : '/resume';
+    sendTelemetryEvent({
+      type: 'resume_download',
+      path: safePath,
+      title: `${displayName} — Resume`
+    });
   };
 
   return createPortal(
@@ -95,7 +94,7 @@ export function ResumeModal() {
             {/* Download PDF button */}
             <a
               href={pdfUrl}
-              download="Ayush_Prajapati_Resume.pdf"
+              download={downloadFileName}
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleDownload}
@@ -135,7 +134,7 @@ export function ResumeModal() {
             </p>
             <a
               href={pdfUrl}
-              download="Ayush_Prajapati_Resume.pdf"
+              download={downloadFileName}
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleDownload}

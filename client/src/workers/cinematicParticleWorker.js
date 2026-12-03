@@ -20,15 +20,11 @@ self.onmessage = function (e) {
   }
 
   try {
-    const target0 = new Float32Array(particleCount * 3);
-    const target1 = new Float32Array(particleCount * 3);
-    const target2 = new Float32Array(particleCount * 3);
-    const targets = [target0, target1, target2];
-
-    for (let tIdx = 0; tIdx < 3; tIdx++) {
-      const srcTarget = allTargets[tIdx] || [{ x: 0, y: 0, z: 0 }];
+    const slideTargets = allTargets.length > 0 ? allTargets : [[{ x: 0, y: 0, z: 0 }]];
+    const targets = slideTargets.map((srcList) => {
+      const srcTarget = Array.isArray(srcList) && srcList.length > 0 ? srcList : [{ x: 0, y: 0, z: 0 }];
       const srcLen = srcTarget.length;
-      const dest = targets[tIdx];
+      const dest = new Float32Array(particleCount * 3);
 
       for (let i = 0; i < particleCount; i++) {
         const pt = srcTarget[i % srcLen];
@@ -37,11 +33,13 @@ self.onmessage = function (e) {
         dest[i3 + 1] = pt.y;
         dest[i3 + 2] = pt.z;
       }
-    }
+      return dest;
+    });
 
     const positions = new Float32Array(particleCount * 3);
     const colors = new Float32Array(particleCount * 3);
     const sizes = new Float32Array(particleCount);
+    const primaryTarget = targets[0];
 
     // Color definitions (Luxury Rich Gold, Warm Light Gold, White Sparkle)
     const gold = [0.91, 0.74, 0.42];        // #e8bd6b rich champagne gold
@@ -50,9 +48,9 @@ self.onmessage = function (e) {
 
     for (let i = 0; i < particleCount; i++) {
       const i3 = i * 3;
-      positions[i3] = target0[i3] + (Math.random() - 0.5) * 6;
-      positions[i3 + 1] = target0[i3 + 1] + (Math.random() - 0.5) * 6;
-      positions[i3 + 2] = target0[i3 + 2] + (Math.random() - 0.5) * 6;
+      positions[i3] = primaryTarget[i3] + (Math.random() - 0.5) * 6;
+      positions[i3 + 1] = primaryTarget[i3 + 1] + (Math.random() - 0.5) * 6;
+      positions[i3 + 2] = primaryTarget[i3 + 2] + (Math.random() - 0.5) * 6;
 
       const r = Math.random();
       let c;
@@ -68,21 +66,18 @@ self.onmessage = function (e) {
     }
 
     // Zero-copy transfer of all typed array buffers
+    const targetTransferables = targets.map((t) => t.buffer);
     self.postMessage(
       {
         type: 'BUFFERS_RESULT',
         gen,
-        target0,
-        target1,
-        target2,
+        targets,
         positions,
         colors,
         sizes
       },
       [
-        target0.buffer,
-        target1.buffer,
-        target2.buffer,
+        ...targetTransferables,
         positions.buffer,
         colors.buffer,
         sizes.buffer

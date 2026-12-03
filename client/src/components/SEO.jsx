@@ -36,15 +36,16 @@ export function SEO({
       ? effectiveImage
       : `${effectiveBase}${effectiveImage.startsWith('/') ? '' : '/'}${effectiveImage}`;
 
+    const brandAuthor = p.displayName || p.name || s.author || 'Ayush Prajapati';
     const resolvedTitle = title || s.seoTitle || s.ogTitle || s.siteTitle;
     const formattedTitle = resolvedTitle
-      ? (resolvedTitle.includes('Ayush Prajapati') ? resolvedTitle : `${resolvedTitle} | Ayush Prajapati`)
-      : 'Ayush Prajapati | Full-Stack Developer & Computer Science Engineer';
+      ? ((resolvedTitle.toLowerCase().includes(brandAuthor.toLowerCase()) || /ayush\s+prajapati/i.test(resolvedTitle)) ? resolvedTitle : `${resolvedTitle} | ${brandAuthor}`)
+      : `${brandAuthor} | Full-Stack Developer & Computer Science Engineer`;
 
-    const resolvedDescription = description || s.seoDescription || s.ogDescription || 'Ayush Prajapati — Full-Stack Developer & Computer Science Student at SISTec Bhopal. Specializing in MERN stack, resilient backend systems, scalable cloud architectures, and algorithmic problem-solving.';
-    const resolvedAuthor = s.author || p.displayName || p.name || 'Ayush Prajapati';
+    const resolvedDescription = description || s.seoDescription || s.ogDescription || `${brandAuthor} — Full-Stack Developer & Computer Science Student at SISTec Bhopal. Specializing in MERN stack, resilient backend systems, scalable cloud architectures, and algorithmic problem-solving.`;
+    const resolvedAuthor = brandAuthor;
     const resolvedRobots = s.robotsIndex || 'index, follow';
-    const resolvedSiteName = s.siteName || 'Ayush Prajapati Portfolio';
+    const resolvedSiteName = s.siteName || `${brandAuthor} Portfolio`;
 
     // 1. Title
     document.title = formattedTitle;
@@ -107,7 +108,7 @@ export function SEO({
     } else if (jsonLdScript) {
       jsonLdScript.remove();
     }
-  }, [title, description, image, url, type, schema, location.pathname, s]);
+  }, [title, description, image, url, type, schema, location.pathname, s, p]);
 
   return null;
 }

@@ -11,12 +11,19 @@ import { TechLogo } from '../../components/common/TechLogos';
 import { LeetCodeMetricsBadge } from '../../components/ui/LeetCodeMetricsBadge';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { sanitizeHtml } from '../../utils/sanitize';
+import {
+  formatEditorialString,
+  DEFAULT_JOURNEY_EYEBROW,
+  DEFAULT_JOURNEY_HEADING,
+  DEFAULT_JOURNEY_DESCRIPTION
+} from '../../utils/editorialText';
 
 export function JourneyPage() {
   const { appState, refreshFromBackend } = usePortfolio();
   const navigate = useNavigate();
   const p = appState.profile || {};
   const ui = appState.uiLabels || {};
+  const showLeetCodeCard = appState.settings?.showLeetCodeCard !== false;
   const containerRef = useRef(null);
 
   // Interactive horizontal resizer state for LeetCode & Achievements panels
@@ -257,8 +264,8 @@ export function JourneyPage() {
   return (
     <main className="journey-page" ref={containerRef}>
       <SEO
-        title="Journey & Career Milestones | Ayush Prajapati"
-        description="Explore Ayush Prajapati's software engineering journey, verified milestones, LeetCode progress, and academic timeline."
+        title={`Journey & Career Milestones | ${p.displayName || p.name || 'Ayush Prajapati'}`}
+        description={`Explore ${p.displayName || p.name || 'Ayush Prajapati'}'s software engineering journey, verified milestones, LeetCode progress, and academic timeline.`}
         schema={personSchema(p)}
       />
 
@@ -270,7 +277,7 @@ export function JourneyPage() {
           mode="scramble"
           scrambleDuration={20}
         >
-          {ui.journeyEyebrow || '05 · TRACK RECORD & MILESTONES'}
+          {ui.journeyEyebrow || DEFAULT_JOURNEY_EYEBROW}
         </ScrollWriteText>
         <ScrollWriteText
           as="h1"
@@ -279,7 +286,7 @@ export function JourneyPage() {
           stagger={0.04}
           highlightWords={['Achievements']}
         >
-          Milestones & *Achievements*
+          {formatEditorialString(ui.journeyHeading, DEFAULT_JOURNEY_HEADING)}
         </ScrollWriteText>
         <ScrollWriteText
           as="p"
@@ -287,7 +294,7 @@ export function JourneyPage() {
           mode="words"
           stagger={0.02}
         >
-          Verified engineering milestones, hackathon track record, and algorithmic problem-solving progression across my undergraduate journey.
+          {ui.journeyDescription || DEFAULT_JOURNEY_DESCRIPTION}
         </ScrollWriteText>
       </div>
 
@@ -302,40 +309,44 @@ export function JourneyPage() {
         />
       </div>
 
-      {/* Part 2 & 3: Horizontally Resizable Row (LeetCode & Achievements) */}
+      {/* Part 2 & 3: Horizontally Resizable Row (LeetCode & Achievements, or full-width Achievements when LeetCode card hidden) */}
       <div
         ref={splitContainerRef}
-        className={`journey-split-wrapper ${isResizing ? 'is-resizing' : ''}`}
-        style={{ '--split-ratio': `${splitRatio}%` }}
+        className={`journey-split-wrapper ${!showLeetCodeCard ? 'journey-single-pane' : ''} ${isResizing ? 'is-resizing' : ''}`}
+        style={showLeetCodeCard ? { '--split-ratio': `${splitRatio}%` } : undefined}
       >
-        {/* Left Pane: LeetCode & Problem Solving Metrics */}
-        <div className="journey-split-pane journey-split-pane-left">
-          <div className="leetcode-section">
-            <LeetCodeMetricsBadge />
-          </div>
-        </div>
+        {showLeetCodeCard && (
+          <>
+            {/* Left Pane: LeetCode & Problem Solving Metrics */}
+            <div className="journey-split-pane journey-split-pane-left">
+              <div className="leetcode-section">
+                <LeetCodeMetricsBadge />
+              </div>
+            </div>
 
-        {/* Draggable Divider Handle */}
-        <div
-          className={`journey-split-divider ${isResizing ? 'active' : ''}`}
-          onMouseDown={startResizing}
-          onTouchStart={startResizing}
-          onDoubleClick={resetSplitRatio}
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(splitRatio)}
-          aria-valuemin={28}
-          aria-valuemax={72}
-          aria-label="Resize LeetCode and Achievements panels horizontally"
-          title="Drag horizontally to resize · Double-click to reset (50/50)"
-        >
-          <div className="split-divider-line" />
-          <div className="split-divider-pill" aria-hidden="true">
-            <i className="fa-solid fa-grip-lines-vertical" />
-          </div>
-          <div className="split-divider-line" />
-        </div>
+            {/* Draggable Divider Handle */}
+            <div
+              className={`journey-split-divider ${isResizing ? 'active' : ''}`}
+              onMouseDown={startResizing}
+              onTouchStart={startResizing}
+              onDoubleClick={resetSplitRatio}
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(splitRatio)}
+              aria-valuemin={28}
+              aria-valuemax={72}
+              aria-label="Resize LeetCode and Achievements panels horizontally"
+              title="Drag horizontally to resize · Double-click to reset (50/50)"
+            >
+              <div className="split-divider-line" />
+              <div className="split-divider-pill" aria-hidden="true">
+                <i className="fa-solid fa-grip-lines-vertical" />
+              </div>
+              <div className="split-divider-line" />
+            </div>
+          </>
+        )}
 
         {/* Right Pane: Dynamic Achievements & Journey Timeline (from Admin CMS) */}
         <div className="journey-split-pane journey-split-pane-right">

@@ -1,21 +1,93 @@
 const API_BASE = import.meta.env.VITE_API_BASE || '';
+const SESSION_STORAGE_KEY = 'ayush_modern_portfolio_admin_session_v4';
 
 let csrfTokenMemory = null;
+let pendingSessionRefresh = null;
 
 export function setCsrfToken(token) {
-  csrfTokenMemory = token;
+  csrfTokenMemory = token || null;
 }
 
 export function getCsrfToken() {
   return csrfTokenMemory;
 }
 
+function isSignedToken(value) {
+  return typeof value === 'string' && value.includes('.') && value.split('.').length === 2;
+}
+
 export function getActiveSession() {
   try {
-    const raw = sessionStorage.getItem('ayush_modern_portfolio_admin_session_v4');
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch (_e) {}
   return null;
+}
+
+function resolveBearerToken(preferredToken, session) {
+  if (isSignedToken(preferredToken)) return preferredToken;
+  if (isSignedToken(session?.token)) return session.token;
+  return null;
+}
+
+function resolveCsrfToken(preferredToken, session) {
+  if (csrfTokenMemory && !isSignedToken(csrfTokenMemory)) return csrfTokenMemory;
+  if (session?.csrfToken && !isSignedToken(session.csrfToken)) return session.csrfToken;
+  if (preferredToken && !isSignedToken(preferredToken)) return preferredToken;
+  return null;
+}
+
+export async function refreshSessionFromServer() {
+  if (pendingSessionRefresh) {
+    return pendingSessionRefresh;
+  }
+
+  pendingSessionRefresh = (async () => {
+    const existing = getActiveSession();
+    const bearer = resolveBearerToken(null, existing);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/session`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: bearer ? { 'Authorization': `Bearer ${bearer}` } : {}
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.authenticated && data?.csrfToken) {
+        setCsrfToken(data.csrfToken);
+        const nextSession = {
+          ...(existing || {}),
+          username: data.user?.username || existing?.username || 'admin',
+          role: data.user?.role || existing?.role || 'admin',
+          csrfToken: data.csrfToken,
+          exp: existing?.exp && Date.now() < existing.exp ? existing.exp : Date.now() + 12 * 3600 * 1000
+        };
+        try {
+          sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextSession));
+        } catch (_e) {}
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('argon-auth-updated', { detail: { session: nextSession } }));
+        }
+        return data.csrfToken;
+      }
+
+      if (res.ok && data?.authenticated === false) {
+        setCsrfToken(null);
+        try {
+          sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        } catch (_e) {}
+        if (typeof window !== 'undefined' && existing) {
+          window.dispatchEvent(new CustomEvent('argon-auth-expired'));
+        }
+      }
+      return null;
+    } catch (_err) {
+      return null;
+    } finally {
+      pendingSessionRefresh = null;
+    }
+  })();
+
+  return pendingSessionRefresh;
 }
 
 export function getActiveSessionToken() {
@@ -28,24 +100,54 @@ export function getActiveSessionToken() {
 
 export async function apiRequest(pathname, options = {}) {
   const session = getActiveSession();
-  const bearerToken = session?.token;
-  const csrf = csrfTokenMemory || session?.csrfToken;
+  const method = (options.method || 'GET').toUpperCase();
+  const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  const requiresCsrf = isMutating && (pathname.startsWith('/api/admin') || pathname === '/api/portfolio/sync' || pathname === '/api/auth/password');
+
+  let bearerToken = resolveBearerToken(null, session);
+  let csrf = resolveCsrfToken(null, session);
+
+  if (requiresCsrf && !csrf) {
+    csrf = await refreshSessionFromServer();
+    bearerToken = resolveBearerToken(null, getActiveSession());
+  }
 
   const headers = {
     'Content-Type': 'application/json',
     ...(bearerToken ? { 'Authorization': `Bearer ${bearerToken}` } : {}),
     ...(options.headers || {})
   };
-  if (csrf && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method || 'GET')) {
+  if (csrf && isMutating) {
     headers['X-CSRF-Token'] = csrf;
   }
+
   const response = await fetch(`${API_BASE}${pathname}`, {
     ...options,
+    cache: options.cache || (method === 'GET' ? 'no-store' : undefined),
     credentials: 'include',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined
   });
   const data = await response.json().catch(() => ({}));
+
+  // Auto-recover transparently when another tab or older session left a stale CSRF token
+  if (response.status === 403 && !options._csrfRetried && requiresCsrf && /csrf/i.test(data.error || '')) {
+    const freshCsrf = await refreshSessionFromServer();
+    if (freshCsrf) {
+      return apiRequest(pathname, { ...options, _csrfRetried: true });
+    }
+  }
+
+  if (response.status === 401 && pathname !== '/api/auth/login') {
+    setCsrfToken(null);
+    try {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch (_e) {}
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('argon-auth-expired'));
+    }
+  }
+
   if (!response.ok) {
     const err = new Error(data.error || `Request failed with status ${response.status}`);
     err.status = response.status;
@@ -55,10 +157,17 @@ export async function apiRequest(pathname, options = {}) {
   return data;
 }
 
-export async function syncStateToMongoBackend(appState, sessionToken) {
-  const session = getActiveSession();
-  const bearerToken = sessionToken || session?.token;
-  const csrf = csrfTokenMemory || session?.csrfToken || bearerToken;
+export async function syncStateToMongoBackend(appState, sessionToken, _retried = false) {
+  let session = getActiveSession();
+  let bearerToken = resolveBearerToken(sessionToken, session);
+  let csrf = resolveCsrfToken(sessionToken, session);
+
+  if (!csrf) {
+    csrf = await refreshSessionFromServer();
+    session = getActiveSession();
+    bearerToken = resolveBearerToken(sessionToken, session);
+  }
+
   try {
     const res = await fetch(`${API_BASE}/api/portfolio/sync`, {
       method: 'POST',
@@ -71,133 +180,167 @@ export async function syncStateToMongoBackend(appState, sessionToken) {
       body: JSON.stringify(appState)
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      console.warn('[Argon Portfolio] Backend sync response:', res.status, data.error);
-    } else {
-      console.log('[Argon Portfolio] Synchronized to MongoDB Atlas successfully:', data);
 
-      // Broadcast state update event across all browser tabs for real-time reactivity
-      try {
-        if (typeof BroadcastChannel !== 'undefined') {
-          const bc = new BroadcastChannel('argon_portfolio_channel');
-          bc.postMessage({ type: 'PORTFOLIO_STATE_UPDATED', timestamp: Date.now() });
-          bc.close();
-        }
-        localStorage.setItem('portfolio_last_synced', String(Date.now()));
-      } catch (_bcErr) {}
+    if (res.status === 403 && !_retried && /csrf/i.test(data.error || '')) {
+      const freshCsrf = await refreshSessionFromServer();
+      if (freshCsrf) {
+        return syncStateToMongoBackend(appState, freshCsrf, true);
+      }
     }
-    return data;
+
+    if (res.status === 401) {
+      setCsrfToken(null);
+      try {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch (_e) {}
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('argon-auth-expired'));
+      }
+    }
+
+    if (!res.ok) {
+      const msg = data.error || `Sync failed (${res.status})`;
+      console.warn('[Argon Portfolio] Backend sync failed:', res.status, msg);
+      return { ok: false, status: res.status, error: msg };
+    }
+
+    // Broadcast state update event across all browser tabs for real-time reactivity
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('argon_portfolio_channel');
+        bc.postMessage({ type: 'PORTFOLIO_STATE_UPDATED', timestamp: Date.now() });
+        bc.close();
+      }
+      localStorage.setItem('portfolio_last_synced', String(Date.now()));
+    } catch (_bcErr) {}
+
+    return { ok: true, ...data };
   } catch (err) {
     console.warn('[Argon Portfolio] Backend sync warning:', err.message);
+    return { ok: false, error: err.message || 'Network error while saving changes.' };
   }
 }
 
-export async function uploadImageViaCloudinary(file, settings = {}) {
-  if (!file) return '';
-  const cloudName = String(settings.cloudinaryCloudName || '').trim();
-  const uploadPreset = String(settings.cloudinaryUploadPreset || '').trim();
-
-  if (cloudName && uploadPreset) {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('upload_preset', uploadPreset);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
-        method: 'POST',
-        body: formData
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.secure_url) return data.secure_url;
-      }
-    } catch (_err) {
-      // Fallback
-    }
-  }
-
-  // Fallback: convert file to Base64 Data URL for standalone offline resilience
-  return new Promise((resolve) => {
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => resolve('');
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read file payload'));
     reader.readAsDataURL(file);
   });
 }
 
-export async function uploadPdfViaCloudinary(file, settings = {}) {
-  if (!file) return '';
-  const cloudName = String(settings.cloudinaryCloudName || '').trim();
-  const uploadPreset = String(settings.cloudinaryUploadPreset || '').trim();
-
-  if (cloudName && uploadPreset) {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('upload_preset', uploadPreset);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/auto/upload`, {
-        method: 'POST',
-        body: formData
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.secure_url) return data.secure_url;
-      }
-    } catch (_err) {
-      // Fallback
-    }
+function normalizeUploadOptions(optionsOrSettings = {}, defaultRole = 'general') {
+  if (!optionsOrSettings || typeof optionsOrSettings !== 'object' || 'siteTitle' in optionsOrSettings || 'themeMode' in optionsOrSettings) {
+    return { role: defaultRole };
   }
-
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(file);
-  });
+  return {
+    role: optionsOrSettings.role || defaultRole,
+    folder: optionsOrSettings.folder || '',
+    filename: optionsOrSettings.filename || '',
+    mimeType: optionsOrSettings.mimeType || '',
+    alt: optionsOrSettings.alt || ''
+  };
 }
 
-export async function uploadResumeFile(file, settings = {}) {
+function inferMimeFromDataUrl(dataUrl, fallback = 'image/png') {
+  const match = String(dataUrl || '').match(/^data:([^;]+);base64,/i);
+  if (!match) return fallback;
+  const raw = match[1].toLowerCase();
+  return raw === 'image/jpg' ? 'image/jpeg' : raw;
+}
+
+export async function uploadDataUrlAsset(dataUrl, options = {}) {
+  const opts = normalizeUploadOptions(options, options.role || 'general');
+  const mimeType = (opts.mimeType === 'image/jpg' ? 'image/jpeg' : opts.mimeType) || inferMimeFromDataUrl(dataUrl);
+  const ext = mimeType === 'application/pdf' ? 'pdf' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/jpeg' ? 'jpg' : 'png';
+  const filename = String(opts.filename || `${opts.role || 'asset'}-${Date.now()}.${ext}`)
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 120);
+
+  const res = await apiRequest('/api/admin/media', {
+    method: 'POST',
+    body: {
+      filename,
+      mimeType,
+      base64Data: dataUrl,
+      role: opts.role,
+      folder: opts.folder || undefined,
+      alt: opts.alt || filename
+    }
+  });
+
+  const url = res?.media?.url || '';
+  return {
+    url,
+    fileUrl: url,
+    storage: res?.storage || res?.media?.storage || 'local',
+    cloudinaryAssetFolder: res?.cloudinaryAssetFolder || res?.media?.folder || '',
+    cloudinaryUrl: res?.cloudinaryUrl || '',
+    cloudinaryDeliveryBlocked: Boolean(res?.cloudinaryDeliveryBlocked),
+    media: res?.media || null
+  };
+}
+
+async function uploadFileUrl(file, optionsOrSettings = {}, defaultRole = 'general', fallbackMime = '') {
+  if (!file) return '';
+  const dataUrl = await fileToDataUrl(file);
+  const opts = normalizeUploadOptions(optionsOrSettings, defaultRole);
+  const detectedMime = file.type === 'image/jpg' ? 'image/jpeg' : (file.type || fallbackMime || inferMimeFromDataUrl(dataUrl));
+  try {
+    const uploaded = await uploadDataUrlAsset(dataUrl, {
+      ...opts,
+      filename: file.name,
+      mimeType: detectedMime
+    });
+    if (uploaded.url) return uploaded.url;
+  } catch (_err) {
+    // Offline/fallback Data URL when backend media API is unreachable
+  }
+  return dataUrl;
+}
+
+export async function uploadImageViaCloudinary(file, optionsOrSettings = {}) {
+  return uploadFileUrl(file, optionsOrSettings, 'general');
+}
+
+export async function uploadPdfViaCloudinary(file, optionsOrSettings = {}) {
+  return uploadFileUrl(file, optionsOrSettings, 'resume', 'application/pdf');
+}
+
+export async function uploadResumeFile(file, optionsOrSettings = {}) {
   if (!file) return null;
-  const cloudName = String(settings.cloudinaryCloudName || '').trim();
-  const uploadPreset = String(settings.cloudinaryUploadPreset || '').trim();
-
-  if (cloudName && uploadPreset) {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('upload_preset', uploadPreset);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/auto/upload`, {
-        method: 'POST',
-        body: formData
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.secure_url) {
-          return {
-            fileUrl: data.secure_url,
-            fileName: file.name,
-            fileType: file.type || 'application/pdf',
-            sizeBytes: file.size || 0
-          };
-        }
-      }
-    } catch (_err) {
-      // Fallback
-    }
-  }
-
-  return await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      resolve({
-        fileUrl: ev.target.result,
+  const dataUrl = await fileToDataUrl(file);
+  const opts = normalizeUploadOptions(optionsOrSettings, 'resume');
+  try {
+    const uploaded = await uploadDataUrlAsset(dataUrl, {
+      ...opts,
+      filename: file.name,
+      mimeType: file.type || 'application/pdf'
+    });
+    if (uploaded.url) {
+      return {
+        fileUrl: uploaded.url,
         fileName: file.name,
         fileType: file.type || 'application/pdf',
-        sizeBytes: file.size || 0
-      });
-    };
-    reader.onerror = err => reject(err);
-    reader.readAsDataURL(file);
-  });
+        sizeBytes: file.size || 0,
+        storage: uploaded.storage,
+        cloudinaryAssetFolder: uploaded.cloudinaryAssetFolder,
+        cloudinaryUrl: uploaded.cloudinaryUrl,
+        cloudinaryDeliveryBlocked: uploaded.cloudinaryDeliveryBlocked
+      };
+    }
+  } catch (_err) {
+    // Offline/fallback
+  }
+
+  return {
+    fileUrl: dataUrl,
+    fileName: file.name,
+    fileType: file.type || 'application/pdf',
+    sizeBytes: file.size || 0,
+    storage: 'local-dataurl'
+  };
 }
 
 export async function removeImageBackground(imageDataUrl) {
@@ -205,4 +348,41 @@ export async function removeImageBackground(imageDataUrl) {
     method: 'POST',
     body: { image: imageDataUrl }
   });
+}
+
+export async function askPortfolioAi({ question, projectSlug = '', history = [] }) {
+  const res = await fetch(`${API_BASE}/api/public/ask-ai`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, projectSlug, history })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `AI request failed (${res.status})`);
+  }
+  return data;
+}
+
+export async function polishPublicInquiry({ notes, subject = '', name = '' }) {
+  const res = await fetch(`${API_BASE}/api/public/ai/contact-polish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes, subject, name })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Unable to polish draft (${res.status})`);
+  }
+  return data;
+}
+
+export async function adminAiAssist(action, payload = {}) {
+  return apiRequest('/api/admin/ai/assist', {
+    method: 'POST',
+    body: { action, payload }
+  });
+}
+
+export async function getAdminAiStatus() {
+  return apiRequest('/api/admin/ai/status');
 }

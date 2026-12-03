@@ -1,37 +1,67 @@
-import React, { useState, useRef } from 'react';
-import { uploadResumeFile } from '../../../services/api';
+import React, { useState, useRef, useEffect } from 'react';
+import { uploadResumeFile, adminAiAssist } from '../../../services/api';
 import { playTick } from '../../../utils/audio';
+import {
+  DEFAULT_CONTACT_REACH_BADGE,
+  DEFAULT_CONTACT_REACH_DESC
+} from '../../../utils/editorialText';
 
-export function AdminProfile({
-  appState,
-  updateAppState,
-  session,
-  showToast
-}) {
-  const p = appState.profile || {};
+const CONTACT_AVAILABILITY_PRESETS = [
+  {
+    label: 'Open to Work',
+    badge: DEFAULT_CONTACT_REACH_BADGE,
+    desc: DEFAULT_CONTACT_REACH_DESC
+  },
+  {
+    label: 'ML & AI Internships',
+    badge: 'Open to ML Internships',
+    desc: 'Actively seeking Machine Learning, AI Engineering, and Full-Stack SDE internship opportunities. Typical turnaround within 24 hours:'
+  },
+  {
+    label: 'SDE & Full-Stack Roles',
+    badge: 'Open to SDE Roles',
+    desc: 'Available for Full-Stack MERN Developer & Software Engineering roles and internships. Typical turnaround within 24 hours:'
+  },
+  {
+    label: 'Freelance & Consulting',
+    badge: 'Available for Freelance',
+    desc: 'Available for freelance web engineering, custom MERN products, and technical consulting. Typical turnaround within 24 hours:'
+  }
+];
 
-  const [profileForm, setProfileForm] = useState({
-    displayName: p.displayName || '',
+function buildProfileForm(p = {}, ui = {}) {
+  return {
+    displayName: p.displayName || p.name || '',
     monogram: p.monogram || 'AP',
     email: p.email || 'ayushprajapati9669@gmail.com',
-    phone: p.phone || '9669802554',
+    phone: p.phone || '(+91) 9669802554',
     location: p.location || 'Bhopal, Madhya Pradesh, India',
-    headerSubtitle: p.headerSubtitle || 'Full-Stack Developer · SISTec, Bhopal',
-    eyebrow: p.eyebrow || 'COMPUTER SCIENCE STUDENT · DEVELOPER',
-    headline: p.headline || 'Building resilient full-stack systems and high-performance interfaces.',
-    heroDescription: p.heroDescription || '',
-    footerTagline: p.footerTagline || 'B.Tech CSE @ SISTec Bhopal (CGPA 8.42) · Crafting high-performance web products.',
+    contactReachBadge: ui.contactReachBadge || DEFAULT_CONTACT_REACH_BADGE,
+    contactReachDesc: ui.contactReachDesc || DEFAULT_CONTACT_REACH_DESC,
     github: p.socialLinks?.github || '',
     linkedin: p.socialLinks?.linkedin || '',
     instagram: p.socialLinks?.instagram || '',
     degree: p.education?.degree || 'B.Tech in Computer Science',
     college: p.education?.college || 'SISTec, Bhopal',
     cgpa: p.education?.cgpa || '8.42',
-    stage: p.education?.stage || '2023 – 2027 (Currently in 4th Semester)',
     schoolXII: p.education?.schoolXII || 'Higher Secondary (Class XII)',
-    schoolScore: p.education?.schoolScore || '80%',
+    schoolScore: p.education?.schoolScore || '83.5%',
     schoolBoard: p.education?.schoolBoard || 'MPBSE'
-  });
+  };
+}
+
+export function AdminProfile({
+  appState,
+  updateAppState,
+  session,
+  showToast,
+  onSelectTab
+}) {
+  const p = appState.profile || {};
+  const ui = appState.uiLabels || {};
+  const [polishingBioIdx, setPolishingBioIdx] = useState(null);
+
+  const [profileForm, setProfileForm] = useState(() => buildProfileForm(p, ui));
 
   const [aboutBioList, setAboutBioList] = useState(
     Array.isArray(p.aboutBio) && p.aboutBio.length > 0
@@ -48,7 +78,9 @@ export function AdminProfile({
   const [uploadedResumeName, setUploadedResumeName] = useState(
     p.resumeUrl ? p.resumeUrl.split('/').pop()?.split('?')[0] || 'resume.pdf' : ''
   );
-  const [uploadedResumeSize, setUploadedResumeSize] = useState(p.resumeUrl ? 'Cloud Hosted PDF' : '');
+  const [uploadedResumeSize, setUploadedResumeSize] = useState(
+    p.resumeUrl ? (p.resumeUrl.startsWith('http') ? 'Cloud Hosted PDF' : 'Server Hosted PDF') : ''
+  );
   const [isDraggingResume, setIsDraggingResume] = useState(false);
 
   const [isDirty, setIsDirty] = useState(false);
@@ -58,6 +90,18 @@ export function AdminProfile({
   const markDirty = () => {
     if (!isDirty) setIsDirty(true);
   };
+
+  useEffect(() => {
+    if (isDirty || isSaving || !appState.profile) return;
+    setProfileForm(buildProfileForm(appState.profile, appState.uiLabels || {}));
+    if (Array.isArray(appState.profile.aboutBio) && appState.profile.aboutBio.length > 0) {
+      setAboutBioList(appState.profile.aboutBio);
+    }
+    if (appState.profile.resumeUrl) {
+      setDirectResumeUrl(appState.profile.resumeUrl);
+      setUploadedResumeName(appState.profile.resumeUrl.split('/').pop()?.split('?')[0] || 'resume.pdf');
+    }
+  }, [appState.profile, appState.uiLabels, isDirty, isSaving]);
 
   const handlePreviewResume = (url) => {
     if (!url) {
@@ -98,17 +142,39 @@ export function AdminProfile({
     markDirty();
 
     setResumeLoading(true);
-    showToast('Uploading resume file to cloud...');
+    showToast('Uploading resume file...');
     try {
-      const res = await uploadResumeFile(file, appState.settings || {});
+      const res = await uploadResumeFile(file, { role: 'resume', alt: 'Official Resume PDF' });
       const targetUrl = res?.fileUrl || res?.url;
       if (targetUrl) {
         setDirectResumeUrl(targetUrl);
-        updateAppState((prev) => ({
-          ...prev,
-          profile: { ...prev.profile, resumeUrl: targetUrl }
-        }), session?.csrfToken || session?.token);
-        showToast('Resume uploaded and synchronized!', 'fa-circle-check');
+        const saveRes = await updateAppState((prev) => {
+          const prevResumes = Array.isArray(prev.resumes) ? prev.resumes : [];
+          const cleanName = targetUrl.split('/').pop()?.split('?')[0] || file.name || 'Ayush_Prajapati_Resume.pdf';
+          const hasActive = prevResumes.some((r) => r.isActive);
+          const nextResumes = prevResumes.length > 0
+            ? prevResumes.map((r, idx) =>
+                (r.isActive || (!hasActive && idx === 0))
+                  ? { ...r, fileUrl: targetUrl, fileName: cleanName, isActive: true, uploadedAt: new Date().toISOString() }
+                  : r
+              )
+            : [{ id: `res-${Date.now()}`, versionLabel: 'Primary Resume', fileName: cleanName, fileUrl: targetUrl, isActive: true, uploadedAt: new Date().toISOString() }];
+          return {
+            ...prev,
+            profile: { ...prev.profile, resumeUrl: targetUrl },
+            resumes: nextResumes
+          };
+        }, session?.csrfToken || session?.token);
+        if (saveRes?.ok) {
+          setIsDirty(false);
+          if (res?.cloudinaryDeliveryBlocked) {
+            showToast('Saved locally (/uploads). Enable "Allow delivery of PDF and ZIP files" in Cloudinary Security to use CDN URL.', 'fa-circle-info');
+          } else if (res?.storage === 'cloudinary') {
+            showToast('Resume uploaded to Cloudinary & synchronized!', 'fa-circle-check');
+          } else {
+            showToast('Resume uploaded and synchronized!', 'fa-circle-check');
+          }
+        }
       } else {
         showToast('Resume loaded locally. Click Save to persist.', 'fa-check');
       }
@@ -160,7 +226,7 @@ export function AdminProfile({
     markDirty();
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e?.preventDefault();
     playTick();
 
@@ -171,46 +237,98 @@ export function AdminProfile({
     }
 
     setIsSaving(true);
-    setTimeout(() => {
-      updateAppState((prev) => ({
-        ...prev,
-        profile: {
-          ...prev.profile,
-          displayName: profileForm.displayName.trim(),
-          monogram: (profileForm.monogram.trim() || 'AP').toUpperCase(),
-          email: profileForm.email.trim(),
-          phone: profileForm.phone.trim(),
-          location: profileForm.location.trim(),
-          headerSubtitle: profileForm.headerSubtitle.trim(),
-          eyebrow: profileForm.eyebrow.trim(),
-          headline: profileForm.headline.trim(),
-          heroDescription: profileForm.heroDescription.trim(),
-          footerTagline: profileForm.footerTagline.trim(),
-          resumeUrl: directResumeUrl.trim() || prev.profile?.resumeUrl,
-          socialLinks: {
-            ...prev.profile?.socialLinks,
-            github: profileForm.github.trim(),
-            linkedin: profileForm.linkedin.trim(),
-            instagram: profileForm.instagram.trim()
-          },
-          education: {
-            ...prev.profile?.education,
-            degree: profileForm.degree.trim(),
-            college: profileForm.college.trim(),
-            cgpa: profileForm.cgpa.trim(),
-            stage: profileForm.stage.trim(),
-            schoolXII: profileForm.schoolXII.trim(),
-            schoolScore: profileForm.schoolScore.trim(),
-            schoolBoard: profileForm.schoolBoard.trim()
-          },
-          aboutBio: aboutBioList
-        }
-      }), session?.csrfToken || session?.token);
+    try {
+      const saveRes = await updateAppState((prev) => {
+        const finalResumeUrl = directResumeUrl.trim() || prev.profile?.resumeUrl;
+        const prevResumes = Array.isArray(prev.resumes) ? prev.resumes : [];
+        const cleanName = finalResumeUrl
+          ? (finalResumeUrl.split('/').pop()?.split('?')[0] || 'Ayush_Prajapati_Resume.pdf')
+          : 'Ayush_Prajapati_Resume.pdf';
+        const hasActive = prevResumes.some((r) => r.isActive);
+        const nextResumes = finalResumeUrl
+          ? (prevResumes.length > 0
+              ? prevResumes.map((r, idx) =>
+                  (r.isActive || (!hasActive && idx === 0))
+                    ? { ...r, fileUrl: finalResumeUrl, fileName: cleanName, isActive: true, uploadedAt: new Date().toISOString() }
+                    : r
+                )
+              : [{ id: `res-${Date.now()}`, versionLabel: 'Primary Resume', fileName: cleanName, fileUrl: finalResumeUrl, isActive: true, uploadedAt: new Date().toISOString() }])
+          : prevResumes;
+        const nextDisplayName = profileForm.displayName.trim();
+        const prevProfile = prev.profile || {};
+        const prevNames = new Set(
+          [prevProfile.displayName, prevProfile.name, 'Ayush Prajapati']
+            .filter((v) => typeof v === 'string' && v.trim())
+            .map((v) => v.trim().toLowerCase())
+        );
+        const {
+          footerTagline: _removedFooterTagline,
+          headerSubtitle: _removedHeaderSubtitle,
+          heroDescription: _removedHeroDescription,
+          ...restPrevProfile
+        } = prevProfile;
+        const { stage: _removedStage, ...restPrevEducation } = prevProfile.education || {};
 
+        const nextSettings = {
+          ...(prev.settings || {}),
+          contactEmail: profileForm.email.trim(),
+          contactPhone: profileForm.phone.trim()
+        };
+        const currentSiteName = (nextSettings.siteName || '').trim();
+        if (!currentSiteName || prevNames.has(currentSiteName.toLowerCase())) {
+          nextSettings.siteName = nextDisplayName;
+        }
+        const currentCopyright = (nextSettings.copyrightText || '').trim();
+        const copyrightMatch = currentCopyright.match(/^©\s*(\d{4})\s+(.+?)\.\s*All rights reserved\.$/i);
+        if (copyrightMatch && prevNames.has(copyrightMatch[2].trim().toLowerCase())) {
+          nextSettings.copyrightText = `© ${copyrightMatch[1]} ${nextDisplayName}. All rights reserved.`;
+        }
+
+        return {
+          ...prev,
+          resumes: nextResumes,
+          settings: nextSettings,
+          uiLabels: {
+            ...(prev.uiLabels || {}),
+            contactReachBadge: profileForm.contactReachBadge.trim() || DEFAULT_CONTACT_REACH_BADGE,
+            contactReachDesc: profileForm.contactReachDesc.trim() || DEFAULT_CONTACT_REACH_DESC
+          },
+          profile: {
+            ...restPrevProfile,
+            name: nextDisplayName,
+            displayName: nextDisplayName,
+            monogram: (profileForm.monogram.trim() || 'AP').toUpperCase(),
+            email: profileForm.email.trim(),
+            phone: profileForm.phone.trim(),
+            location: profileForm.location.trim(),
+            resumeUrl: finalResumeUrl,
+            socialLinks: {
+              ...prevProfile.socialLinks,
+              github: profileForm.github.trim(),
+              linkedin: profileForm.linkedin.trim(),
+              instagram: profileForm.instagram.trim()
+            },
+            education: {
+              ...restPrevEducation,
+              degree: profileForm.degree.trim(),
+              college: profileForm.college.trim(),
+              cgpa: profileForm.cgpa.trim(),
+              schoolXII: profileForm.schoolXII.trim(),
+              schoolScore: profileForm.schoolScore.trim(),
+              schoolBoard: profileForm.schoolBoard.trim()
+            },
+            aboutBio: aboutBioList
+          }
+        };
+      }, session?.csrfToken || session?.token);
+
+      if (saveRes?.ok) {
+        setIsDirty(false);
+        showToast('About, contact & resume changes persisted permanently!', 'fa-circle-check');
+      }
+    } finally {
       setIsSaving(false);
-      setIsDirty(false);
-      showToast('Profile and resume settings published successfully!', 'fa-circle-check');
-    }, 600);
+    }
   };
 
   return (
@@ -218,12 +336,9 @@ export function AdminProfile({
       {/* Top Action Banner — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-user-pen" /> IDENTITY, ABOUT & RESUME SETTINGS
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Profile & About Management</h2>
+          <h2 className="text-xl font-bold text-white">About, Contact &amp; Resume</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Update personal identity, verified college education, multi-paragraph live bio, and official resume PDF.
+            Manage your display name, contact details, academic background, bio, and official resume.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -263,11 +378,8 @@ export function AdminProfile({
           <div className="flex items-center justify-between">
             <h3 className="admin-profile-preview-heading text-xs font-bold text-white flex items-center gap-2 uppercase tracking-wider font-mono">
               <i className="fa-solid fa-mobile-screen text-yellow-400" />
-              <span>Live Rendering</span>
+              <span>Live Preview</span>
             </h3>
-            <span className="font-mono text-[10px] text-yellow-400 px-2 py-0.5 rounded-md bg-yellow-500/10 border border-yellow-500/20">
-              Simulation
-            </span>
           </div>
 
           {/* Live Preview Card */}
@@ -282,11 +394,8 @@ export function AdminProfile({
               </div>
               <div className="overflow-hidden min-w-0">
                 <h4 className="text-base font-bold text-white truncate">
-                  {profileForm.displayName || 'Ayush Prajapati'}
+                  {profileForm.displayName || 'Display Name'}
                 </h4>
-                <p className="text-xs text-[#d4af37] truncate font-medium mt-0.5">
-                  {profileForm.headerSubtitle || 'Full-Stack Developer'}
-                </p>
               </div>
             </div>
 
@@ -302,7 +411,7 @@ export function AdminProfile({
               </div>
               <div className="flex items-start gap-2.5 text-slate-400">
                 <i className="fa-solid fa-phone text-yellow-400 w-4 mt-0.5 shrink-0" />
-                <span>{profileForm.phone || '(+91) 9669802554'}</span>
+                <span>{profileForm.phone || 'Not configured'}</span>
               </div>
             </div>
 
@@ -318,8 +427,8 @@ export function AdminProfile({
                   {profileForm.degree || 'B.Tech in Computer Science'}
                 </p>
                 {profileForm.cgpa && (
-                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 shrink-0">
-                    {profileForm.cgpa} CGPA
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 shrink-0 whitespace-nowrap">
+                    {/cgpa/i.test(profileForm.cgpa) ? profileForm.cgpa : `${profileForm.cgpa} CGPA`}
                   </span>
                 )}
               </div>
@@ -379,6 +488,24 @@ export function AdminProfile({
                   <i className="fa-brands fa-instagram text-base" />
                 </a>
               </div>
+            </div>
+
+            <hr className="border-white/10 my-4" />
+
+            {/* Direct Reach Card Preview */}
+            <div className="rounded-xl border border-white/10 bg-black/45 p-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[10px] font-bold text-white flex items-center gap-1.5 font-mono uppercase shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  DIRECT REACH &amp; PROFILES
+                </span>
+                <span className="text-[9px] font-mono font-bold uppercase text-emerald-400">
+                  {profileForm.contactReachBadge || DEFAULT_CONTACT_REACH_BADGE}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-3">
+                {profileForm.contactReachDesc || DEFAULT_CONTACT_REACH_DESC}
+              </p>
             </div>
           </div>
 
@@ -579,55 +706,23 @@ export function AdminProfile({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
-                  Header Subtitle
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.headerSubtitle}
-                  onChange={(e) => {
-                    setProfileForm({ ...profileForm, headerSubtitle: e.target.value });
-                    markDirty();
+            {onSelectTab && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40">
+                <span className="text-xs text-slate-300 font-sans">
+                  Homepage Hero Headline, Status Badge, CTA Buttons &amp; Portrait Photo are managed in <strong className="text-white">Home Hero &amp; Portrait</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    onSelectTab('media');
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                  placeholder="Full-Stack Developer · SISTec, Bhopal"
-                />
+                  className="text-xs font-mono font-semibold text-yellow-400 hover:text-yellow-300"
+                >
+                  Edit Hero Section &rarr;
+                </button>
               </div>
-
-              <div>
-                <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
-                  Hero Eyebrow Tag
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.eyebrow}
-                  onChange={(e) => {
-                    setProfileForm({ ...profileForm, eyebrow: e.target.value });
-                    markDirty();
-                  }}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                  placeholder="COMPUTER SCIENCE STUDENT · DEVELOPER"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
-                Main Hero Headline
-              </label>
-              <input
-                type="text"
-                value={profileForm.headline}
-                onChange={(e) => {
-                  setProfileForm({ ...profileForm, headline: e.target.value });
-                  markDirty();
-                }}
-                className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                placeholder="Building resilient full-stack systems and high-performance interfaces."
-              />
-            </div>
+            )}
           </div>
 
           {/* 3. ACADEMIC BACKGROUND */}
@@ -687,26 +782,10 @@ export function AdminProfile({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
-                  Batch / Current Stage
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.stage}
-                  onChange={(e) => {
-                    setProfileForm({ ...profileForm, stage: e.target.value });
-                    markDirty();
-                  }}
-                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                  placeholder="2023 – 2027 (Currently in 4th Semester)"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
-                  Class XII & Board
+                  Class XII School / Stream
                 </label>
                 <input
                   type="text"
@@ -716,7 +795,39 @@ export function AdminProfile({
                     markDirty();
                   }}
                   className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                  placeholder="Higher Secondary (Class XII) · 80%"
+                  placeholder="Higher Secondary (Class XII)"
+                />
+              </div>
+
+              <div>
+                <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
+                  Class XII Score / Percentage
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.schoolScore}
+                  onChange={(e) => {
+                    setProfileForm({ ...profileForm, schoolScore: e.target.value });
+                    markDirty();
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
+                  placeholder="83.5%"
+                />
+              </div>
+
+              <div>
+                <label className="block font-mono text-xs text-slate-300 font-semibold mb-1">
+                  Class XII Board
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.schoolBoard}
+                  onChange={(e) => {
+                    setProfileForm({ ...profileForm, schoolBoard: e.target.value });
+                    markDirty();
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
+                  placeholder="MPBSE"
                 />
               </div>
             </div>
@@ -781,6 +892,98 @@ export function AdminProfile({
                 />
               </div>
             </div>
+
+            {/* Contact Page: Direct Reach Availability Status & Preset Chips */}
+            <div className="border-t border-white/10 pt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span>Contact Page · Direct Reach Status</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Update the status badge &amp; roles message shown in the Direct Reach &amp; Profiles card on the Contact page.
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Preset Chips */}
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-2">
+                  Quick Status Presets
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {CONTACT_AVAILABILITY_PRESETS.map((preset) => {
+                    const isActive =
+                      profileForm.contactReachBadge.trim() === preset.badge &&
+                      profileForm.contactReachDesc.trim() === preset.desc;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          playTick();
+                          setProfileForm((prev) => ({
+                            ...prev,
+                            contactReachBadge: preset.badge,
+                            contactReachDesc: preset.desc
+                          }));
+                          markDirty();
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold border transition-all cursor-pointer ${
+                          isActive
+                            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300 shadow-sm'
+                            : 'border-white/15 bg-black/40 text-slate-300 hover:border-yellow-400/50 hover:text-yellow-300'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-mono text-xs text-slate-300 font-semibold mb-1.5">
+                    Status Badge Pill
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={profileForm.contactReachBadge}
+                    onChange={(e) => {
+                      setProfileForm({ ...profileForm, contactReachBadge: e.target.value });
+                      markDirty();
+                    }}
+                    aria-label="Contact Availability Status Badge"
+                    className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-emerald-300 font-mono outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
+                    placeholder={DEFAULT_CONTACT_REACH_BADGE}
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="flex items-center justify-between font-mono text-xs text-slate-300 font-semibold mb-1.5">
+                    <span>Availability &amp; Turnaround Message</span>
+                    <span className="text-[10px] text-slate-500 font-normal">
+                      {profileForm.contactReachDesc.length}/300
+                    </span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={profileForm.contactReachDesc}
+                    onChange={(e) => {
+                      setProfileForm({ ...profileForm, contactReachDesc: e.target.value });
+                      markDirty();
+                    }}
+                    aria-label="Contact Availability Message"
+                    className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-xs text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500 leading-relaxed resize-y min-h-[68px]"
+                    placeholder={DEFAULT_CONTACT_REACH_DESC}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* 5. ABOUT BIOGRAPHY PARAGRAPHS */}
@@ -806,9 +1009,39 @@ export function AdminProfile({
                       setAboutBioList(updated);
                       markDirty();
                     }}
-                    className="w-full rounded-xl border border-white/15 bg-black/40 p-3.5 pr-12 pb-7 text-xs text-slate-200 outline-none focus:border-yellow-400 transition-all leading-relaxed resize-none"
+                    className="w-full rounded-xl border border-white/15 bg-black/40 p-3.5 pr-36 pb-7 text-xs text-slate-200 outline-none focus:border-yellow-400 transition-all leading-relaxed resize-none"
                   />
                   <div className="absolute right-3 top-3 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (polishingBioIdx !== null) return;
+                        playTick();
+                        setPolishingBioIdx(idx);
+                        try {
+                          const res = await adminAiAssist('profile_bio_polish', {
+                            text: aboutBioList[idx],
+                            tone: 'executive'
+                          });
+                          if (res?.polishedText) {
+                            const updated = [...aboutBioList];
+                            updated[idx] = res.polishedText;
+                            setAboutBioList(updated);
+                            markDirty();
+                            showToast(res.source === 'gemini' ? 'Bio polished with Gemini AI!' : 'Bio tightened for readability!', 'success');
+                          }
+                        } catch (_err) {
+                          showToast('Unable to polish bio right now.', 'error');
+                        } finally {
+                          setPolishingBioIdx(null);
+                        }
+                      }}
+                      disabled={polishingBioIdx !== null}
+                      className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 flex items-center justify-center transition-all"
+                      title="AI Polish & Tighten (<=300 chars)"
+                    >
+                      <i className={`fa-solid ${polishingBioIdx === idx ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[11px]`} />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleMoveBio(idx, -1)}
@@ -869,40 +1102,37 @@ export function AdminProfile({
           </div>
 
           {/* 6. DOCKED ACTION BAR (Fixed at bottom of right panel, never overlaps inputs) */}
-          <div className="admin-profile-action-bar shrink-0 pt-3 pb-1 border-t border-white/10 bg-[#0a1118]/95 backdrop-blur-md z-20 shadow-[0_-12px_24px_rgba(0,0,0,0.5)]">
+          <div className="admin-profile-action-bar shrink-0 px-4 sm:px-5 pt-3 pb-2 border-t border-white/10 bg-[#0a1118]/95 backdrop-blur-md z-20 shadow-[0_-12px_24px_rgba(0,0,0,0.5)]">
             <div className="admin-profile-action-content flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="admin-profile-action-status flex items-center gap-2 text-xs font-mono w-full sm:w-auto">
+              <div className="admin-profile-action-status flex items-center gap-2 text-xs font-mono w-full sm:w-auto min-w-0">
                 {isDirty ? (
-                  <span className="flex items-center gap-1.5 text-amber-400 font-semibold bg-amber-500/10 border border-amber-500/25 px-3 py-1.5 rounded-xl">
+                  <span className="flex items-center gap-1.5 text-amber-400 font-semibold bg-amber-500/10 border border-amber-500/25 px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0">
                     <i className="fa-solid fa-circle-exclamation animate-pulse text-xs" />
                     <span>Unsaved draft changes</span>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1.5 text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-xl">
+                  <span className="flex items-center gap-1.5 text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0">
                     <i className="fa-solid fa-circle-check text-xs" />
-                    <span>All changes synced & live</span>
+                    <span>All changes synced &amp; live</span>
                   </span>
                 )}
-                <span className="admin-profile-action-note hidden lg:inline text-[11px] text-slate-500 font-mono">
-                  · Updates reflected in simulation
-                </span>
               </div>
 
               <button
                 type="button"
                 onClick={handleSaveProfile}
                 disabled={isSaving}
-                className="admin-profile-publish-button w-full sm:w-auto sm:min-w-[280px] flex items-center justify-center gap-2.5 bg-gradient-to-r from-yellow-400 via-sky-400 to-yellow-500 hover:from-yellow-300 hover:to-sky-400 text-black font-extrabold px-6 py-3.5 rounded-xl shadow-xl shadow-cyan-500/25 hover:shadow-cyan-400/40 transition-all transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:cursor-not-allowed text-sm tracking-wide cursor-pointer"
+                className="admin-profile-publish-button w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 hover:from-amber-200 hover:to-yellow-400 text-[#07080a] font-extrabold px-5 py-2.5 rounded-xl shadow-lg shadow-amber-500/25 hover:shadow-amber-400/40 transition-all transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:cursor-not-allowed text-[13px] tracking-wide cursor-pointer whitespace-nowrap shrink-0"
               >
                 {isSaving ? (
                   <>
-                    <i className="fa-solid fa-circle-notch fa-spin text-base" />
+                    <i className="fa-solid fa-circle-notch fa-spin text-sm" />
                     <span>Publishing Changes...</span>
                   </>
                 ) : (
                   <>
-                    <i className="fa-solid fa-cloud-arrow-up text-base" />
-                    <span>Publish Profile & Resume Changes</span>
+                    <i className="fa-solid fa-cloud-arrow-up text-sm" />
+                    <span>Publish Profile Changes</span>
                   </>
                 )}
               </button>

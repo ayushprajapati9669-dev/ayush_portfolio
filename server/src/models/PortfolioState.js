@@ -10,27 +10,28 @@ if (mongoose) {
     id: { type: String, required: true },
     title: { type: String, required: true },
     slug: String,
-    category: { type: String, required: true },
-    shortDescription: { type: String, required: true },
+    category: { type: String, default: '' },
+    shortDescription: { type: String, default: '' },
     technologies: [String],
-    thumbnailUrl: { type: String, required: true },
-    githubUrl: { type: String, required: true },
-    liveDemoUrl: { type: String, required: true },
+    thumbnailUrl: { type: String, default: '' },
+    githubUrl: { type: String, default: '' },
+    liveDemoUrl: { type: String, default: '' },
     featured: { type: Boolean, default: true },
+    published: { type: Boolean, default: true },
     status: { type: String, default: 'published' },
     displayOrder: { type: Number, default: 1 }
-  }, { timestamps: true });
+  }, { timestamps: true, strict: false });
 
   const CertificateSchema = new mongoose.Schema({
     id: { type: String, required: true },
     title: { type: String, required: true },
-    issuer: { type: String, required: true },
-    issueDate: { type: String, required: true },
+    issuer: { type: String, default: '' },
+    issueDate: { type: String, default: '' },
     credentialId: String,
     credentialUrl: String,
-    skillsCovered: String,
-    imageUrl: { type: String, required: true }
-  }, { timestamps: true });
+    skillsCovered: mongoose.Schema.Types.Mixed,
+    imageUrl: { type: String, default: '' }
+  }, { timestamps: true, strict: false });
 
   const PortfolioStateSchema = new mongoose.Schema({
     singletonKey: { type: String, default: 'main_portfolio', unique: true },
@@ -38,15 +39,17 @@ if (mongoose) {
     projects: [ProjectSchema],
     skills: [mongoose.Schema.Types.Mixed],
     certificates: [CertificateSchema],
+    resumes: [mongoose.Schema.Types.Mixed],
     messages: [mongoose.Schema.Types.Mixed],
     settings: mongoose.Schema.Types.Mixed,
+    uiLabels: { type: mongoose.Schema.Types.Mixed, default: {} },
     adminConfig: {
       username: { type: String, default: 'ayushprajapati9669@gmail.com' },
       passwordHash: { type: String, default: '' },
       recoveryEmail: { type: String, default: 'ayushprajapati9669@gmail.com' },
       recoveryPhone: { type: String, default: '9669802554' }
     }
-  }, { timestamps: true });
+  }, { timestamps: true, strict: false });
 
   module.exports = mongoose.models.PortfolioState || mongoose.model('PortfolioState', PortfolioStateSchema);
 } else {

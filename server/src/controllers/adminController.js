@@ -6,25 +6,87 @@ const {
   sanitizeText,
   isValidUrlOrEmpty,
   validateProjectInput,
-  validateMediaUpload
+  validateMediaUpload,
+  sanitizeParticleSlides
 } = require('../validators/portfolioValidators');
-const { persistMediaUpload } = require('../services/mediaService');
+const { persistMediaUpload, uploadExistingFileToCloudinary } = require('../services/mediaService');
 const analyticsService = require('../services/analyticsService');
-const { generateCaseStudyDraft } = require('../services/aiAssistantService');
+const { generateCaseStudyDraft, runAdminAiAssist } = require('../services/aiAssistantService');
+const { isGeminiConfigured, resolveGeminiConfig } = require('../services/geminiClient');
 
 function createAdminController({ store, config }) {
+  async function flushMongoPersistence(context = 'mutation') {
+    if (typeof store.onPersistMongo === 'function') {
+      try {
+        await store.onPersistMongo(store.state);
+      } catch (err) {
+        console.warn(`[AdminController] Mongo persistence warning (${context}):`, err.message);
+      }
+    }
+  }
+
   return {
     getSummary(req, res) {
       return sendJson(res, 200, { summary: store.getAdminSummary() });
+    },
+
+    getBootstrap(req, res) {
+      const state = store.state || {};
+      return sendJson(res, 200, {
+        profile: store.getProfile(),
+        projects: store.getAllProjectsAdmin(),
+        skills: store.getSkills(),
+        certificates: store.getCertificates(),
+        resumes: store.getResumes(),
+        messages: store.getMessagesAdmin(),
+        settings: store.getSettings(),
+        uiLabels: state.uiLabels || {}
+      });
     },
 
     getAnalytics(req, res) {
       return sendJson(res, 200, { analytics: analyticsService.getSummary() });
     },
 
+    async resetAnalytics(req, res) {
+      const analytics = await analyticsService.reset();
+      return sendJson(res, 200, { success: true, analytics });
+    },
+
+    getAiStatus(req, res) {
+      const resolved = resolveGeminiConfig(config);
+      const configured = isGeminiConfigured(config);
+      return sendJson(res, 200, {
+        success: true,
+        aiConfigured: configured,
+        model: configured ? resolved.model : 'local-smart-fallback',
+        mode: configured ? 'gemini' : 'local-fallback'
+      });
+    },
+
+    async postAdminAiAssist(req, res) {
+      try {
+        const body = await readJsonBody(req);
+        const action = typeof body?.action === 'string' ? body.action.trim() : '';
+        if (!action) {
+          return sendJson(res, 400, { success: false, error: 'AI assist action is required.' });
+        }
+        const result = await runAdminAiAssist({
+          action,
+          payload: body?.payload && typeof body.payload === 'object' ? body.payload : {},
+          portfolioState: store.state || {},
+          config
+        });
+        return sendJson(res, 200, { success: true, ...result });
+      } catch (err) {
+        const status = err.statusCode || 500;
+        return sendJson(res, status, { success: false, error: err.message || 'AI assist error' });
+      }
+    },
+
     async generateAiCaseStudy(req, res) {
       const body = await readJsonBody(req);
-      const draft = generateCaseStudyDraft(body || {});
+      const draft = await generateCaseStudyDraft({ ...(body || {}), portfolioState: store.state || {} }, config);
       return sendJson(res, 200, { success: true, draft });
     },
 
@@ -34,31 +96,27 @@ function createAdminController({ store, config }) {
       if (body.name !== undefined) patch.name = sanitizeText(body.name, 120);
       if (body.displayName !== undefined) patch.displayName = sanitizeText(body.displayName, 120);
       if (body.monogram !== undefined) patch.monogram = sanitizeText(body.monogram, 10);
-      if (body.headerSubtitle !== undefined) patch.headerSubtitle = sanitizeText(body.headerSubtitle, 160);
       if (body.email !== undefined) patch.email = sanitizeText(body.email, 160);
       if (body.phone !== undefined) patch.phone = sanitizeText(body.phone, 60);
       if (body.eyebrow !== undefined) patch.eyebrow = sanitizeText(body.eyebrow, 160);
       if (body.headline !== undefined) patch.headline = sanitizeText(body.headline, 160);
       if (body.supportingHeadline !== undefined) patch.supportingHeadline = sanitizeText(body.supportingHeadline, 200);
-      if (body.heroDescription !== undefined) patch.heroDescription = sanitizeText(body.heroDescription, 600);
       if (body.availabilityLabel !== undefined) patch.availabilityLabel = sanitizeText(body.availabilityLabel, 140);
       if (body.primaryCtaText !== undefined) patch.primaryCtaText = sanitizeText(body.primaryCtaText, 60);
       if (body.secondaryCtaText !== undefined) patch.secondaryCtaText = sanitizeText(body.secondaryCtaText, 60);
       if (body.location !== undefined) patch.location = sanitizeText(body.location, 160);
-      if (body.footerTagline !== undefined) patch.footerTagline = sanitizeText(body.footerTagline, 200);
       if (body.photoUrl !== undefined) patch.photoUrl = sanitizeText(body.photoUrl, 2000000);
       if (body.resumeUrl !== undefined) patch.resumeUrl = sanitizeText(body.resumeUrl, 2000000);
       if (body.education && typeof body.education === 'object') {
-        patch.education = {
-          degree: sanitizeText(body.education.degree, 160),
-          college: sanitizeText(body.education.college, 160),
-          location: sanitizeText(body.education.location, 160),
-          stage: sanitizeText(body.education.stage, 160),
-          cgpa: sanitizeText(body.education.cgpa, 100),
-          schoolBoard: sanitizeText(body.education.schoolBoard, 160),
-          schoolXII: sanitizeText(body.education.schoolXII, 200),
-          schoolScore: sanitizeText(body.education.schoolScore, 100)
-        };
+        const eduPatch = {};
+        if (body.education.degree !== undefined) eduPatch.degree = sanitizeText(body.education.degree, 160);
+        if (body.education.college !== undefined) eduPatch.college = sanitizeText(body.education.college, 160);
+        if (body.education.location !== undefined) eduPatch.location = sanitizeText(body.education.location, 160);
+        if (body.education.cgpa !== undefined) eduPatch.cgpa = sanitizeText(body.education.cgpa, 100);
+        if (body.education.schoolBoard !== undefined) eduPatch.schoolBoard = sanitizeText(body.education.schoolBoard, 160);
+        if (body.education.schoolXII !== undefined) eduPatch.schoolXII = sanitizeText(body.education.schoolXII, 200);
+        if (body.education.schoolScore !== undefined) eduPatch.schoolScore = sanitizeText(body.education.schoolScore, 100);
+        patch.education = eduPatch;
       }
       if (Array.isArray(body.aboutBio)) {
         patch.aboutBio = body.aboutBio.map(p => sanitizeText(String(p), 1000)).filter(Boolean);
@@ -100,7 +158,15 @@ function createAdminController({ store, config }) {
           particleDensity: Number.isFinite(Number(body.portrait.particleDensity)) ? Math.min(8, Math.max(3, Number(body.portrait.particleDensity))) : 4
         };
       }
+      if (body.particleSlides !== undefined) {
+        const slideResult = sanitizeParticleSlides(body.particleSlides, { fallbackToDefault: false });
+        if (!slideResult.valid) {
+          return sendJson(res, 400, { error: slideResult.error });
+        }
+        patch.particleSlides = slideResult.slides;
+      }
       const updated = store.updateProfile(patch);
+      await flushMongoPersistence('updateProfile');
       return sendJson(res, 200, { profile: updated });
     },
 
@@ -122,6 +188,7 @@ function createAdminController({ store, config }) {
         return sendJson(res, 400, { error: 'Project validation failed', details: validation.errors });
       }
       const created = store.createProject(validation.data);
+      await flushMongoPersistence('createProject');
       return sendJson(res, 201, { project: created });
     },
 
@@ -134,13 +201,15 @@ function createAdminController({ store, config }) {
       }
       const updated = store.updateProject(id, validation.data);
       if (!updated) return sendJson(res, 404, { error: 'Project not found.' });
+      await flushMongoPersistence('updateProject');
       return sendJson(res, 200, { project: updated });
     },
 
-    deleteProject(req, res, pathname) {
+    async deleteProject(req, res, pathname) {
       const id = decodeURIComponent(pathname.replace('/api/admin/projects/', ''));
       const deleted = store.deleteProject(id);
       if (!deleted) return sendJson(res, 404, { error: 'Project not found.' });
+      await flushMongoPersistence('deleteProject');
       return sendJson(res, 200, { deleted: true, id });
     },
 
@@ -168,13 +237,15 @@ function createAdminController({ store, config }) {
         status: body?.status ? sanitizeText(body.status, 40) : undefined,
         published: typeof body?.published === 'boolean' ? body.published : undefined
       });
+      await flushMongoPersistence('upsertCertificate');
       return sendJson(res, 200, { certificate: saved, certificates: store.getCertificates() });
     },
 
-    deleteCertificate(req, res, pathname) {
+    async deleteCertificate(req, res, pathname) {
       const id = decodeURIComponent(pathname.replace('/api/admin/certificates/', ''));
       const ok = store.deleteCertificate(id);
       if (!ok) return sendJson(res, 404, { error: 'Certificate not found.' });
+      await flushMongoPersistence('deleteCertificate');
       return sendJson(res, 200, { deleted: true, id, certificates: store.getCertificates() });
     },
 
@@ -199,13 +270,15 @@ function createAdminController({ store, config }) {
             })).filter(i => i.name)
           : []
       });
+      await flushMongoPersistence('upsertSkillCategory');
       return sendJson(res, 200, { skillCategory: saved, skills: store.getSkills() });
     },
 
-    deleteSkillCategory(req, res, pathname) {
+    async deleteSkillCategory(req, res, pathname) {
       const id = decodeURIComponent(pathname.replace('/api/admin/skills/', ''));
       const ok = store.deleteSkillCategory(id);
       if (!ok) return sendJson(res, 404, { error: 'Skill category not found.' });
+      await flushMongoPersistence('deleteSkillCategory');
       return sendJson(res, 200, { deleted: true, id, skills: store.getSkills() });
     },
 
@@ -226,8 +299,10 @@ function createAdminController({ store, config }) {
         mimeType: body.mimeType,
         sizeBytes: persisted.sizeBytes,
         url: persisted.url,
-        role: sanitizeText(body.role || 'general', 40),
-        alt: sanitizeText(body.alt || 'Uploaded portfolio image', 240)
+        role: sanitizeText(body.role || (body.mimeType === 'application/pdf' ? 'resume' : 'general'), 40),
+        folder: sanitizeText(persisted.assetFolder || '', 120),
+        storage: sanitizeText(persisted.storage || 'local', 40),
+        alt: sanitizeText(body.alt || 'Uploaded portfolio media', 240)
       });
       if (body.setAsHeroPortrait) {
         store.updateProfile({
@@ -245,7 +320,14 @@ function createAdminController({ store, config }) {
           } catch (_e) {}
         }
       }
-      return sendJson(res, 201, { media: record, profile: store.getProfile() });
+      return sendJson(res, 201, {
+        media: record,
+        profile: store.getProfile(),
+        storage: persisted.storage,
+        cloudinaryAssetFolder: persisted.assetFolder,
+        cloudinaryUrl: persisted.cloudinaryUrl,
+        cloudinaryDeliveryBlocked: Boolean(persisted.cloudinaryDeliveryBlocked)
+      });
     },
 
     listMessages(req, res) {
@@ -257,13 +339,15 @@ function createAdminController({ store, config }) {
       const body = await readJsonBody(req);
       const updated = store.updateMessageStatus(id, body?.status);
       if (!updated) return sendJson(res, 404, { error: 'Message not found.' });
+      await flushMongoPersistence('updateMessageStatus');
       return sendJson(res, 200, { message: updated });
     },
 
-    deleteMessage(req, res, pathname) {
+    async deleteMessage(req, res, pathname) {
       const id = decodeURIComponent(pathname.replace('/api/admin/messages/', ''));
       const ok = store.deleteMessage(id);
       if (!ok) return sendJson(res, 404, { error: 'Message not found.' });
+      await flushMongoPersistence('deleteMessage');
       return sendJson(res, 200, { deleted: true, id });
     },
 
@@ -355,6 +439,7 @@ function createAdminController({ store, config }) {
         fontBody: body.fontBody !== undefined ? sanitizeText(body.fontBody, 60) : current.fontBody,
         glowIntensity: body.glowIntensity !== undefined ? sanitizeText(body.glowIntensity, 30) : current.glowIntensity,
         particlesEnabled: body.particlesEnabled !== undefined ? Boolean(body.particlesEnabled) : (current.particlesEnabled !== undefined ? current.particlesEnabled : true),
+        showLeetCodeCard: body.showLeetCodeCard !== undefined ? Boolean(body.showLeetCodeCard) : (current.showLeetCodeCard !== undefined ? current.showLeetCodeCard : true),
 
         // SEO Settings
         seoTitle: body.seoTitle !== undefined ? sanitizeText(body.seoTitle, 140) : current.seoTitle,
@@ -367,10 +452,17 @@ function createAdminController({ store, config }) {
         robotsIndex: body.robotsIndex !== undefined ? sanitizeText(body.robotsIndex, 50) : current.robotsIndex,
         author: body.author !== undefined ? sanitizeText(body.author, 100) : current.author,
 
-        // Cloudinary credentials (admin only)
-        cloudinaryCloudName: body.cloudinaryCloudName !== undefined ? sanitizeText(body.cloudinaryCloudName, 120) : current.cloudinaryCloudName,
-        cloudinaryUploadPreset: body.cloudinaryUploadPreset !== undefined ? sanitizeText(body.cloudinaryUploadPreset, 120) : current.cloudinaryUploadPreset
+        // Private Admin Workspace State (persisted in DB, excluded from public allowlist)
+        ...(body.adminWorkspace && typeof body.adminWorkspace === 'object'
+          ? {
+              adminWorkspace: {
+                ...(current.adminWorkspace || {}),
+                ...body.adminWorkspace
+              }
+            }
+          : {})
       });
+      await flushMongoPersistence('updateSettings');
       return sendJson(res, 200, { settings: updated });
     },
 
@@ -411,13 +503,18 @@ function createAdminController({ store, config }) {
               }
             }
 
-            const relativeUrl = `/uploads/${outFilename}`;
+            const uploadedCutout = await uploadExistingFileToCloudinary(outFilePath, {
+              mimeType: 'image/webp',
+              role: 'profile',
+              config
+            });
+            const finalCutoutUrl = uploadedCutout.url || `/uploads/${outFilename}`;
             if (body.setAsHeroPortrait !== false) {
               store.updateProfile({
-                photoUrl: relativeUrl,
+                photoUrl: finalCutoutUrl,
                 portrait: {
                   ...(store.getProfile().portrait || {}),
-                  url: relativeUrl,
+                  url: finalCutoutUrl,
                   isTemporaryStandIn: false
                 }
               });
@@ -432,8 +529,10 @@ function createAdminController({ store, config }) {
 
             return sendJson(res, 200, {
               success: true,
-              url: relativeUrl,
-              image: relativeUrl,
+              url: finalCutoutUrl,
+              image: finalCutoutUrl,
+              storage: uploadedCutout.storage,
+              cloudinaryAssetFolder: uploadedCutout.assetFolder,
               profile: store.getProfile()
             });
           });

@@ -2,9 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import { playTick } from '../../utils/audio';
+import { usePortfolio } from '../../app/providers/ThemeProvider';
 
 export function NotFoundPage() {
   const navigate = useNavigate();
+  const { appState } = usePortfolio();
+  const displayName = appState?.profile?.displayName || appState?.profile?.name || 'Ayush Prajapati';
   const containerRef = useRef(null);
   const cardRef = useRef(null);
   const numberRef = useRef(null);
@@ -125,7 +128,7 @@ export function NotFoundPage() {
             Lost in Cyberspace?
           </h1>
           <p className="nf-anim-item text-sm sm:text-base text-stonewarm max-w-md mx-auto leading-relaxed">
-            The page or resource you requested does not exist in Ayush Prajapati's portfolio. Let's get you back on track.
+            The page or resource you requested does not exist in {displayName}'s portfolio. Let's get you back on track.
           </p>
         </div>
 

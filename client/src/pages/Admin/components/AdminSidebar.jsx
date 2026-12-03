@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { playTick } from '../../../utils/audio';
 import { useFocusTrap } from '../../../utils/focusTrap';
 
@@ -23,37 +24,13 @@ export function AdminSidebar({
 
   const navSections = [
     {
+      title: 'Overview & Inbox',
       items: [
         { id: 'dashboard', label: 'Overview', icon: 'fa-chart-pie', badge: null },
-        { id: 'analytics', label: 'Visitor Telemetry', icon: 'fa-chart-line', badge: 'Live', badgeColor: 'green' }
-      ]
-    },
-    {
-      title: 'Portfolio Content',
-      items: [
-        { id: 'projects', label: 'Projects', icon: 'fa-folder', badge: counts.projects },
-        { id: 'certificates', label: 'Certificates', icon: 'fa-certificate', badge: counts.certificates },
-        { id: 'skills', label: 'Skills', icon: 'fa-code', badge: counts.skills },
-        { id: 'milestones', label: 'Milestones', icon: 'fa-flag', badge: counts.milestones ?? counts.journey }
-      ]
-    },
-    {
-      title: 'Site Settings',
-      items: [
-        { id: 'profile', label: 'Profile & About', icon: 'fa-user-pen', badge: null },
-        { id: 'media', label: 'Hero Portrait', icon: 'fa-image', badge: null },
-        { id: 'appearance', label: 'Appearance', icon: 'fa-palette', badge: null },
-        { id: 'seo', label: 'SEO & Metadata', icon: 'fa-magnifying-glass', badge: null },
-        { id: 'settings', label: 'Site Settings', icon: 'fa-sliders', badge: null },
-        { id: 'security', label: 'Security', icon: 'fa-lock', badge: null }
-      ]
-    },
-    {
-      title: 'Communication',
-      items: [
+        { id: 'analytics', label: 'Visitor Telemetry', icon: 'fa-chart-line', badge: 'Live', badgeColor: 'green' },
         {
           id: 'messages',
-          label: 'Messages',
+          label: 'Inbox & Inquiries',
           icon: 'fa-envelope',
           badge: counts.unreadMessages,
           badgeColor: 'orange'
@@ -61,27 +38,33 @@ export function AdminSidebar({
       ]
     },
     {
-      title: 'Advanced',
+      title: 'Website Pages',
       items: [
-        { id: 'recycle-bin', label: 'Recycle Bin', icon: 'fa-trash-can', badge: counts.trash || 0, isAction: true, modalType: 'recycleBin' },
-        { id: 'activity-log', label: 'Activity Log', icon: 'fa-clock-rotate-left', badge: null, isAction: true, modalType: 'activityLog' },
-        { id: 'linkedin-import', label: 'LinkedIn Import', icon: 'fa-brands fa-linkedin', badge: null, isAction: true, modalType: 'linkedin' },
-        { id: 'github-sync', label: 'GitHub Sync', icon: 'fa-brands fa-github', badge: null, isAction: true, modalType: 'github' }
+        { id: 'media', label: 'Home Hero & Portrait', icon: 'fa-image', badge: null },
+        { id: 'profile', label: 'About, Contact & Resume', icon: 'fa-user-pen', badge: null },
+        { id: 'milestones', label: 'Career Milestones', icon: 'fa-flag', badge: counts.milestones ?? counts.journey },
+        { id: 'skills', label: 'Skills & Tech Stack', icon: 'fa-code', badge: counts.skills },
+        { id: 'projects', label: 'Projects', icon: 'fa-folder', badge: counts.projects },
+        { id: 'certificates', label: 'Certificates', icon: 'fa-certificate', badge: counts.certificates }
       ]
     },
     {
-      title: 'Tools & Utilities',
+      title: 'Design, SEO & System',
+      items: [
+        { id: 'appearance', label: 'Theme & Appearance', icon: 'fa-palette', badge: null },
+        { id: 'seo', label: 'SEO & Social Previews', icon: 'fa-magnifying-glass', badge: null },
+        { id: 'settings', label: 'Site & Maintenance', icon: 'fa-sliders', badge: null },
+        { id: 'security', label: 'Security & Password', icon: 'fa-lock', badge: null }
+      ]
+    },
+    {
+      title: 'Utilities & Help',
       items: [
         { id: 'tool-terminal', label: 'Developer Terminal', icon: 'fa-terminal', badge: 'CLI', isAction: true, modalType: 'terminal' },
         { id: 'tool-search', label: 'Command Palette', icon: 'fa-magnifying-glass', badge: '⌘K', isAction: true, modalType: 'commandPalette' },
-        { id: 'tool-shortcuts', label: 'Keyboard Shortcuts', icon: 'fa-keyboard', badge: '?', isAction: true, modalType: 'shortcuts' }
-      ]
-    },
-    {
-      title: 'Resources',
-      items: [
+        { id: 'tool-shortcuts', label: 'Keyboard Shortcuts', icon: 'fa-keyboard', badge: '?', isAction: true, modalType: 'shortcuts' },
         { id: 'guide', label: 'User Guide', icon: 'fa-book-open', badge: null, route: '/admin/guide' },
-        { id: 'api-docs', label: 'API Reference', icon: 'fa-terminal', badge: null, route: '/admin/api-docs' }
+        { id: 'api-docs', label: 'API Reference', icon: 'fa-code-branch', badge: null, route: '/admin/api-docs' }
       ]
     }
   ];
@@ -165,7 +148,7 @@ export function AdminSidebar({
             {profile?.monogram || 'AP'}
           </div>
           <div className="logo-text-wrap">
-            <span className="logo-text">{profile?.displayName || 'Ayush Prajapati'}</span>
+            <span className="logo-text">{profile?.displayName || profile?.name || 'Ayush Prajapati'}</span>
             <span className="logo-sub">ADMIN SYSTEM</span>
           </div>
         </div>
@@ -315,22 +298,34 @@ export function AdminSidebar({
             {profile?.monogram || 'AP'}
           </div>
           <div className="admin-info">
-            <span className="admin-name">{profile?.displayName || 'Ayush Prajapati'}</span>
+            <span className="admin-name">{profile?.displayName || profile?.name || 'Ayush Prajapati'}</span>
             <span className="admin-role">Super Admin</span>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn-logout"
-          onClick={() => {
-            playTick();
-            onLogout();
-          }}
-        >
-          <i className="fa-solid fa-arrow-right-from-bracket" />
-          <span>Sign Out</span>
-        </button>
+        <div className="sidebar-footer-actions flex flex-col gap-2">
+          <Link
+            to="/"
+            className="btn-live-site"
+            onClick={() => playTick()}
+            title="Open Live Portfolio Site"
+          >
+            <i className="fa-solid fa-arrow-up-right-from-square" />
+            <span>View Live Site</span>
+          </Link>
+
+          <button
+            type="button"
+            className="btn-logout"
+            onClick={() => {
+              playTick();
+              onLogout();
+            }}
+          >
+            <i className="fa-solid fa-arrow-right-from-bracket" />
+            <span>Sign Out</span>
+          </button>
+        </div>
       </div>
     </aside>
   );

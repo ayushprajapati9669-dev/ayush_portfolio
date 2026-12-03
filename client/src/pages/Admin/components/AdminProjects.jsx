@@ -1,9 +1,21 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { uploadImageViaCloudinary, apiRequest } from '../../../services/api';
+import { uploadImageViaCloudinary, apiRequest, adminAiAssist } from '../../../services/api';
 import { validateProjectForm } from '../../../utils/validation';
 import { playTick } from '../../../utils/audio';
-import { MarkdownView } from '../../../components/common/MarkdownView';
+import { ProjectCaseStudyStep } from './ProjectCaseStudyStep';
+import {
+  AdminContextMenu,
+  computeContextMenuPosition,
+  getButtonMenuCoordinates
+} from './AdminContextMenu';
+import { FormErrorMessage } from './common/FormErrorMessage';
+import { AdminPageHeaderEditor } from './AdminPageHeaderEditor';
+import {
+  DEFAULT_PROJECTS_EYEBROW,
+  DEFAULT_PROJECTS_HEADING,
+  DEFAULT_PROJECTS_DESCRIPTION
+} from '../../../utils/editorialText';
 
 const DEFAULT_CASE_STUDY = {
   problem: '',
@@ -11,10 +23,7 @@ const DEFAULT_CASE_STUDY = {
   techDecisions: '',
   result: {
     summary: '',
-    metrics: [
-      { label: 'API Endpoints', value: '15+' },
-      { label: 'Lighthouse', value: '92' }
-    ]
+    metrics: []
   },
   learnings: '',
   architectureDiagramUrl: '',
@@ -22,16 +31,173 @@ const DEFAULT_CASE_STUDY = {
   afterScreenshots: []
 };
 
-function FormErrorMessage({ message }) {
-  if (!message) return null;
-  return (
-    <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-300">
-      <svg className="h-3.5 w-3.5 shrink-0 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-      </svg>
-      <span>{message}</span>
-    </div>
+function createEmptyProjectForm() {
+  return {
+    title: '',
+    category: 'Full-Stack Web App',
+    status: 'published',
+    shortDescription: '',
+    technologies: 'React JS, Node.js, Express.js, MongoDB',
+    liveDemoUrl: '',
+    githubUrl: 'https://github.com/ayushprajapati9669-dev',
+    thumbnailUrl: '',
+    featured: true,
+    implementedFeatures: [],
+    galleryImages: [],
+    disclaimer: '',
+    caseStudy: JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
+  };
+}
+
+function sanitizeFeatureList(list) {
+  return Array.isArray(list)
+    ? list.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
+}
+
+function sanitizeImageList(list) {
+  return Array.isArray(list)
+    ? list.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 5)
+    : [];
+}
+
+function sanitizeMetricsList(list) {
+  return Array.isArray(list)
+    ? list
+        .map((m) => ({
+          label: String(m?.label || '').trim(),
+          value: String(m?.value || '').trim()
+        }))
+        .filter((m) => m.label || m.value)
+        .slice(0, 10)
+    : [];
+}
+
+function hydrateProjectForm(p) {
+  const rawCs = p?.caseStudy && typeof p.caseStudy === 'object' ? p.caseStudy : {};
+  const gallery = sanitizeImageList(
+    Array.isArray(p?.galleryImages) && p.galleryImages.length > 0
+      ? p.galleryImages
+      : rawCs.afterScreenshots
   );
+
+  return {
+    title: p?.title || '',
+    category: p?.category || 'Full-Stack Web App',
+    status: p?.status || 'published',
+    shortDescription: p?.shortDescription || '',
+    technologies: Array.isArray(p?.technologies) ? p.technologies.join(', ') : (p?.technologies || ''),
+    liveDemoUrl: p?.liveDemoUrl || '',
+    githubUrl: p?.githubUrl || '',
+    thumbnailUrl: p?.thumbnailUrl || '',
+    featured: Boolean(p?.featured),
+    implementedFeatures: sanitizeFeatureList(p?.implementedFeatures),
+    galleryImages: gallery,
+    disclaimer: p?.disclaimer || '',
+    caseStudy: {
+      problem: p?.problemContext || rawCs.problem || '',
+      approach: p?.approachArchitecture || rawCs.approach || '',
+      techDecisions: rawCs.techDecisions || '',
+      result: {
+        summary: rawCs.result?.summary || '',
+        metrics: sanitizeMetricsList(rawCs.result?.metrics)
+      },
+      learnings: p?.lessonsLearned || rawCs.learnings || '',
+      architectureDiagramUrl: rawCs.architectureDiagramUrl || '',
+      beforeScreenshots: sanitizeImageList(rawCs.beforeScreenshots),
+      afterScreenshots: gallery
+    }
+  };
+}
+
+function projectHasCaseStudy(proj) {
+  if (!proj || typeof proj !== 'object') return false;
+  const cs = proj.caseStudy && typeof proj.caseStudy === 'object' ? proj.caseStudy : {};
+  const features = sanitizeFeatureList(proj.implementedFeatures);
+  const gallery = sanitizeImageList(proj.galleryImages);
+  const afterShots = sanitizeImageList(cs.afterScreenshots);
+  const metrics = sanitizeMetricsList(cs.result?.metrics);
+
+  return Boolean(
+    String(proj.problemContext || cs.problem || '').trim() ||
+    String(proj.approachArchitecture || cs.approach || '').trim() ||
+    String(cs.techDecisions || '').trim() ||
+    String(proj.lessonsLearned || cs.learnings || '').trim() ||
+    String(cs.architectureDiagramUrl || '').trim() ||
+    String(cs.result?.summary || '').trim() ||
+    String(proj.disclaimer || '').trim() ||
+    features.length > 0 ||
+    gallery.length > 0 ||
+    afterShots.length > 0 ||
+    metrics.length > 0
+  );
+}
+
+function buildProjectCaseStudyPayload(form, overrideCaseStudy = undefined) {
+  if (overrideCaseStudy === null) {
+    return {
+      problemContext: '',
+      approachArchitecture: '',
+      lessonsLearned: '',
+      implementedFeatures: [],
+      galleryImages: [],
+      disclaimer: '',
+      caseStudy: null
+    };
+  }
+
+  const cs = overrideCaseStudy !== undefined ? (overrideCaseStudy || {}) : (form.caseStudy || {});
+  const problem = String(cs.problem || '').trim();
+  const approach = String(cs.approach || '').trim();
+  const techDecisions = String(cs.techDecisions || '').trim();
+  const learnings = String(cs.learnings || '').trim();
+  const architectureDiagramUrl = String(cs.architectureDiagramUrl || '').trim();
+  const summary = String(cs.result?.summary || '').trim();
+  const metrics = sanitizeMetricsList(cs.result?.metrics);
+  const implementedFeatures = sanitizeFeatureList(form.implementedFeatures);
+  const galleryImages = sanitizeImageList(
+    Array.isArray(form.galleryImages) && form.galleryImages.length > 0
+      ? form.galleryImages
+      : cs.afterScreenshots
+  );
+  const beforeScreenshots = sanitizeImageList(cs.beforeScreenshots);
+  const disclaimer = String(form.disclaimer || '').trim();
+
+  const hasNestedCaseStudy = Boolean(
+    problem ||
+    approach ||
+    techDecisions ||
+    learnings ||
+    architectureDiagramUrl ||
+    summary ||
+    metrics.length > 0 ||
+    beforeScreenshots.length > 0 ||
+    galleryImages.length > 0
+  );
+
+  return {
+    problemContext: problem,
+    approachArchitecture: approach,
+    lessonsLearned: learnings,
+    implementedFeatures,
+    galleryImages,
+    disclaimer,
+    caseStudy: hasNestedCaseStudy
+      ? {
+          problem,
+          approach,
+          techDecisions,
+          learnings,
+          architectureDiagramUrl,
+          beforeScreenshots,
+          afterScreenshots: galleryImages,
+          result: {
+            summary,
+            metrics
+          }
+        }
+      : null
+  };
 }
 
 // Brand icons map for tech stack tags matching reference design
@@ -119,36 +285,20 @@ export function AdminProjects({
   const [currentStep, setCurrentStep] = useState(1);
   const [isUploading, setIsUploading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({
-    title: '',
-    category: 'Full-Stack Web App',
-    status: 'published',
-    shortDescription: '',
-    technologies: 'React JS, Node.js, Express.js, MongoDB',
-    liveDemoUrl: '',
-    githubUrl: 'https://github.com/ayushprajapati9669-dev',
-    thumbnailUrl: '',
-    featured: true,
-    caseStudy: JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
-  });
+  const [form, setForm] = useState(createEmptyProjectForm);
   const [errors, setErrors] = useState({});
 
-  const openWizardAndFocus = useCallback(() => {
+  const openWizardAndFocus = useCallback((initialStep = 1) => {
     setEditingId(null);
-    setForm({
-      title: '',
-      category: 'Full-Stack Web App',
-      status: 'published',
-      shortDescription: '',
-      technologies: 'React JS, Node.js, Express.js, MongoDB',
-      liveDemoUrl: '',
-      githubUrl: 'https://github.com/ayushprajapati9669-dev',
-      thumbnailUrl: '',
-      featured: true,
-      caseStudy: JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
+    setForm(createEmptyProjectForm());
+    setMarkdownPreviews({
+      problem: false,
+      approach: false,
+      techDecisions: false,
+      learnings: false
     });
     setErrors({});
-    setCurrentStep(1);
+    setCurrentStep(initialStep);
     setIsFormOpen(true);
     setTimeout(() => {
       if (formRef.current) {
@@ -171,8 +321,9 @@ export function AdminProjects({
     return () => window.removeEventListener('ams-create-project', openWizardAndFocus);
   }, [openWizardAndFocus]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  
+
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isDraftingCaseStudy, setIsDraftingCaseStudy] = useState(false);
   const [markdownPreviews, setMarkdownPreviews] = useState({
     problem: false,
     approach: false,
@@ -187,9 +338,26 @@ export function AdminProjects({
   const [sortBy, setSortBy] = useState('manual');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
-  const [isHeadingsOpen, setIsHeadingsOpen] = useState(false);
   const [draggedProjIndex, setDraggedProjIndex] = useState(null);
   const [dragOverProjIndex, setDragOverProjIndex] = useState(null);
+  const [activeCardId, setActiveCardId] = useState(null);
+  const [inlineEditId, setInlineEditId] = useState(null);
+  const [inlineForm, setInlineForm] = useState({
+    title: '',
+    category: '',
+    status: 'published',
+    shortDescription: '',
+    technologies: '',
+    liveDemoUrl: '',
+    githubUrl: '',
+    featured: false
+  });
+  const [contextMenu, setContextMenu] = useState({
+    visible: false,
+    x: 0,
+    y: 0,
+    projectId: null
+  });
 
   const fileInputRef = useRef(null);
   const formRef = useRef(null);
@@ -236,10 +404,10 @@ export function AdminProjects({
       if (!form.technologies || !form.technologies.trim()) {
         newErrors.technologies = 'Please specify at least one technology.';
       }
-      if (!form.liveDemoUrl || !/^https?:\/\//i.test(form.liveDemoUrl.trim())) {
+      if (form.liveDemoUrl && form.liveDemoUrl.trim() && !/^https?:\/\//i.test(form.liveDemoUrl.trim())) {
         newErrors.liveDemoUrl = 'Valid Live Demo URL starting with https:// or http:// is required.';
       }
-      if (!form.githubUrl || !/^https?:\/\//i.test(form.githubUrl.trim())) {
+      if (form.githubUrl && form.githubUrl.trim() && !/^https?:\/\//i.test(form.githubUrl.trim())) {
         newErrors.githubUrl = 'Valid GitHub repository URL starting with https:// or http:// is required.';
       }
     } else if (stepNumber === 4) {
@@ -256,7 +424,7 @@ export function AdminProjects({
     playTick();
     if (validateStep(currentStep)) {
       setErrors({});
-      setCurrentStep((prev) => Math.min(prev + 1, 4));
+      setCurrentStep((prev) => Math.min(prev + 1, 5));
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
@@ -270,11 +438,23 @@ export function AdminProjects({
 
   const handleJumpToStep = (targetStep) => {
     playTick();
-    if (targetStep < currentStep || validateStep(currentStep)) {
+    if (targetStep <= currentStep) {
       setErrors({});
       setCurrentStep(targetStep);
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
     }
+
+    for (let s = currentStep; s < targetStep; s++) {
+      if (!validateStep(s)) {
+        setCurrentStep(s);
+        return;
+      }
+    }
+
+    setErrors({});
+    setCurrentStep(targetStep);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   // Available Categories for filtration
@@ -310,8 +490,9 @@ export function AdminProjects({
       }
     }
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isFormOpen) {
-        handleCancelEdit();
+      if (e.key === 'Escape') {
+        if (isFormOpen) handleCancelEdit();
+        else if (inlineEditId) setInlineEditId(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -321,7 +502,7 @@ export function AdminProjects({
       }
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isFormOpen]);
+  }, [isFormOpen, inlineEditId]);
 
   // Compute status counts
   const counts = useMemo(() => {
@@ -439,7 +620,7 @@ export function AdminProjects({
     }
   };
 
-  const handleProjDropReorder = (targetIndex) => {
+  const handleProjDropReorder = async (targetIndex) => {
     if (draggedProjIndex === null || draggedProjIndex === targetIndex) {
       setDraggedProjIndex(null);
       setDragOverProjIndex(null);
@@ -474,21 +655,21 @@ export function AdminProjects({
     // Auto-set sortBy to manual so the user immediately sees the custom order
     setSortBy('manual');
 
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         projects: ordered
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
 
     setDraggedProjIndex(null);
     setDragOverProjIndex(null);
-    showToast(`Project "${moved.title || 'Project'}" moved to position #${targetIndex + 1}!`, 'fa-arrows-up-down');
+    if (res?.ok) showToast(`Project "${moved.title || 'Project'}" moved to position #${targetIndex + 1}!`, 'fa-arrows-up-down');
   };
 
   // 1-Click Move Up / Down
-  const handleMoveOrder = (proj, direction) => {
+  const handleMoveOrder = async (proj, direction) => {
     playTick();
     const currentIdx = filteredProjects.findIndex((p) => p.id === proj.id);
     const targetIdx = currentIdx + direction;
@@ -507,15 +688,149 @@ export function AdminProjects({
     const ordered = updated.map((p, i) => ({ ...p, displayOrder: i + 1 }));
     setSortBy('manual');
 
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         projects: ordered
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
 
-    showToast(`Project moved ${direction < 0 ? 'up' : 'down'}!`, 'fa-arrow-up');
+    if (res?.ok) showToast(`Project moved ${direction < 0 ? 'up' : 'down'}!`, 'fa-arrow-up');
+  };
+
+  // Inline Quick Edit & Context Menu Actions
+  const handleStartInlineEdit = (proj) => {
+    playTick();
+    setActiveCardId(proj.id);
+    setInlineEditId(proj.id);
+    setInlineForm({
+      title: proj.title || '',
+      category: proj.category || 'Full-Stack Web App',
+      status: proj.status || 'published',
+      shortDescription: proj.shortDescription || '',
+      technologies: Array.isArray(proj.technologies) ? proj.technologies.join(', ') : (proj.technologies || ''),
+      liveDemoUrl: proj.liveDemoUrl || '',
+      githubUrl: proj.githubUrl || '',
+      featured: Boolean(proj.featured)
+    });
+  };
+
+  const handleCancelInlineEdit = () => {
+    playTick();
+    setInlineEditId(null);
+  };
+
+  const handleSaveInlineEdit = async (projId, e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const cleanTitle = (inlineForm.title || '').trim();
+    if (cleanTitle.length < 3) {
+      showToast('Project title must be at least 3 characters.', 'fa-triangle-exclamation');
+      return;
+    }
+    const cleanDemo = (inlineForm.liveDemoUrl || '').trim();
+    const cleanRepo = (inlineForm.githubUrl || '').trim();
+    if (cleanDemo && !/^https?:\/\//i.test(cleanDemo)) {
+      showToast('Live Demo URL must start with https:// or http://', 'fa-triangle-exclamation');
+      return;
+    }
+    if (cleanRepo && !/^https?:\/\//i.test(cleanRepo)) {
+      showToast('GitHub URL must start with https:// or http://', 'fa-triangle-exclamation');
+      return;
+    }
+
+    const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const technologies = (inlineForm.technologies || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    playTick();
+    const res = await updateAppState(
+      (prev) => ({
+        ...prev,
+        projects: (prev.projects || []).map((p) =>
+          p.id === projId
+            ? {
+                ...p,
+                title: cleanTitle,
+                slug: slug || p.slug,
+                category: (inlineForm.category || '').trim() || p.category || 'Full-Stack Web App',
+                status: inlineForm.status || 'published',
+                shortDescription: (inlineForm.shortDescription || '').trim() || p.shortDescription,
+                technologies: technologies.length > 0 ? technologies : p.technologies,
+                liveDemoUrl: cleanDemo,
+                githubUrl: cleanRepo,
+                featured: Boolean(inlineForm.featured),
+                updatedAt: new Date().toISOString()
+              }
+            : p
+        )
+      }),
+      session?.csrfToken || session?.token
+    );
+    if (res?.ok) {
+      setInlineEditId(null);
+      showToast(`Saved "${cleanTitle}" permanently!`, 'fa-check');
+    }
+  };
+
+  const handleQuickUpdateProject = async (proj, patch, toastMessage) => {
+    playTick();
+    const res = await updateAppState(
+      (prev) => ({
+        ...prev,
+        projects: (prev.projects || []).map((p) =>
+          p.id === proj.id ? { ...p, ...patch, updatedAt: new Date().toISOString() } : p
+        )
+      }),
+      session?.csrfToken || session?.token
+    );
+    if (res?.ok && toastMessage) showToast(toastMessage, 'fa-check');
+  };
+
+  const handleDuplicateProject = async (proj) => {
+    playTick();
+    const copyTitle = `${proj.title || 'Project'} (Copy)`;
+    const copySlug = copyTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const cloned = {
+      ...JSON.parse(JSON.stringify(proj)),
+      id: `proj-${Date.now()}`,
+      title: copyTitle,
+      slug: `${copySlug}-${Date.now().toString().slice(-4)}`,
+      status: 'draft',
+      featured: false,
+      displayOrder: projects.length + 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    const res = await updateAppState(
+      (prev) => ({
+        ...prev,
+        projects: [cloned, ...(prev.projects || [])]
+      }),
+      session?.csrfToken || session?.token
+    );
+    if (res?.ok) {
+      setActiveCardId(cloned.id);
+      showToast(`Duplicated "${proj.title}" as Draft!`, 'fa-copy');
+    }
+  };
+
+  const openProjectContextMenu = (e, projId, fromButton = false) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTick();
+    setActiveCardId(projId);
+    const pos = fromButton
+      ? getButtonMenuCoordinates(e)
+      : computeContextMenuPosition(e.clientX, e.clientY);
+    setContextMenu({
+      visible: true,
+      x: pos.x,
+      y: pos.y,
+      projectId: projId
+    });
   };
 
   // Image upload handling with instant preview
@@ -536,7 +851,10 @@ export function AdminProjects({
     try {
       setIsUploading(true);
       showToast('Uploading cover image to cloud...');
-      const uploadedUrl = await uploadImageViaCloudinary(file, appState.settings);
+      const uploadedUrl = await uploadImageViaCloudinary(file, {
+        role: 'projects',
+        alt: form.title || 'Project Cover'
+      });
       if (uploadedUrl) {
         setForm((prev) => ({ ...prev, thumbnailUrl: uploadedUrl }));
         setErrors((prev) => ({ ...prev, thumbnailUrl: '' }));
@@ -570,23 +888,18 @@ export function AdminProjects({
     }
   };
 
-  // Edit action
-  const handleEdit = (p) => {
+  // Edit action (supports jumping straight to a specific wizard step like Case Study step 5)
+  const handleEdit = (p, initialStep = 1) => {
     playTick();
     setEditingId(p.id);
-    setCurrentStep(1);
+    setCurrentStep(initialStep);
     setIsFormOpen(true);
-    setForm({
-      title: p.title || '',
-      category: p.category || 'Full-Stack Web App',
-      status: p.status || 'published',
-      shortDescription: p.shortDescription || '',
-      technologies: Array.isArray(p.technologies) ? p.technologies.join(', ') : (p.technologies || ''),
-      liveDemoUrl: p.liveDemoUrl || '',
-      githubUrl: p.githubUrl || '',
-      thumbnailUrl: p.thumbnailUrl || '',
-      featured: Boolean(p.featured),
-      caseStudy: p.caseStudy ? JSON.parse(JSON.stringify(p.caseStudy)) : JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
+    setForm(hydrateProjectForm(p));
+    setMarkdownPreviews({
+      problem: false,
+      approach: false,
+      techDecisions: false,
+      learnings: false
     });
     setErrors({});
 
@@ -600,17 +913,12 @@ export function AdminProjects({
     setEditingId(null);
     setIsFormOpen(false);
     setCurrentStep(1);
-    setForm({
-      title: '',
-      category: 'Full-Stack Web App',
-      status: 'published',
-      shortDescription: '',
-      technologies: 'React JS, Node.js, Express.js, MongoDB',
-      liveDemoUrl: '',
-      githubUrl: 'https://github.com/ayushprajapati9669-dev',
-      thumbnailUrl: '',
-      featured: true,
-      caseStudy: JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
+    setForm(createEmptyProjectForm());
+    setMarkdownPreviews({
+      problem: false,
+      approach: false,
+      techDecisions: false,
+      learnings: false
     });
     setErrors({});
   };
@@ -628,7 +936,7 @@ export function AdminProjects({
           updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.filter((p) => p.id !== proj.id)
-          }), session.token);
+          }), session?.csrfToken || session?.token);
           setSelectedIds((prev) => prev.filter((id) => id !== proj.id));
           if (editingId === proj.id) handleCancelEdit();
           showToast(`Project "${proj.title}" permanently deleted.`);
@@ -638,13 +946,14 @@ export function AdminProjects({
       openConfirmModal(
         'Move to Trash',
         `Are you sure you want to move "${proj.title}" to Trash? You can restore it anytime from the Trash tab.`,
-        () => {
-          updateAppState((prev) => ({
+        async () => {
+          const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.map((p) =>
               p.id === proj.id ? { ...p, status: 'trash', updatedAt: new Date().toISOString() } : p
             )
-          }), session.token);
+          }), session?.csrfToken || session?.token);
+          if (!res?.ok) return;
           setSelectedIds((prev) => prev.filter((id) => id !== proj.id));
           if (editingId === proj.id) handleCancelEdit();
           showToast(`Project "${proj.title}" moved to Trash.`);
@@ -654,29 +963,31 @@ export function AdminProjects({
   };
 
   // Restore project from trash
-  const handleRestore = (proj) => {
+  const handleRestore = async (proj) => {
     playTick();
-    updateAppState((prev) => ({
+    const res = await updateAppState((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
         p.id === proj.id ? { ...p, status: 'published', updatedAt: new Date().toISOString() } : p
       )
-    }), session.token);
-    showToast(`Project "${proj.title}" restored!`, 'fa-rotate-left');
+    }), session?.csrfToken || session?.token);
+    if (res?.ok) showToast(`Project "${proj.title}" restored!`, 'fa-rotate-left');
   };
 
     // Bulk feature selected projects
-  const handleBulkToggleFeatured = (targetFeatured) => {
+  const handleBulkToggleFeatured = async (targetFeatured) => {
     if (selectedIds.length === 0) return;
     playTick();
-    updateAppState((prev) => ({
+    const res = await updateAppState((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
         selectedIds.includes(p.id) ? { ...p, featured: targetFeatured, updatedAt: new Date().toISOString() } : p
       )
-    }), session.token);
-    showToast(targetFeatured ? `Marked ${selectedIds.length} projects as Featured.` : `Unmarked ${selectedIds.length} projects.`, 'fa-star');
-    setSelectedIds([]);
+    }), session?.csrfToken || session?.token);
+    if (res?.ok) {
+      showToast(targetFeatured ? `Marked ${selectedIds.length} projects as Featured.` : `Unmarked ${selectedIds.length} projects.`, 'fa-star');
+      setSelectedIds([]);
+    }
   };
 
   // Batch delete selected projects
@@ -689,11 +1000,12 @@ export function AdminProjects({
       openConfirmModal(
         'Permanently Delete Selected',
         `Are you sure you want to permanently delete ${selectedIds.length} selected project(s)? This cannot be undone.`,
-        () => {
-          updateAppState((prev) => ({
+        async () => {
+          const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.filter((p) => !selectedIds.includes(p.id))
-          }), session.token);
+          }), session?.csrfToken || session?.token);
+          if (!res?.ok) return;
           setSelectedIds([]);
           showToast(`${selectedIds.length} projects permanently deleted.`);
         }
@@ -702,13 +1014,14 @@ export function AdminProjects({
       openConfirmModal(
         'Move Selected to Trash',
         `Are you sure you want to move ${selectedIds.length} selected project(s) to Trash?`,
-        () => {
-          updateAppState((prev) => ({
+        async () => {
+          const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.map((p) =>
               selectedIds.includes(p.id) ? { ...p, status: 'trash', updatedAt: new Date().toISOString() } : p
             )
-          }), session.token);
+          }), session?.csrfToken || session?.token);
+          if (!res?.ok) return;
           setSelectedIds([]);
           showToast(`${selectedIds.length} projects moved to Trash.`);
         }
@@ -717,7 +1030,7 @@ export function AdminProjects({
   };
 
   // Save / Update project
-  const handleSave = (e, overrideCaseStudy = undefined) => {
+  const handleSave = async (e, overrideCaseStudy = undefined) => {
     if (e && e.preventDefault) e.preventDefault();
     playTick();
     const check = validateProjectForm(form);
@@ -738,37 +1051,9 @@ export function AdminProjects({
 
     const slug = form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     const technologies = form.technologies.split(',').map((s) => s.trim()).filter(Boolean);
+    const syncedCaseStudyFields = buildProjectCaseStudyPayload(form, overrideCaseStudy);
 
-    const targetCaseStudy = overrideCaseStudy !== undefined ? overrideCaseStudy : form.caseStudy;
-    const caseStudyData = targetCaseStudy && (
-      targetCaseStudy.problem ||
-      targetCaseStudy.approach ||
-      targetCaseStudy.techDecisions ||
-      targetCaseStudy.learnings ||
-      targetCaseStudy.result?.summary ||
-      targetCaseStudy.architectureDiagramUrl ||
-      (Array.isArray(targetCaseStudy.result?.metrics) && targetCaseStudy.result.metrics.length > 0)
-    ) ? {
-      problem: targetCaseStudy.problem || '',
-      approach: targetCaseStudy.approach || '',
-      techDecisions: targetCaseStudy.techDecisions || '',
-      learnings: targetCaseStudy.learnings || '',
-      architectureDiagramUrl: targetCaseStudy.architectureDiagramUrl || '',
-      beforeScreenshots: Array.isArray(targetCaseStudy.beforeScreenshots)
-        ? targetCaseStudy.beforeScreenshots.filter(Boolean)
-        : [],
-      afterScreenshots: Array.isArray(targetCaseStudy.afterScreenshots)
-        ? targetCaseStudy.afterScreenshots.filter(Boolean)
-        : [],
-      result: {
-        summary: targetCaseStudy.result?.summary || '',
-        metrics: Array.isArray(targetCaseStudy.result?.metrics)
-          ? targetCaseStudy.result.metrics.filter((m) => m.label?.trim() || m.value?.trim())
-          : []
-      }
-    } : null;
-
-    updateAppState((prev) => {
+    const saveRes = await updateAppState((prev) => {
       if (editingId) {
         return {
           ...prev,
@@ -787,7 +1072,7 @@ export function AdminProjects({
                   liveDemoUrl: form.liveDemoUrl.trim(),
                   githubUrl: form.githubUrl.trim(),
                   featured: Boolean(form.featured),
-                  caseStudy: caseStudyData,
+                  ...syncedCaseStudyFields,
                   updatedAt: new Date().toISOString()
                 }
               : p
@@ -811,18 +1096,20 @@ export function AdminProjects({
             githubUrl: form.githubUrl.trim(),
             liveDemoUrl: form.liveDemoUrl.trim(),
             featured: Boolean(form.featured),
-            caseStudy: caseStudyData,
+            ...syncedCaseStudyFields,
             displayOrder: prev.projects.length + 1,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
           }
         ]
       };
-    }, session.token);
+    }, session?.csrfToken || session?.token);
 
-    showToast(editingId ? `Project "${form.title}" updated!` : `Project "${form.title}" published!`, 'fa-rocket');
-    handleCancelEdit();
-    setIsFormOpen(false);
+    if (saveRes?.ok) {
+      showToast(editingId ? `Project "${form.title}" updated!` : `Project "${form.title}" published!`, 'fa-rocket');
+      handleCancelEdit();
+      setIsFormOpen(false);
+    }
   };
 
   const toggleMarkdownPreview = (field) => {
@@ -833,11 +1120,130 @@ export function AdminProjects({
     }));
   };
 
-  const handleSkipCaseStudy = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
+  const handleAiAutofillProject = async () => {
+    if (isGeneratingAi) return;
+    if (!form.title || form.title.trim().length < 2) {
+      showToast('Enter a Project Title in Step 1 first so AI can draft accurately.', 'error');
+      return;
+    }
     playTick();
-    handleSave(e, null);
+    setIsGeneratingAi(true);
+    try {
+      const res = await adminAiAssist('project_autofill', {
+        title: form.title,
+        category: form.category,
+        technologies: currentTechList,
+        notes: form.shortDescription,
+        githubUrl: form.githubUrl
+      });
+      if (res?.shortDescription) {
+        setForm((prev) => ({
+          ...prev,
+          shortDescription: res.shortDescription || prev.shortDescription,
+          technologies:
+            Array.isArray(res.suggestedTags) && res.suggestedTags.length > 0 && !prev.technologies.trim()
+              ? res.suggestedTags.join(', ')
+              : prev.technologies,
+          implementedFeatures:
+            Array.isArray(res.implementedFeatures) && res.implementedFeatures.length > 0
+              ? res.implementedFeatures
+              : (prev.implementedFeatures || []),
+          caseStudy: {
+            ...(prev.caseStudy || JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))),
+            problem: res.problemContext || prev.caseStudy?.problem || '',
+            approach: res.approachArchitecture || prev.caseStudy?.approach || '',
+            learnings: res.lessonsLearned || prev.caseStudy?.learnings || ''
+          }
+        }));
+        setErrors((prev) => ({ ...prev, shortDescription: '' }));
+        showToast(
+          res.source === 'gemini'
+            ? 'Project description & architecture notes crafted with Gemini AI!'
+            : 'Project description & architecture draft populated!',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to generate project draft right now.', 'error');
+    } finally {
+      setIsGeneratingAi(false);
+    }
   };
+
+  const handleAiDraftCaseStudy = async () => {
+    if (isDraftingCaseStudy) return;
+    if (!form.title || form.title.trim().length < 2) {
+      showToast('Enter a Project Title in Step 1 first so AI can draft an accurate Case Study.', 'error');
+      return;
+    }
+    playTick();
+    setIsDraftingCaseStudy(true);
+    try {
+      const res = await adminAiAssist('project_case_study', {
+        title: form.title,
+        category: form.category,
+        tags: currentTechList,
+        shortDescription: form.shortDescription,
+        githubUrl: form.githubUrl
+      });
+      if (res?.problemStatement || res?.strategy) {
+        const layersText = Array.isArray(res.architectureBreakdown) && res.architectureBreakdown.length > 0
+          ? '\n\n**Architecture Layers:**\n' +
+            res.architectureBreakdown
+              .map((b) => `- **${b.layer}** (${b.tech}): ${b.responsibility}`)
+              .join('\n')
+          : '';
+        setForm((prev) => ({
+          ...prev,
+          implementedFeatures:
+            Array.isArray(res.implementedFeatures) && res.implementedFeatures.length > 0
+              ? res.implementedFeatures
+              : (prev.implementedFeatures || []),
+          caseStudy: {
+            ...(prev.caseStudy || JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))),
+            problem: res.problemStatement || prev.caseStudy?.problem || '',
+            approach: res.strategy ? `${res.strategy}${layersText}` : (prev.caseStudy?.approach || ''),
+            techDecisions: res.tradeoffs || prev.caseStudy?.techDecisions || '',
+            learnings: res.learnings || prev.caseStudy?.learnings || '',
+            result: {
+              summary: res.impactSummary || prev.caseStudy?.result?.summary || '',
+              metrics: prev.caseStudy?.result?.metrics || []
+            }
+          }
+        }));
+        showToast(
+          res.source === 'gemini'
+            ? 'Case Study drafted with Gemini AI! Add your real metrics below if desired.'
+            : 'Case Study draft populated! Add your real metrics below if desired.',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to draft Case Study right now.', 'error');
+    } finally {
+      setIsDraftingCaseStudy(false);
+    }
+  };
+
+  const handleClearCaseStudy = () => {
+    playTick();
+    setForm((prev) => ({
+      ...prev,
+      implementedFeatures: [],
+      galleryImages: [],
+      disclaimer: '',
+      caseStudy: JSON.parse(JSON.stringify(DEFAULT_CASE_STUDY))
+    }));
+    setMarkdownPreviews({
+      problem: false,
+      approach: false,
+      techDecisions: false,
+      learnings: false
+    });
+    showToast('Case Study fields cleared. Click Update Project to save.');
+  };
+
+  const hasCaseStudyFormContent = useMemo(() => projectHasCaseStudy(form), [form]);
 
   const currentSortObj = SORT_OPTIONS.find((s) => s.id === sortBy) || SORT_OPTIONS[0];
 
@@ -848,12 +1254,9 @@ export function AdminProjects({
       {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-layer-group" /> FULL-STACK ARCHITECTURES & APPS
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Deploy & Showcase Applications</h2>
+          <h2 className="text-xl font-bold text-white">Projects Portfolio Studio</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Create, edit, organize, filter, and maintain live projects showcased across your portfolio.
+            Create, edit, organize, filter, and maintain projects showcased across your portfolio.
           </p>
         </div>
 
@@ -873,25 +1276,9 @@ export function AdminProjects({
             type="button"
             onClick={() => {
               playTick();
-              setEditingId(null);
-              setForm({
-                title: '',
-                category: 'Full-Stack Web App',
-                status: 'published',
-                shortDescription: '',
-                technologies: 'React JS, Node.js, Express.js, MongoDB',
-                liveDemoUrl: '',
-                githubUrl: 'https://github.com/ayushprajapati9669-dev',
-                thumbnailUrl: '',
-                featured: true
-              });
-              setIsFormOpen(true);
-              setTimeout(() => {
-                formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 100);
+              openWizardAndFocus(1);
             }}
             className="btn-create-project"
-            style={{ background: 'linear-gradient(135deg, var(--brand-color, #d4af37), var(--accent-2, #3b82f6))', boxShadow: '0 4px 20px var(--brand-glow, rgba(212,175,55,0.4))' }}
           >
             <i className="fa-solid fa-plus font-bold" />
             <span>New Project</span>
@@ -902,85 +1289,22 @@ export function AdminProjects({
       {/* ========================================================
           2. LIVE SECTION HEADINGS CUSTOMIZER (COLLAPSIBLE)
          ======================================================== */}
-      <div className="glass-card-admin rounded-3xl border border-white/10 p-5 sm:p-6 transition-all hover:border-yellow-500/30">
-        <div
-          className="flex cursor-pointer items-center justify-between select-none"
-          onClick={() => {
-            playTick();
-            setIsHeadingsOpen(!isHeadingsOpen);
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-400 shadow-sm shadow-cyan-500/10">
-              <i className="fa-solid fa-heading" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-widest text-yellow-400 font-bold">
-                  SECTION HEADINGS CUSTOMIZER
-                </span>
-              </div>
-              <h3 className="text-sm font-bold text-white sm:text-base">
-                Projects Section Headings <span className="text-xs font-normal text-slate-400 hidden sm:inline">(Live Page Titles & Subtitles)</span>
-              </h3>
-              <p className="text-xs text-slate-400">
-                Customize dynamic eyebrow tag and headline displayed on the public Projects page and Homepage section dynamically.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-white transition-all cursor-pointer"
-            aria-label={isHeadingsOpen ? "Collapse headings customizer" : "Expand headings customizer"}
-            onClick={(e) => {
-              e.stopPropagation();
-              playTick();
-              setIsHeadingsOpen(!isHeadingsOpen);
-            }}
-          >
-            <i className={`fa-solid fa-chevron-${isHeadingsOpen ? 'up' : 'down'} text-xs`} />
-          </button>
-        </div>
-
-        {isHeadingsOpen && (
-          <div className="mt-5 border-t border-white/10 pt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 animate-in fade-in duration-200">
-            <div>
-              <label className="block font-mono text-xs font-semibold text-slate-300 mb-1.5">
-                Eyebrow Tag (e.g. 02 · LIVE DEPLOYED PROJECTS)
-              </label>
-              <input
-                type="text"
-                value={appState.uiLabels?.homeProjectsEyebrow ?? '02 · LIVE DEPLOYED PROJECTS'}
-                onChange={(e) =>
-                  updateAppState((prev) => ({
-                    ...prev,
-                    uiLabels: { ...prev.uiLabels, homeProjectsEyebrow: e.target.value }
-                  }), session.token)
-                }
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500 font-mono"
-                placeholder="02 · LIVE DEPLOYED PROJECTS"
-              />
-            </div>
-            <div>
-              <label className="block font-mono text-xs font-semibold text-slate-300 mb-1.5">
-                Main Heading (e.g. Featured Full-Stack Applications)
-              </label>
-              <input
-                type="text"
-                value={appState.uiLabels?.homeProjectsHeading ?? 'Featured Full-Stack Applications'}
-                onChange={(e) =>
-                  updateAppState((prev) => ({
-                    ...prev,
-                    uiLabels: { ...prev.uiLabels, homeProjectsHeading: e.target.value }
-                  }), session.token)
-                }
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all placeholder-slate-500"
-                placeholder="Featured Full-Stack Applications"
-              />
-            </div>
-          </div>
-        )}
-      </div>
+      <AdminPageHeaderEditor
+        title="Projects Section Headings"
+        subtitle="Customize the eyebrow label, editorial heading, and intro paragraph displayed on the public Projects page."
+        accent="yellow"
+        eyebrowKey="homeProjectsEyebrow"
+        headingKey="homeProjectsHeading"
+        descriptionKey="projectsDescription"
+        defaultEyebrow={DEFAULT_PROJECTS_EYEBROW}
+        defaultHeading={DEFAULT_PROJECTS_HEADING}
+        defaultDescription={DEFAULT_PROJECTS_DESCRIPTION}
+        previewPath="/projects"
+        appState={appState}
+        updateAppState={updateAppState}
+        session={session}
+        showToast={showToast}
+      />
 
       {/* Project Form Modal (Matching Milestones Studio Reference Photo 1) */}
       {isFormOpen && typeof document !== 'undefined' && createPortal(
@@ -1009,13 +1333,14 @@ export function AdminProjects({
               </button>
             </div>
 
-            {/* 4-Step Wizard Progress Tabs */}
+            {/* 5-Step Wizard Progress Tabs */}
             <div className="wizard-progress">
               {[
                 { num: 1, label: 'Core Info' },
                 { num: 2, label: 'Description' },
                 { num: 3, label: 'Tech & Links' },
-                { num: 4, label: 'Media & Status' }
+                { num: 4, label: 'Media & Status' },
+                { num: 5, label: 'Case Study' }
               ].map((s) => (
                 <div
                   key={s.num}
@@ -1038,11 +1363,12 @@ export function AdminProjects({
             >
               <div className="wizard-body">
                 <div className="wizard-panel-intro">
-                  <strong>Step {currentStep} of 4:</strong>{' '}
-                  {currentStep === 1 && 'Start with essentials. Provide a clear title, category, and publication status.'}
+                  <strong>Step {currentStep} of 5:</strong>{' '}
+                  {currentStep === 1 && 'Start with essentials. Provide a clear title and project category.'}
                   {currentStep === 2 && 'Write a compelling project overview and description for portfolio visitors.'}
                   {currentStep === 3 && 'Specify technologies, live deployment URL, and GitHub repository links.'}
-                  {currentStep === 4 && 'Upload project cover media, preview live interactive card, and publish.'}
+                  {currentStep === 4 && 'Upload project cover media, preview the live card, save directly, or continue to Case Study.'}
+                  {currentStep === 5 && 'Optional deep-dive rendered when visitors open your project Case Study page.'}
                 </div>
 
                 {/* STEP 1: Core Information */}
@@ -1078,7 +1404,7 @@ export function AdminProjects({
                 />
                 <FormErrorMessage message={errors.title} />
                 <p className="text-[11px] text-slate-400 mt-1 font-mono">
-                  Slug will be auto-generated: <span className="text-yellow-400">/{form.title ? form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : 'project-slug'}</span>
+                  Project link: <span className="text-yellow-400">/projects/{form.title ? form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : 'project-name'}</span>
                 </p>
               </div>
 
@@ -1134,12 +1460,21 @@ export function AdminProjects({
           {/* STEP 2: Description */}
           {currentStep === 2 && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-3 duration-200">
-              <div className="flex items-center justify-between border-b border-white/5 pb-2">
+              <div className="flex items-center justify-between gap-3 border-b border-white/5 pb-2 flex-wrap">
                 <div className="flex items-center gap-2 text-sm font-semibold text-white">
                   <i className="fa-solid fa-align-left text-yellow-400"></i>
                   <span>Project Overview & Short Description</span>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400">Required field marked with *</span>
+                <button
+                  type="button"
+                  onClick={handleAiAutofillProject}
+                  disabled={isGeneratingAi}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 font-mono text-[11px] font-bold text-amber-300 transition disabled:opacity-50"
+                  title="Generate description & architecture case study draft from title and tech stack"
+                >
+                  <i className={`fa-solid ${isGeneratingAi ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
+                  <span>{isGeneratingAi ? 'Generating...' : 'AI Draft Overview'}</span>
+                </button>
               </div>
 
               <div>
@@ -1246,7 +1581,7 @@ export function AdminProjects({
                           onClick={() => handleToggleTechPreset(tech)}
                           className={`font-mono text-xs px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
                             isSelected
-                              ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300 font-bold shadow-sm shadow-cyan-500/20'
+                              ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300 font-bold shadow-sm shadow-amber-500/20'
                               : 'border-white/10 bg-black/30 text-slate-400 hover:text-white hover:border-white/25'
                           }`}
                         >
@@ -1267,7 +1602,7 @@ export function AdminProjects({
                   <div className="flex items-center justify-between">
                     <label className="block font-mono text-xs text-slate-300 font-semibold flex items-center gap-1.5">
                       <i className="fa-solid fa-arrow-up-right-from-square text-yellow-400"></i>
-                      <span>Live Demo URL *</span>
+                      <span>Live Demo URL <span className="text-slate-500 font-normal">(Optional)</span></span>
                     </label>
                     {form.liveDemoUrl && /^https?:\/\//i.test(form.liveDemoUrl) && (
                       <a
@@ -1302,7 +1637,7 @@ export function AdminProjects({
                   <div className="flex items-center justify-between">
                     <label className="block font-mono text-xs text-slate-300 font-semibold flex items-center gap-1.5">
                       <i className="fa-brands fa-github text-slate-300"></i>
-                      <span>GitHub Repository URL *</span>
+                      <span>GitHub Repository URL <span className="text-slate-500 font-normal">(Optional)</span></span>
                     </label>
                     {form.githubUrl && /^https?:\/\//i.test(form.githubUrl) && (
                       <a
@@ -1343,7 +1678,7 @@ export function AdminProjects({
                   <i className="fa-solid fa-photo-film text-yellow-400"></i>
                   <span>Media Upload, Visibility & Card Preview</span>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400">Step 4 of 4</span>
+                <span className="text-[11px] font-mono text-slate-400">Step 4 of 5</span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1608,9 +1943,24 @@ export function AdminProjects({
             </div>
           )}
 
+                {/* STEP 5: Engineering Case Study (Optional) */}
+                {currentStep === 5 && (
+                  <ProjectCaseStudyStep
+                    form={form}
+                    setForm={setForm}
+                    markdownPreviews={markdownPreviews}
+                    onToggleMarkdownPreview={toggleMarkdownPreview}
+                    onAiDraftCaseStudy={handleAiDraftCaseStudy}
+                    isDraftingCaseStudy={isDraftingCaseStudy}
+                    onClearCaseStudy={handleClearCaseStudy}
+                    hasCaseStudyContent={hasCaseStudyFormContent}
+                    showToast={showToast}
+                  />
+                )}
+
               </div>
 
-              {/* Wizard Footer (Matching Reference Photo 1) */}
+              {/* Wizard Footer */}
               <div className="wizard-footer">
                 <div className="wizard-footer-left">
                   <span className="wizard-autosave">
@@ -1638,13 +1988,24 @@ export function AdminProjects({
                     </button>
                   )}
 
-                  {currentStep < 4 ? (
+                  {currentStep === 4 && (
+                    <button
+                      type="submit"
+                      disabled={isUploading}
+                      className="px-4 py-2 rounded-xl border border-yellow-400/40 bg-yellow-500/15 hover:bg-yellow-500/25 text-yellow-300 font-bold text-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                      <i className={editingId ? 'fa-solid fa-floppy-disk text-[11px]' : 'fa-solid fa-rocket text-[11px]'} />
+                      <span>{editingId ? 'Save Now' : 'Publish Now'}</span>
+                    </button>
+                  )}
+
+                  {currentStep < 5 ? (
                     <button
                       type="button"
                       onClick={handleNextStep}
                       className="wizard-btn-next px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5"
                     >
-                      <span>Next</span>
+                      <span>{currentStep === 4 ? 'Next: Case Study' : 'Next'}</span>
                       <i className="fa-solid fa-chevron-right text-xs" />
                     </button>
                   ) : (
@@ -1681,10 +2042,10 @@ export function AdminProjects({
           Existing Projects Section (Clean, Structured, and Admin-Friendly)
           ========================================================================= */}
       <div className="glass-card-admin p-6 sm:p-8 space-y-6">
-        {/* Section Header (Matching Image 2) */}
+        {/* Section Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-yellow-400/30 bg-yellow-500/10 text-yellow-400 shadow-sm shadow-cyan-400/10">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-yellow-400/30 bg-yellow-500/10 text-yellow-400 shadow-sm shadow-amber-500/10">
               <i className="fa-solid fa-layer-group text-base" />
             </div>
             <div>
@@ -1700,35 +2061,6 @@ export function AdminProjects({
                 Drag to reorder, multi-select for batch actions, or filter your portfolio.
               </p>
             </div>
-          </div>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                playTick();
-                setEditingId(null);
-                setForm({
-                  title: '',
-                  category: 'Full-Stack Web App',
-                  status: 'published',
-                  shortDescription: '',
-                  technologies: 'React JS, Node.js, Express.js, MongoDB',
-                  liveDemoUrl: '',
-                  githubUrl: 'https://github.com/ayushprajapati9669-dev',
-                  thumbnailUrl: '',
-                  featured: true
-                });
-                setIsFormOpen(true);
-                setTimeout(() => {
-                  formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 100);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 px-4 py-2 font-mono text-xs font-bold text-slate-950 transition-all shadow-md shadow-cyan-400/20 cursor-pointer"
-            >
-              <i className="fa-solid fa-plus text-xs" />
-              <span>New Project</span>
-            </button>
           </div>
         </div>
 
@@ -1922,6 +2254,8 @@ export function AdminProjects({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredProjects.map((proj, idx) => {
               const isSelected = selectedIds.includes(proj.id);
+              const isCardActive = activeCardId === proj.id;
+              const isInlineEditing = inlineEditId === proj.id;
               const indexStr = String(idx + 1).padStart(2, '0');
               const techList = Array.isArray(proj.technologies)
                 ? proj.technologies
@@ -1932,18 +2266,29 @@ export function AdminProjects({
               return (
                 <div
                   key={proj.id}
+                  onClick={() => {
+                    playTick();
+                    setActiveCardId(proj.id);
+                  }}
+                  onContextMenu={(e) => openProjectContextMenu(e, proj.id, false)}
                   onDragOver={(e) => handleProjDragOver(e, idx)}
                   onDragLeave={() => handleProjDragLeave(idx)}
                   onDrop={() => handleProjDropReorder(idx)}
-                  className={`group relative flex flex-col rounded-2xl border border-white/5 bg-[#0a111c] hover:border-white/20 transition-all duration-300 overflow-hidden shadow-xl ${
-                    isSelected ? 'ring-2 ring-yellow-400' : ''
+                  className={`group relative flex flex-col rounded-2xl border bg-[#0a111c] transition-all duration-300 overflow-hidden shadow-xl ${
+                    isInlineEditing
+                      ? 'border-yellow-400/80 ring-2 ring-yellow-400/35 shadow-[0_0_28px_rgba(212,175,55,0.22)]'
+                      : isSelected
+                      ? 'border-yellow-400/70 ring-2 ring-yellow-400'
+                      : isCardActive
+                      ? 'border-yellow-500/75 shadow-[0_0_24px_rgba(212,175,55,0.18)]'
+                      : 'border-white/5 hover:border-yellow-500/35'
                   } ${
                     dragOverProjIndex === idx
                       ? 'border-yellow-400 bg-yellow-500/10 shadow-lg shadow-cyan-400/20 scale-[1.01]'
                       : ''
                   } ${draggedProjIndex === idx ? 'opacity-40 cursor-grabbing' : ''}`}
                 >
-                  {/* Top Cover Image (Matching Photos 2 & 3) */}
+                  {/* Top Cover Image */}
                   <div className="h-48 w-full relative overflow-hidden bg-black/40">
                     {proj.thumbnailUrl ? (
                       <img
@@ -1963,11 +2308,12 @@ export function AdminProjects({
                       </div>
                     )}
 
-                    {/* Top-Left Drag Handle Badge & Checkbox (Matching Milestone Multi-Select) */}
+                    {/* Top-Left Drag Handle Badge & Checkbox */}
                     <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        onClick={(e) => e.stopPropagation()}
                         onChange={(e) => {
                           e.stopPropagation();
                           handleToggleSelect(proj.id);
@@ -1993,19 +2339,24 @@ export function AdminProjects({
                       </div>
                     </div>
 
-                    {/* Top-Right Actions & Dropdown (Matching Photos 2 & 3) */}
+                    {/* Top-Right Actions & Interactive Quick Menu Trigger */}
                     <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleEdit(proj);
+                            if (isInlineEditing) handleCancelInlineEdit();
+                            else handleStartInlineEdit(proj);
                           }}
-                          className="w-7 h-7 rounded-lg bg-[#050a14]/90 hover:bg-yellow-500/20 border border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300 flex items-center justify-center text-xs transition-all shadow-sm"
-                          title="Edit Project"
+                          className={`w-7 h-7 rounded-lg border flex items-center justify-center text-xs transition-all shadow-sm ${
+                            isInlineEditing
+                              ? 'bg-yellow-400 border-yellow-300 text-black'
+                              : 'bg-[#050a14]/90 hover:bg-yellow-500/20 border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300'
+                          }`}
+                          title={isInlineEditing ? 'Cancel Inline Edit' : 'Quick Inline Edit'}
                         >
-                          <i className="fa-solid fa-pen text-[10px]" />
+                          <i className={`fa-solid ${isInlineEditing ? 'fa-xmark' : 'fa-pen'} text-[10px]`} />
                         </button>
                         <button
                           type="button"
@@ -2020,13 +2371,29 @@ export function AdminProjects({
                         </button>
                       </div>
 
-                      <div className="w-7 h-7 rounded-lg bg-[#050a14]/80 backdrop-blur-md border border-white/10 flex items-center justify-center text-slate-400 group-hover:text-white transition-colors">
-                        <i className="fa-solid fa-chevron-down text-[10px]" />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => openProjectContextMenu(e, proj.id, true)}
+                        aria-label={`Open quick actions for ${proj.title}`}
+                        title="More quick actions (Right-click anywhere on card)"
+                        className={`w-7 h-7 rounded-lg bg-[#050a14]/85 backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer ${
+                          contextMenu.visible && contextMenu.projectId === proj.id
+                            ? 'border-yellow-400 text-yellow-300 bg-yellow-500/15'
+                            : 'border-white/10 text-slate-300 hover:text-white hover:border-yellow-400/40'
+                        }`}
+                      >
+                        <i className={`fa-solid fa-chevron-down text-[10px] transition-transform ${contextMenu.visible && contextMenu.projectId === proj.id ? 'rotate-180' : ''}`} />
+                      </button>
                     </div>
 
-                    {/* Bottom Status Pill on Image (Matching Photos 2 & 3) */}
-                    <div className="absolute right-3 bottom-3 z-10">
+                    {/* Bottom Status Pill on Image */}
+                    <div className="absolute right-3 bottom-3 z-10 flex items-center gap-1.5">
+                      {proj.featured && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/25 backdrop-blur-md border border-amber-400/40 text-amber-300 text-[9px] font-bold">
+                          <i className="fa-solid fa-star text-[8px]" />
+                          FEATURED
+                        </span>
+                      )}
                       {isLive ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 text-emerald-300 text-[10px] font-bold shadow-[0_0_12px_rgba(16,185,129,0.3)]">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -2041,75 +2408,267 @@ export function AdminProjects({
                     </div>
                   </div>
 
-                  {/* Card Body Details (Matching Photos 2 & 3) */}
+                  {/* Card Body Details or Inline Editor */}
                   <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                    <div>
-                      {/* Meta Line: PROJECT 01 + Click to Visit */}
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="font-mono text-[11px] font-bold text-yellow-400 tracking-wider">
-                          PROJECT {indexStr}
-                        </span>
-                        {proj.liveDemoUrl && (
+                    {isInlineEditing ? (
+                      <form
+                        onSubmit={(e) => handleSaveInlineEdit(proj.id, e)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            handleCancelInlineEdit();
+                          }
+                        }}
+                        className="admin-inline-edit-box space-y-2.5 flex-1 flex flex-col justify-between"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-yellow-400">
+                              <i className="fa-solid fa-pen-to-square mr-1" /> Inline Edit · Project {indexStr}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setInlineForm((prev) => ({ ...prev, featured: !prev.featured }))}
+                              className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border transition-all ${
+                                inlineForm.featured
+                                  ? 'bg-amber-400/20 border-amber-400/50 text-amber-300'
+                                  : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              <i className="fa-solid fa-star text-[9px] mr-1" />
+                              {inlineForm.featured ? 'Featured' : 'Standard'}
+                            </button>
+                          </div>
+
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Title *</label>
+                            <input
+                              type="text"
+                              autoFocus
+                              value={inlineForm.title}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, title: e.target.value }))}
+                              className="admin-inline-input font-semibold"
+                              placeholder="Project title"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block font-mono text-[10px] text-slate-400 mb-1">Category</label>
+                              <input
+                                type="text"
+                                value={inlineForm.category}
+                                onChange={(e) => setInlineForm((prev) => ({ ...prev, category: e.target.value }))}
+                                className="admin-inline-input"
+                                placeholder="Category"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] text-slate-400 mb-1">Visibility</label>
+                              <select
+                                value={inlineForm.status}
+                                onChange={(e) => setInlineForm((prev) => ({ ...prev, status: e.target.value }))}
+                                className="admin-inline-select"
+                              >
+                                <option value="published">Live Deployed</option>
+                                <option value="draft">Draft (Hidden)</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Short Summary</label>
+                            <textarea
+                              rows={2}
+                              value={inlineForm.shortDescription}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, shortDescription: e.target.value }))}
+                              className="admin-inline-input resize-none leading-relaxed"
+                              placeholder="Brief summary..."
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Tech Stack (comma separated)</label>
+                            <input
+                              type="text"
+                              value={inlineForm.technologies}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, technologies: e.target.value }))}
+                              className="admin-inline-input font-mono"
+                              placeholder="React JS, Node.js, MongoDB"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block font-mono text-[10px] text-slate-400 mb-1">Live URL</label>
+                              <input
+                                type="url"
+                                value={inlineForm.liveDemoUrl}
+                                onChange={(e) => setInlineForm((prev) => ({ ...prev, liveDemoUrl: e.target.value }))}
+                                className="admin-inline-input"
+                                placeholder="https://..."
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] text-slate-400 mb-1">GitHub URL</label>
+                              <input
+                                type="url"
+                                value={inlineForm.githubUrl}
+                                onChange={(e) => setInlineForm((prev) => ({ ...prev, githubUrl: e.target.value }))}
+                                className="admin-inline-input"
+                                placeholder="https://github.com/..."
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleCancelInlineEdit();
+                              handleEdit(proj);
+                            }}
+                            className="text-[11px] font-mono text-slate-400 hover:text-yellow-300 transition-colors"
+                          >
+                            Full Wizard →
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleCancelInlineEdit}
+                              className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-medium transition-all"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-3 py-1 rounded-lg bg-gradient-to-r from-amber-300 to-yellow-500 hover:brightness-110 text-black text-xs font-extrabold transition-all shadow-md"
+                            >
+                              <i className="fa-solid fa-check mr-1 text-[10px]" /> Save
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div>
+                          {/* Meta Line: PROJECT 01 + Case Study Pill + Click to Visit */}
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold text-yellow-400 tracking-wider">
+                                PROJECT {indexStr}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEdit(proj, 5);
+                                }}
+                                title={projectHasCaseStudy(proj) ? 'Edit Case Study details' : 'Add Case Study details'}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border transition-colors ${
+                                  projectHasCaseStudy(proj)
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-yellow-300 hover:border-yellow-400/30'
+                                }`}
+                              >
+                                <i className={`fa-solid ${projectHasCaseStudy(proj) ? 'fa-book-open' : 'fa-plus'} text-[9px]`} />
+                                <span>{projectHasCaseStudy(proj) ? 'Case Study' : 'Add Case Study'}</span>
+                              </button>
+                            </div>
+                            {proj.liveDemoUrl && (
+                              <a
+                                href={proj.liveDemoUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 transition-colors"
+                              >
+                                <span>Click to Visit</span>
+                                <i className="fa-solid fa-arrow-up-right-from-square text-[9px]" />
+                              </a>
+                            )}
+                          </div>
+
+                          {/* Card Title (Double-click for instant inline edit) */}
+                          <h4
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(proj);
+                            }}
+                            title="Double-click to edit inline"
+                            className="text-[16px] font-bold text-white mb-1 hover:text-yellow-300 transition-colors cursor-text"
+                          >
+                            {proj.title}
+                          </h4>
+
+                          {/* Description (Double-click for instant inline edit) */}
+                          <p
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(proj);
+                            }}
+                            title="Double-click to edit inline"
+                            className="text-xs text-slate-400 line-clamp-2 leading-relaxed cursor-text"
+                          >
+                            {proj.shortDescription || 'Interactive full-stack web application.'}
+                          </p>
+
+                          {/* Tech Stack Pills with Real Brand Icons */}
+                          <div className="flex flex-wrap gap-1.5 mt-3">
+                            {techList.map((tech, tIdx) => {
+                              const badge = getTechBadgeData(tech);
+                              return (
+                                <span
+                                  key={tIdx}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#050a14] border border-white/5 text-[11px] font-medium text-slate-300 hover:border-white/15 transition-colors"
+                                >
+                                  <i className={`${badge.icon} ${badge.color}`} />
+                                  <span>{tech}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Card Bottom Actions: Live Demo + Code + Quick Inline Edit */}
+                        <div className="flex items-center gap-2 pt-2">
                           <a
-                            href={proj.liveDemoUrl}
+                            href={proj.liveDemoUrl || '#'}
+                            target={proj.liveDemoUrl ? '_blank' : '_self'}
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold text-xs transition-all shadow-[0_0_20px_-5px_rgba(212,175,55,0.4)]"
+                          >
+                            <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
+                            <span>Live Demo</span>
+                          </a>
+                          <a
+                            href={proj.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 transition-colors"
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-[#050a14] hover:bg-white/10 border border-white/10 text-white font-semibold text-xs transition-all"
                           >
-                            <span>Click to Visit</span>
-                            <i className="fa-solid fa-arrow-up-right-from-square text-[9px]" />
+                            <i className="fa-brands fa-github text-xs" />
+                            <span>Code</span>
                           </a>
-                        )}
-                      </div>
-
-                      {/* Card Title */}
-                      <h4 className="text-[16px] font-bold text-white mb-1 hover:text-yellow-300 transition-colors">
-                        {proj.title}
-                      </h4>
-
-                      {/* Description */}
-                      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                        {proj.shortDescription || 'Interactive full-stack web application.'}
-                      </p>
-
-                      {/* Tech Stack Pills with Real Brand Icons (Matching Photos 2 & 3) */}
-                      <div className="flex flex-wrap gap-1.5 mt-3">
-                        {techList.map((tech, tIdx) => {
-                          const badge = getTechBadgeData(tech);
-                          return (
-                            <span
-                              key={tIdx}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#050a14] border border-white/5 text-[11px] font-medium text-slate-300 hover:border-white/15 transition-colors"
-                            >
-                              <i className={`${badge.icon} ${badge.color}`} />
-                              <span>{tech}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Card Bottom Actions: Live Demo + Code Buttons (Matching Photos 2 & 3) */}
-                    <div className="grid grid-cols-2 gap-3 pt-2">
-                      <a
-                        href={proj.liveDemoUrl || '#'}
-                        target={proj.liveDemoUrl ? '_blank' : '_self'}
-                        rel="noreferrer"
-                        className="flex items-center justify-center gap-2 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold text-xs transition-all shadow-[0_0_20px_-5px_rgba(212,175,55,0.4)]"
-                      >
-                        <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
-                        <span>Live Demo</span>
-                      </a>
-                      <a
-                        href={proj.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-center gap-2 py-2 rounded-xl bg-[#050a14] hover:bg-white/10 border border-white/10 text-white font-semibold text-xs transition-all"
-                      >
-                        <i className="fa-brands fa-github text-xs" />
-                        <span>Code</span>
-                      </a>
-                    </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(proj);
+                            }}
+                            title="Quick Inline Edit"
+                            aria-label={`Inline edit ${proj.title}`}
+                            className="px-3 py-2 rounded-xl bg-[#050a14] hover:bg-yellow-500/15 border border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300 font-mono font-semibold text-xs transition-all shrink-0"
+                          >
+                            <i className="fa-solid fa-pen-to-square" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -2117,6 +2676,124 @@ export function AdminProjects({
           </div>
         )}
       </div>
+
+      {/* PORTAL CONTEXT MENU (Matching Milestones Right-Click & Quick Actions) */}
+      {(() => {
+        const targetProj = projects.find((p) => p.id === contextMenu.projectId);
+        if (!contextMenu.visible || !targetProj) return null;
+        const targetIsLive = targetProj.status === 'published' || targetProj.status === 'active' || !targetProj.status;
+        const targetFilteredIdx = filteredProjects.findIndex((p) => p.id === targetProj.id);
+
+        return (
+          <AdminContextMenu
+            visible={contextMenu.visible}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            title={targetProj.title || 'Project Actions'}
+            onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
+            items={[
+              {
+                id: 'inline',
+                label: 'Quick Inline Edit',
+                icon: 'fa-solid fa-pen',
+                iconClass: 'text-amber-400',
+                onClick: () => handleStartInlineEdit(targetProj)
+              },
+              {
+                id: 'wizard',
+                label: 'Edit Full Details',
+                icon: 'fa-solid fa-pen-to-square',
+                iconClass: 'text-yellow-400',
+                onClick: () => handleEdit(targetProj, 1)
+              },
+              {
+                id: 'caseStudyEdit',
+                label: 'Edit Case Study',
+                icon: 'fa-solid fa-diagram-project',
+                iconClass: 'text-emerald-400',
+                onClick: () => handleEdit(targetProj, 5)
+              },
+              {
+                id: 'viewCaseStudy',
+                label: 'Open Case Study Page',
+                icon: 'fa-solid fa-arrow-up-right-from-square',
+                iconClass: 'text-sky-400',
+                onClick: () => {
+                  window.open(`/projects/${targetProj.slug || targetProj.id}`, '_blank', 'noopener,noreferrer');
+                }
+              },
+              {
+                id: 'duplicate',
+                label: 'Duplicate Project',
+                icon: 'fa-solid fa-copy',
+                iconClass: 'text-sky-400',
+                onClick: () => handleDuplicateProject(targetProj),
+                dividerAfter: true
+              },
+              {
+                id: 'toggleStatus',
+                label: targetIsLive ? 'Move to Draft' : 'Publish Live',
+                icon: targetIsLive ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye',
+                iconClass: targetIsLive ? 'text-slate-300' : 'text-emerald-400',
+                onClick: () =>
+                  handleQuickUpdateProject(
+                    targetProj,
+                    { status: targetIsLive ? 'draft' : 'published' },
+                    targetIsLive ? `"${targetProj.title}" moved to Draft.` : `"${targetProj.title}" is now Live!`
+                  )
+              },
+              {
+                id: 'toggleFeatured',
+                label: targetProj.featured ? 'Remove Featured' : 'Mark Featured',
+                icon: 'fa-solid fa-star',
+                iconClass: targetProj.featured ? 'text-amber-400' : 'text-slate-400',
+                onClick: () =>
+                  handleQuickUpdateProject(
+                    targetProj,
+                    { featured: !targetProj.featured },
+                    targetProj.featured ? 'Removed from Featured.' : 'Marked as Featured Flagship!'
+                  )
+              },
+              {
+                id: 'copyLink',
+                label: 'Copy Live Link',
+                icon: 'fa-solid fa-link',
+                iconClass: 'text-emerald-400',
+                onClick: () => {
+                  const link = targetProj.liveDemoUrl || `${window.location.origin}/projects/${targetProj.slug || ''}`;
+                  navigator.clipboard?.writeText(link);
+                  showToast('Project URL copied!', 'fa-link');
+                },
+                dividerAfter: true
+              },
+              {
+                id: 'moveUp',
+                label: 'Move Up',
+                icon: 'fa-solid fa-arrow-up',
+                iconClass: 'text-slate-300',
+                disabled: targetFilteredIdx <= 0,
+                onClick: () => handleMoveOrder(targetProj, -1)
+              },
+              {
+                id: 'moveDown',
+                label: 'Move Down',
+                icon: 'fa-solid fa-arrow-down',
+                iconClass: 'text-slate-300',
+                disabled: targetFilteredIdx === -1 || targetFilteredIdx >= filteredProjects.length - 1,
+                onClick: () => handleMoveOrder(targetProj, 1),
+                dividerAfter: true
+              },
+              {
+                id: 'delete',
+                label: targetProj.status === 'trash' ? 'Delete Permanently' : 'Move to Trash',
+                icon: 'fa-solid fa-trash-can',
+                danger: true,
+                onClick: () => handleDelete(targetProj)
+              }
+            ]}
+          />
+        );
+      })()}
     </div>
   );
 }

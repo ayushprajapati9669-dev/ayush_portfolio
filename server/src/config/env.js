@@ -57,7 +57,11 @@ function getEnvConfig() {
     adminEmail: process.env.ADMIN_EMAIL || 'ayushprajapati9669@gmail.com',
     adminPhone: process.env.ADMIN_PHONE || '9669802554',
     dataDir: process.env.DATA_DIR || path.join(__dirname, '../../data'),
-    uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads')
+    uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads'),
+    geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+    geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+    aiWindowMs: parseInt(process.env.AI_RATE_LIMIT_WINDOW_MS || '900000', 10),
+    aiMaxAttempts: parseInt(process.env.AI_RATE_LIMIT_MAX || '25', 10)
   };
 }
 

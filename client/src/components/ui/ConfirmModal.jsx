@@ -93,7 +93,7 @@ export function ConfirmModal() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-red-500/25 hover:from-red-500 hover:to-red-400 transition-all active:scale-95"
           >
             <i className="fa-solid fa-trash-can text-[11px]" />
-            <span>{ui.confirmAction || 'Delete Project'}</span>
+            <span>{confirmState.confirmText || ui.confirmAction || 'Delete Project'}</span>
           </button>
         </div>
       </div>

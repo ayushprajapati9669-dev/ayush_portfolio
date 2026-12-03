@@ -21,7 +21,18 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
     (p) => p && p.status === 'published'
   );
 
-  // Assemble comprehensive commands list with all admin features
+  // Assemble comprehensive commands list with real profile/skills state
+  const profileName = appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati';
+  const profileEmail = appState.profile?.email || appState.settings?.contactEmail || 'ayushprajapati9669@gmail.com';
+  const profilePhone = appState.profile?.phone || appState.settings?.contactPhone || '(+91) 9669802554';
+  const eduCollege = appState.profile?.education?.college || 'SISTec, Bhopal';
+  const eduDegree = appState.profile?.education?.degree || 'B.Tech CSE';
+  const eduCgpa = appState.profile?.education?.cgpa || '8.42 CGPA';
+  const skillNamesSample = (appState.skills || [])
+    .flatMap((c) => (Array.isArray(c?.items) ? c.items.filter((i) => i && i.isVisible !== false).map((i) => i.name) : []))
+    .slice(0, 5)
+    .join(', ');
+
   const commands = useMemo(() => {
     const list = [
       // 1. Navigation (Public Pages)
@@ -36,7 +47,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       {
         id: 'nav-about',
         title: 'About & Academic Milestones',
-        subtitle: 'SISTec Bhopal B.Tech CSE (8.42 CGPA)',
+        subtitle: `${eduCollege} · ${eduDegree} (${eduCgpa})`,
         icon: 'fa-user',
         category: 'Navigation',
         action: () => navigate('/about')
@@ -52,7 +63,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       {
         id: 'nav-skills',
         title: 'Skills & Technical Capabilities',
-        subtitle: 'Full-stack MERN, Java, Python, DevOps & Tools',
+        subtitle: skillNamesSample ? `${skillNamesSample} & more` : 'Full-stack technologies, frameworks & engineering tools',
         icon: 'fa-code',
         category: 'Navigation',
         action: () => navigate('/skills')
@@ -60,7 +71,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       {
         id: 'nav-projects',
         title: 'Projects Gallery & Case Studies',
-        subtitle: 'Production web apps, microservices & distributed systems',
+        subtitle: 'Production web apps, backend APIs & full-stack systems',
         icon: 'fa-layer-group',
         category: 'Navigation',
         action: () => navigate('/projects')
@@ -75,18 +86,18 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       },
       {
         id: 'nav-contact',
-        title: 'Contact / Hire Ayush Prajapati',
-        subtitle: 'ayushprajapati9669@gmail.com · (+91) 9669802554',
+        title: `Contact / Hire ${profileName}`,
+        subtitle: `${profileEmail} · ${profilePhone}`,
         icon: 'fa-paper-plane',
         category: 'Navigation',
         action: () => navigate('/contact')
       },
 
-      // 2. Admin CMS Controls & Studio Views
+      // 2. Admin Controls & Studio Views
       {
         id: 'admin-dash',
-        title: 'Command Center Overview & Dashboard',
-        subtitle: 'Live portfolio statistics, quick metrics, activity feed',
+        title: 'Admin Overview & Dashboard',
+        subtitle: 'Portfolio statistics, quick metrics, and recent activity',
         icon: 'fa-chart-pie',
         category: 'Admin',
         badge: 'CMS',
@@ -170,7 +181,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       {
         id: 'quick-proj-new',
         title: '+ Create New Project Showcase',
-        subtitle: 'Launch 4-step project creation wizard',
+        subtitle: 'Launch 5-step project creation wizard',
         icon: 'fa-circle-plus',
         category: 'Quick Actions',
         action: () => {
@@ -249,7 +260,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
     });
 
     return list;
-  }, [certificates, projects, navigate, onOpenAddProject, openCertificateLightbox]);
+  }, [certificates, projects, navigate, onOpenAddProject, openCertificateLightbox, profileName, profileEmail, profilePhone]);
 
   const categories = ['ALL', 'Admin', 'Quick Actions', 'Certificates', 'Projects', 'Navigation'];
 

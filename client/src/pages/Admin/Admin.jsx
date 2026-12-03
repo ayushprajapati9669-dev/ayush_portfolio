@@ -29,15 +29,21 @@ const AdminApiReference = React.lazy(() => import('./components/AdminApiReferenc
 const AdminAnalytics = React.lazy(() => import('./components/AdminAnalytics').then((m) => ({ default: m.AdminAnalytics })));
 
 // Modals
-const QuickProjectModal = React.lazy(() => import('./components/modals/QuickProjectModal').then((m) => ({ default: m.QuickProjectModal })));
 const ActivityDetailModal = React.lazy(() => import('./components/modals/ActivityDetailModal').then((m) => ({ default: m.ActivityDetailModal })));
 import { SEO } from '../../components/SEO';
 import { useScrollAnimation } from '../../hooks/useScrollAnimation';
 
 
 export function AdminPage() {
-  const { appState, updateAppState, showToast, openConfirmModal } = usePortfolio();
+  const { appState, updateAppState, refreshFromBackend, showToast, openConfirmModal } = usePortfolio();
   const { session, loginAdmin, logoutAdmin, resetAdminPassword, recoverAdminPassword, checkCurrentPassword } = useAuth();
+
+  // Ensure Admin CMS hydrates authoritative state (drafts, messages, settings, uiLabels) whenever signed in
+  useEffect(() => {
+    if (session) {
+      refreshFromBackend({ admin: true });
+    }
+  }, [Boolean(session), refreshFromBackend]);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -178,7 +184,6 @@ export function AdminPage() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // Modals state
-  const [isQuickProjOpen, setIsQuickProjOpen] = useState(false);
   const [openCreateProjectOnNavigate, setOpenCreateProjectOnNavigate] = useState(false);
   const [openMilestoneWizardOnNavigate, setOpenMilestoneWizardOnNavigate] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState(null);
@@ -291,12 +296,7 @@ export function AdminPage() {
   const certCount = (appState.certificates || []).length;
   const skillsCount = (appState.skills || []).reduce((acc, cat) => acc + (cat.items || []).length, 0);
   const unreadMsgCount = (appState.messages || []).filter((m) => m.status === 'unread').length;
-
-  let trashCount = 0;
-  try {
-    const rawTrash = localStorage.getItem('admin_trash_v9');
-    if (rawTrash) trashCount = JSON.parse(rawTrash).length;
-  } catch (e) {}
+  const trashCount = (appState.settings?.adminWorkspace?.milestoneTrash || []).length;
 
   const counts = {
     projects: publishedCount,
@@ -306,38 +306,6 @@ export function AdminPage() {
     journey: (appState.profile?.learningJourney || []).length,
     unreadMessages: unreadMsgCount,
     trash: trashCount
-  };
-
-  // Quick project save handler from modal
-  const handleSaveQuickProject = ({ title, technologies }) => {
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const techArray = technologies.split(',').map((s) => s.trim()).filter(Boolean);
-
-    updateAppState((prev) => ({
-      ...prev,
-      projects: [
-        ...prev.projects,
-        {
-          id: 'proj-' + Date.now(),
-          title,
-          slug,
-          category: 'Full-Stack Web App',
-          shortDescription: `${title} — Modern full-stack architecture built with ${techArray.slice(0, 3).join(', ')}.`,
-          technologies: techArray,
-          thumbnailType: 'image',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80',
-          githubUrl: 'https://github.com/ayushprajapati9669-dev',
-          liveDemoUrl: '',
-          featured: true,
-          status: 'published',
-          displayOrder: (prev.projects || []).length + 1,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-      ]
-    }), session.token);
-
-    showToast(`Project "${title}" created successfully!`, 'fa-rocket');
   };
 
   // Activity modal action handler
@@ -399,7 +367,7 @@ export function AdminPage() {
             )}
 
             {activeTab === 'analytics' && (
-              <AdminAnalytics showToast={showToast} />
+              <AdminAnalytics showToast={showToast} openConfirmModal={openConfirmModal} />
             )}
 
             {activeTab === 'projects' && (
@@ -454,6 +422,7 @@ export function AdminPage() {
                 updateAppState={updateAppState}
                 session={session}
                 showToast={showToast}
+                onSelectTab={handleSelectTab}
               />
             )}
 
@@ -463,6 +432,7 @@ export function AdminPage() {
                 updateAppState={updateAppState}
                 session={session}
                 showToast={showToast}
+                onSelectTab={handleSelectTab}
               />
             )}
 
@@ -490,6 +460,7 @@ export function AdminPage() {
                 updateAppState={updateAppState}
                 session={session}
                 showToast={showToast}
+                onSelectTab={handleSelectTab}
               />
             )}
 
@@ -526,13 +497,6 @@ export function AdminPage() {
             )}
           </main>
         </div>
-
-        {/* Quick Project Creation Modal */}
-        <QuickProjectModal
-          isOpen={isQuickProjOpen}
-          onClose={() => setIsQuickProjOpen(false)}
-          onSave={handleSaveQuickProject}
-        />
 
         {/* Activity Details Modal */}
         <ActivityDetailModal

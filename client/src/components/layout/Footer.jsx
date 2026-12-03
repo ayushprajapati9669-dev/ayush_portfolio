@@ -3,10 +3,13 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import gsap from 'gsap';
 import '../../styles/footer.css';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
+import { apiRequest } from '../../services/api';
 import { playTick } from '../../utils/audio';
 
 export function Footer() {
   const { appState, showToast, openResumeModal } = usePortfolio();
+  const { session } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isAdmin = location.pathname.startsWith('/admin');
@@ -14,6 +17,7 @@ export function Footer() {
   const [timeFormat, setTimeFormat] = useState('IST');
   const [liveTimeString, setLiveTimeString] = useState('');
   const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   const footerRef = useRef(null);
@@ -21,9 +25,10 @@ export function Footer() {
   const p = appState.profile || {};
   const ui = appState.uiLabels || {};
   const s = appState.settings || {};
-  const brandName = s.siteName || p.displayName || p.name || 'Ayush Prajapati';
-  const effectiveEmail = s.contactEmail || p.email || 'ayushprajapati9669@gmail.com';
-  const effectivePhone = s.contactPhone || p.phone || '(+91) 9669802554';
+  const brandName = p.displayName || p.name || s.siteName || 'Ayush Prajapati';
+  const effectiveEmail = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
+  const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
+  const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
 
   // Viewport-gated entrance animation with clearProps: 'all'
   useEffect(() => {
@@ -153,15 +158,35 @@ export function Footer() {
     setTimeFormat((prev) => (prev === 'IST' ? 'UTC' : prev === 'UTC' ? 'LOCAL' : 'IST'));
   };
 
-  const handleNewsletterSubmit = (e) => {
+  const handleNewsletterSubmit = async (e) => {
     e.preventDefault();
-    if (!newsletterEmail.trim() || !newsletterEmail.includes('@')) {
+    if (isConnecting) return;
+    const rawEmail = newsletterEmail.trim();
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
       showToast('Please enter a valid email address.', 'fa-triangle-exclamation');
       return;
     }
-    playTick();
-    showToast(`Thank you! Connected with ${newsletterEmail}`, 'fa-paper-plane');
-    setNewsletterEmail('');
+    const rawLocal = (rawEmail.split('@')[0] || '').replace(/[^a-zA-Z0-9 ._-]/g, ' ').trim();
+    const visitorName = rawLocal.length >= 2 ? rawLocal.slice(0, 80) : 'Portfolio Visitor';
+    setIsConnecting(true);
+    try {
+      await apiRequest('/api/public/contact', {
+        method: 'POST',
+        body: {
+          name: visitorName,
+          email: rawEmail,
+          subject: 'Quick Connect Inquiry (Footer)',
+          message: `Quick connect inquiry submitted from the portfolio footer by ${rawEmail}.`
+        }
+      });
+      playTick();
+      showToast(`Thank you! Inquiry from ${rawEmail} has been sent.`, 'fa-paper-plane');
+      setNewsletterEmail('');
+    } catch (err) {
+      showToast(err.message || 'Unable to submit right now. Please use the Contact page.', 'fa-triangle-exclamation');
+    } finally {
+      setIsConnecting(false);
+    }
   };
 
   const handleScrollToTop = (e) => {
@@ -180,27 +205,32 @@ export function Footer() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // ── Render Fixed Floating Controls on Admin CMS (Split Left & Right) ──
+  // ── Render Fixed Floating Controls on Admin CMS ──
+  // When signed in, Live Site lives cleanly in AdminSidebar footer (zero workspace overlap);
+  // on the sign-in screen (!session), keep bottom-left return pill.
   if (isAdmin) {
     return (
       <aside
         id="adminFloatingActions"
         aria-label="Admin quick actions"
-        className="fixed inset-x-0 bottom-4 sm:bottom-6 px-3.5 sm:px-6 z-[990] pointer-events-none flex items-center justify-between"
+        className={`fixed inset-x-0 bottom-4 sm:bottom-6 px-3.5 sm:px-6 z-[990] pointer-events-none flex items-center ${
+          session ? 'justify-end' : 'justify-between'
+        }`}
       >
-        {/* Bottom-Left: Live Site Button */}
-        <div className="admin-floating-left pointer-events-auto">
-          <Link
-            to="/"
-            onClick={() => playTick()}
-            className="group relative flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-[#080e1a]/92 hover:bg-[#0c1526] border border-yellow-500/30 hover:border-yellow-400 text-white shadow-[0_10px_35px_rgba(0,0,0,0.6),0_0_15px_rgba(212,175,55,0.1)] backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 text-xs font-mono font-semibold"
-            title="View Live Portfolio Site"
-            aria-label="View Live Portfolio Site"
-          >
-            <i className="fa-solid fa-arrow-up-right-from-square text-xs text-yellow-400 group-hover:rotate-12 transition-transform" />
-            <span className="font-mono text-xs font-semibold tracking-wide">Live Site</span>
-          </Link>
-        </div>
+        {!session && (
+          <div className="admin-floating-left pointer-events-auto">
+            <Link
+              to="/"
+              onClick={() => playTick()}
+              className="group relative flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-[#080e1a]/92 hover:bg-[#0c1526] border border-yellow-500/30 hover:border-yellow-400 text-white shadow-[0_10px_35px_rgba(0,0,0,0.6),0_0_15px_rgba(212,175,55,0.1)] backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 text-xs font-mono font-semibold"
+              title="View Live Portfolio Site"
+              aria-label="View Live Portfolio Site"
+            >
+              <i className="fa-solid fa-arrow-up-right-from-square text-xs text-yellow-400 group-hover:rotate-12 transition-transform" />
+              <span className="font-mono text-xs font-semibold tracking-wide">Live Site</span>
+            </Link>
+          </div>
+        )}
 
         {/* Bottom-Right: Back to Top Button (Scroll-Triggered) */}
         <div className="admin-floating-right pointer-events-auto">
@@ -242,7 +272,7 @@ export function Footer() {
                 <span>{effectiveEmail}</span>
               </a>
               <a
-                href={`tel:${effectivePhone}`}
+                href={`tel:${telHref}`}
                 className="footer-contact-item"
                 onClick={() => playTick()}
               >
@@ -251,7 +281,7 @@ export function Footer() {
               </a>
               <div className="footer-contact-item">
                 <i className="fa-solid fa-location-dot" />
-                <span>{p.location || 'SISTec, Bhopal, Madhya Pradesh, India'}</span>
+                <span>{p.location || p.education?.location || 'Bhopal, Madhya Pradesh, India'}</span>
               </div>
             </div>
 
@@ -261,10 +291,13 @@ export function Footer() {
               onClick={handleToggleClock}
               title="Click to toggle timezone (IST / UTC / LOCAL)"
             >
-              <span className="live-pulse-dot" />
-              <span>AVAILABLE FOR ROLES</span>
-              <span style={{ color: '#666' }}>·</span>
-              <span style={{ color: '#d4af37' }}>{liveTimeString || '09:00 PM IST'}</span>
+              <span className="inline-flex items-center gap-2">
+                <span className="live-pulse-dot shrink-0" />
+                <span>{p.availabilityLabel || 'Available for Roles'}</span>
+              </span>
+              <span className="text-[11px] font-mono" style={{ color: '#d4af37' }}>
+                {liveTimeString || '09:00 PM IST'}
+              </span>
             </div>
           </div>
 
@@ -368,8 +401,8 @@ export function Footer() {
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 aria-label="Email address"
               />
-              <button type="submit" className="footer-newsletter-btn" aria-label="Send email">
-                <i className="fa-solid fa-arrow-right" />
+              <button type="submit" className="footer-newsletter-btn" disabled={isConnecting} aria-label="Send email">
+                <i className={`fa-solid ${isConnecting ? 'fa-spinner fa-spin' : 'fa-arrow-right'}`} />
               </button>
             </form>
 
@@ -385,7 +418,7 @@ export function Footer() {
                 <i className="fa-brands fa-github" />
               </a>
               <a
-                href={p.socialLinks?.linkedin || 'https://www.linkedin.com/in/ayush-prajapati-53b9a1288'}
+                href={p.socialLinks?.linkedin || 'https://www.linkedin.com/in/ayush-prajapati-b9042424a/'}
                 target="_blank"
                 rel="noreferrer"
                 className="footer-social-pill"
@@ -395,7 +428,7 @@ export function Footer() {
                 <i className="fa-brands fa-linkedin-in" />
               </a>
               <a
-                href={p.socialLinks?.instagram || 'https://www.instagram.com/prajapatiayush7162/'}
+                href={p.socialLinks?.instagram || 'https://www.instagram.com/ayush7162/'}
                 target="_blank"
                 rel="noreferrer"
                 className="footer-social-pill"
@@ -405,7 +438,7 @@ export function Footer() {
                 <i className="fa-brands fa-instagram" />
               </a>
               <a
-                href={`mailto:${p.email || 'ayushprajapati9669@gmail.com'}`}
+                href={`mailto:${effectiveEmail}`}
                 className="footer-social-pill"
                 title="Direct Email"
                 onClick={() => playTick()}
@@ -419,7 +452,17 @@ export function Footer() {
         {/* Footer Bottom Bar */}
         <div className="footer-bottom-bar">
           <div className="footer-copyright">
-            {s.copyrightText || `© ${new Date().getFullYear()} ${brandName}. All rights reserved.`}
+            {(() => {
+              const rawCopyright = (s.copyrightText || '').trim();
+              const defaultPattern = rawCopyright.match(/^©\s*(\d{4})\s+ayush\s+prajapati\.\s*all\s+rights\s+reserved\.$/i);
+              if (!rawCopyright) {
+                return `© ${new Date().getFullYear()} ${brandName}. All rights reserved.`;
+              }
+              if (defaultPattern && brandName.trim().toLowerCase() !== 'ayush prajapati') {
+                return `© ${defaultPattern[1]} ${brandName}. All rights reserved.`;
+              }
+              return rawCopyright;
+            })()}
           </div>
         </div>
       </div>

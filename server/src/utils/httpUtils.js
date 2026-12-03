@@ -41,6 +41,9 @@ function readJsonBody(req, maxBytes = 40 * 1024 * 1024) {
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (!res.getHeader('Cache-Control')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   res.end(JSON.stringify(payload));
 }
 

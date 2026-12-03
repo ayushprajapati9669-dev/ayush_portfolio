@@ -1352,7 +1352,7 @@ a.btn-primary:hover {
   right: 0 !important;
   margin: 0 auto !important;
   width: auto !important;
-  max-width: min(1080px, 94vw) !important;
+  max-width: min(1140px, 94vw) !important;
   z-index: 99999 !important;
   pointer-events: none !important;
 }
@@ -1630,7 +1630,8 @@ a.btn-primary:hover {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  background: rgba(12, 14, 18, 0.85) !important;
+  gap: 12px !important;
+  background: rgba(10, 12, 16, 0.85) !important;
   backdrop-filter: blur(28px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
@@ -1651,6 +1652,8 @@ a.btn-primary:hover {
   display: flex !important;
   align-items: center !important;
   gap: 10px !important;
+  padding-right: 4px !important;
+  flex-shrink: 0 !important;
   text-decoration: none !important;
   cursor: pointer !important;
 }
@@ -1833,14 +1836,14 @@ a.btn-primary:hover {
   background: rgba(255, 255, 255, 0.06) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   color: #ffffff !important;
-  padding: 6px 14px !important;
+  padding: 6px 15px !important;
   border-radius: 9999px !important;
   font-family: 'Inter', system-ui, sans-serif !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
+  gap: 7px !important;
   cursor: pointer !important;
   transition: all 0.2s ease !important;
 }

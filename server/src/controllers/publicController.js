@@ -2,9 +2,127 @@ const { readJsonBody, sendJson } = require('../utils/httpUtils');
 const { validateContactInput } = require('../validators/portfolioValidators');
 const { getLeetCodeMetrics } = require('../services/leetcodeService');
 const analyticsService = require('../services/analyticsService');
-const { generateAiAnswer } = require('../services/aiAssistantService');
+const { generateAiAnswer, polishPublicContactDraft } = require('../services/aiAssistantService');
 
-function createPublicController({ store, contactLimiter }) {
+function checkPublicAiLimit(req, res, aiPublicLimiter) {
+  if (!aiPublicLimiter) return true;
+  const clientIp = req.socket.remoteAddress || '127.0.0.1';
+  const limitCheck = aiPublicLimiter.check(clientIp);
+  if (!limitCheck.allowed) {
+    sendJson(res, 429, {
+      success: false,
+      error: 'Too many AI requests from this address. Please wait a bit before trying again.'
+    });
+    return false;
+  }
+  return true;
+}
+
+const REGION_DISPLAY =
+  typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+    ? new Intl.DisplayNames(['en'], { type: 'region' })
+    : null;
+
+function extractClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  const firstForwarded = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : '';
+  const cfIp = typeof req.headers['cf-connecting-ip'] === 'string' ? req.headers['cf-connecting-ip'].trim() : '';
+  const realIp = typeof req.headers['x-real-ip'] === 'string' ? req.headers['x-real-ip'].trim() : '';
+  const raw = cfIp || firstForwarded || realIp || req.socket?.remoteAddress || '';
+  return raw.replace(/^::ffff:/, '');
+}
+
+function isLoopbackIp(ip = '') {
+  return !ip || ip === '127.0.0.1' || ip === '::1' || ip === 'localhost';
+}
+
+function resolveCountryFromHeaders(req, clientIp) {
+  const rawCountry =
+    req.headers['cf-ipcountry'] ||
+    req.headers['x-vercel-ip-country'] ||
+    req.headers['x-country-code'] ||
+    req.headers['x-geo-country'] ||
+    '';
+  const code = String(rawCountry || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1') {
+    try {
+      const name = REGION_DISPLAY?.of(code);
+      if (name) return name;
+    } catch (_err) {
+      // Ignore unrecognized ISO code and fall back to uppercase code
+    }
+    return code;
+  }
+
+  return isLoopbackIp(clientIp) ? 'Localhost' : 'Unknown';
+}
+
+function resolveCityFromHeaders(req, country) {
+  const rawCity =
+    req.headers['x-vercel-ip-city'] ||
+    req.headers['cf-ipcity'] ||
+    req.headers['x-geo-city'] ||
+    '';
+  const trimmed = String(rawCity || '').trim();
+  if (trimmed) {
+    try {
+      return decodeURIComponent(trimmed).slice(0, 80);
+    } catch (_err) {
+      return trimmed.slice(0, 80);
+    }
+  }
+  return country === 'Localhost' ? 'Local Dev' : '';
+}
+
+function buildTelemetryPayload(req, body = {}, store) {
+  const payload = body && typeof body === 'object' ? { ...body } : {};
+  const clientIp = extractClientIp(req);
+  const country = resolveCountryFromHeaders(req, clientIp);
+  const city = resolveCityFromHeaders(req, country);
+  const userAgent = String(req.headers['user-agent'] || '').trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
+
+  const cleanPath =
+    (typeof payload.path === 'string' && payload.path.trim() ? payload.path.trim() : '/')
+      .split('?')[0]
+      .split('#')[0] || '/';
+
+  if (payload.type === 'project_view') {
+    const rawSlug = cleanPath.startsWith('/projects/')
+      ? cleanPath.replace('/projects/', '').split('/')[0]
+      : '';
+    let slug = '';
+    try {
+      slug = rawSlug ? decodeURIComponent(rawSlug) : '';
+    } catch (_err) {
+      slug = rawSlug;
+    }
+    const project =
+      slug && typeof store?.getPublicProjectBySlug === 'function'
+        ? store.getPublicProjectBySlug(slug)
+        : null;
+
+    if (project) {
+      payload.projectSlug = project.slug;
+      payload.projectTitle = project.title;
+      payload.title = project.title;
+    } else {
+      payload.invalidProject = true;
+    }
+  }
+
+  return {
+    ...payload,
+    path: cleanPath,
+    country,
+    city,
+    userAgent,
+    ip: clientIp,
+    host
+  };
+}
+
+function createPublicController({ store, contactLimiter, aiPublicLimiter, config = {} }) {
   return {
     getHealth(req, res) {
       return sendJson(res, 200, {
@@ -36,6 +154,7 @@ function createPublicController({ store, contactLimiter }) {
         'fontBody',
         'glowIntensity',
         'particlesEnabled',
+        'showLeetCodeCard',
         'contactEmail',
         'contactPhone',
         'contactNote',
@@ -121,7 +240,8 @@ function createPublicController({ store, contactLimiter }) {
     async postTelemetry(req, res) {
       try {
         const body = await readJsonBody(req);
-        const event = analyticsService.recordEvent(body || {});
+        const telemetryPayload = buildTelemetryPayload(req, body, store);
+        const event = analyticsService.recordEvent(telemetryPayload);
         return sendJson(res, 200, { success: true, event });
       } catch (err) {
         return sendJson(res, 400, { success: false, error: err.message });
@@ -129,20 +249,74 @@ function createPublicController({ store, contactLimiter }) {
     },
 
     async postAskAi(req, res) {
+      if (!checkPublicAiLimit(req, res, aiPublicLimiter)) return;
       try {
         const body = await readJsonBody(req);
-        const answerData = generateAiAnswer(body.question || '', {
-          profile: store.getProfile(),
-          projects: store.getPublicProjects(),
-          skills: store.getSkills(),
-          certificates: store.getCertificates()
-        });
-        analyticsService.recordEvent({
-          type: 'chat_query',
-          path: '/ai-chat',
-          title: `Query: ${body.question?.slice(0, 40)}`
-        });
+        const rawQuestion = typeof body?.question === 'string'
+          ? body.question
+          : typeof body?.message === 'string'
+            ? body.message
+            : '';
+        const question = rawQuestion.trim().slice(0, 500);
+        const profile = store.getProfile() || {};
+        const answerData = await generateAiAnswer(
+          question,
+          {
+            profile,
+            projects: store.getPublicProjects(),
+            skills: store.getSkills(),
+            certificates: typeof store.getPublicCertificates === 'function'
+              ? store.getPublicCertificates()
+              : store.getCertificates(),
+            milestones: Array.isArray(profile.learningJourney) ? profile.learningJourney : []
+          },
+          {
+            projectSlug: typeof body?.projectSlug === 'string' ? body.projectSlug.trim() : '',
+            history: Array.isArray(body?.history) ? body.history : [],
+            config
+          }
+        );
+        analyticsService.recordEvent(
+          buildTelemetryPayload(
+            req,
+            {
+              type: 'chat_query',
+              path: '/ai-chat',
+              title: `Query: ${(question || 'overview').slice(0, 40)}`
+            },
+            store
+          )
+        );
         return sendJson(res, 200, { success: true, ...answerData });
+      } catch (err) {
+        return sendJson(res, 500, { success: false, error: err.message });
+      }
+    },
+
+    async postPolishContact(req, res) {
+      if (!checkPublicAiLimit(req, res, aiPublicLimiter)) return;
+      try {
+        const body = await readJsonBody(req);
+        const notes = typeof body?.notes === 'string'
+          ? body.notes.trim()
+          : typeof body?.message === 'string'
+            ? body.message.trim()
+            : '';
+        if (notes.length < 4) {
+          return sendJson(res, 400, {
+            success: false,
+            error: 'Write at least 4 characters of notes for AI to polish.'
+          });
+        }
+        const draft = await polishPublicContactDraft(
+          {
+            notes,
+            subject: typeof body?.subject === 'string' ? body.subject.trim() : '',
+            name: typeof body?.name === 'string' ? body.name.trim() : ''
+          },
+          config
+        );
+        return sendJson(res, 200, { success: true, ...draft });
       } catch (err) {
         return sendJson(res, 500, { success: false, error: err.message });
       }
@@ -152,11 +326,17 @@ function createPublicController({ store, contactLimiter }) {
       const startTime = Date.now();
       const clientIp = req.socket.remoteAddress || '127.0.0.1';
 
-      analyticsService.recordEvent({
-        type: 'api_sandbox',
-        path: pathname,
-        title: `Sandbox API Execution: ${pathname}`
-      });
+      analyticsService.recordEvent(
+        buildTelemetryPayload(
+          req,
+          {
+            type: 'api_sandbox',
+            path: pathname,
+            title: `Sandbox API Execution: ${pathname}`
+          },
+          store
+        )
+      );
 
       // Simulation latency to reflect real microservices
       await new Promise((r) => setTimeout(r, Math.floor(Math.random() * 25) + 35));

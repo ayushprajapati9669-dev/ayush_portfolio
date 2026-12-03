@@ -1,37 +1,36 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
+import { isAdminOrLoginPath, consumeSessionReferrer, sendTelemetryEvent } from '../../utils/telemetry';
 
 export function TelemetryTracker() {
   const location = useLocation();
   const lastPathRef = useRef('');
 
   useEffect(() => {
-    const currentPath = location.pathname;
-    if (currentPath === lastPathRef.current) return;
-    lastPathRef.current = currentPath;
+    const currentPath = location.pathname || '/';
+    if (isAdminOrLoginPath(currentPath)) {
+      lastPathRef.current = currentPath;
+      return undefined;
+    }
 
-    // Send async telemetry ping during idle to prevent network contention during critical render
-    const payload = {
-      type: currentPath.startsWith('/projects/') ? 'project_view' : 'pageview',
-      path: currentPath,
-      title: document.title || currentPath,
-      referrer: document.referrer || (typeof window !== 'undefined' ? window.location.href : 'Direct')
-    };
+    if (currentPath === lastPathRef.current) return undefined;
+    lastPathRef.current = currentPath;
 
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     let handle = null;
     const timer = setTimeout(() => {
       handle = runOnIdle(() => {
-        fetch('/api/public/telemetry', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        }).catch(() => {
-          // Silently ignore offline or failed analytics
+        const type = currentPath.startsWith('/projects/') ? 'project_view' : 'page_view';
+        const referrer = consumeSessionReferrer();
+        sendTelemetryEvent({
+          type,
+          path: currentPath,
+          title: (typeof document !== 'undefined' && document.title) || currentPath,
+          referrer
         });
-      }, { timeout: 3000 });
-    }, isMobile ? 6000 : 2500);
+      }, { timeout: 1500 });
+    }, isMobile ? 1200 : 750);
 
     return () => {
       clearTimeout(timer);

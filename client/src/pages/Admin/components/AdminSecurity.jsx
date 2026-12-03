@@ -1,18 +1,7 @@
 import React, { useState } from 'react';
 import { validatePasswordStrength } from '../../../utils/validation';
 import { playTick } from '../../../utils/audio';
-
-function FormErrorMessage({ message }) {
-  if (!message) return null;
-  return (
-    <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-300">
-      <svg className="h-3.5 w-3.5 shrink-0 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-      </svg>
-      <span>{message}</span>
-    </div>
-  );
-}
+import { FormErrorMessage } from './common/FormErrorMessage';
 
 export function AdminSecurity({
   checkCurrentPassword,
@@ -77,12 +66,9 @@ export function AdminSecurity({
       {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-shield-halved" /> SYSTEM SECURITY & ACCESS CONTROL
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Admin Authentication & Security</h2>
+          <h2 className="text-xl font-bold text-white">Password &amp; Security</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Update your master password used to authenticate into the portfolio CMS and protect your live content.
+            Update the password used to sign in to your admin dashboard.
           </p>
         </div>
         <div className="flex items-center gap-2">

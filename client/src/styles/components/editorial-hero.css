@@ -1366,7 +1366,7 @@
   .hero-center-showcase {
     position: relative;
     z-index: 2;
-    padding-top: min(48vw, 275px) !important;
+    padding-top: clamp(248px, 50vw, 290px) !important;
   }
 
   @media (orientation: landscape) and (max-height: 550px) {

@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { normalizeParticleSlides } from '../../utils/particleSlides';
 
-export function CinematicParticleCard({ className = '' }) {
+export function CinematicParticleCard({ className = '', slides: slidesProp = null }) {
   let portfolioContext = null;
   try {
     portfolioContext = usePortfolio();
@@ -12,6 +13,17 @@ export function CinematicParticleCard({ className = '' }) {
   }
   const particlesEnabled = portfolioContext?.appState?.settings?.particlesEnabled !== false;
   const particlesEnabledRef = useRef(particlesEnabled);
+
+  const slides = useMemo(
+    () =>
+      normalizeParticleSlides(
+        slidesProp || portfolioContext?.appState?.profile?.particleSlides,
+        { fallbackToDefault: true }
+      ),
+    [slidesProp, portfolioContext?.appState?.profile?.particleSlides]
+  );
+  const slidesKey = useMemo(() => JSON.stringify(slides), [slides]);
+  const slideCount = Math.max(1, slides.length);
 
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
@@ -64,8 +76,13 @@ export function CinematicParticleCard({ className = '' }) {
     const isLoopRunning = { current: false };
 
     const state = stateRef.current;
+    state.currentState = 0;
+    state.morphProgress = 1;
+    setCurrentState(0);
     const width = container.clientWidth || 540;
     const height = container.clientHeight || 420;
+    const activeSlides = JSON.parse(slidesKey);
+    const totalSlides = Math.max(1, activeSlides.length);
 
     let animId = null;
     let idleInitHandle = null;
@@ -79,21 +96,36 @@ export function CinematicParticleCard({ className = '' }) {
       gl = null;
     }
 
-    // Text point generator with bounded scan and aspect-ratio preservation
-    function getTextPoints(text, fontSize, w, h, yOffset = 0, is2D = false) {
+    // Text point generator with width-aware font auto-fit and aspect-ratio preservation
+    function getTextPoints(text, baseFontSize, w, h, yOffset = 0, is2D = false) {
+      const cleanText = String(text || '').trim().toUpperCase();
+      if (!cleanText) return [];
+
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
       const ctx = c.getContext('2d');
       if (!ctx) return [];
+
+      const letterGap = is2D ? '4px' : '6px';
+      if ('letterSpacing' in ctx) {
+        ctx.letterSpacing = letterGap;
+      }
+
+      const fontStack = '"Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      let fittedFontSize = baseFontSize;
+      ctx.font = `700 ${fittedFontSize}px ${fontStack}`;
+      const maxTextWidth = w * 0.88;
+      const measured = ctx.measureText(cleanText).width;
+      if (measured > maxTextWidth && measured > 0) {
+        fittedFontSize = Math.max(22, Math.floor(fittedFontSize * (maxTextWidth / measured)));
+        ctx.font = `700 ${fittedFontSize}px ${fontStack}`;
+      }
+
       ctx.fillStyle = 'white';
-      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      if ('letterSpacing' in ctx) {
-        ctx.letterSpacing = is2D ? '4px' : '6px';
-      }
-      ctx.fillText(text, w / 2, h / 2);
+      ctx.fillText(cleanText, w / 2, h / 2);
 
       let imgData;
       try {
@@ -107,9 +139,12 @@ export function CinematicParticleCard({ className = '' }) {
       const textWidth = Math.min(width * 0.82, 420);
       const startX = (width - textWidth) / 2;
 
-      // Maintain exact 1:1 aspect ratio in 3D world space
-      const spanY = 6.8;
+      // Maintain 1:1 aspect ratio and scale gracefully on narrow mobile cards so wide text never clips
+      const cardAspect = width / Math.max(1, height);
+      const fitScale = cardAspect < 1.35 ? Math.max(0.62, cardAspect / 1.35) : 1;
+      const spanY = 6.8 * fitScale;
       const spanX = spanY * (w / h);
+      const scaledOffsetY = yOffset * (is2D ? 1 : fitScale);
 
       for (let y = 0; y < h; y += step) {
         for (let x = 0; x < w; x += step) {
@@ -117,7 +152,7 @@ export function CinematicParticleCard({ className = '' }) {
           if (imgData[index + 3] > 140) {
             if (is2D) {
               const px = startX + (x / w) * textWidth;
-              const py = height / 2 + yOffset + ((y / h) - 0.5) * 56;
+              const py = height / 2 + scaledOffsetY + ((y / h) - 0.5) * 56;
               points.push({
                 x: px,
                 y: py,
@@ -128,7 +163,7 @@ export function CinematicParticleCard({ className = '' }) {
               });
             } else {
               const px = (x / w - 0.5) * spanX;
-              const py = -((y / h - 0.5) * spanY) + yOffset;
+              const py = -((y / h - 0.5) * spanY) + scaledOffsetY;
               const pz = (Math.random() - 0.5) * 0.8;
               points.push({ x: px, y: py, z: pz });
             }
@@ -138,6 +173,32 @@ export function CinematicParticleCard({ className = '' }) {
       return points;
     }
 
+    // Build 2D or 3D particle target coordinates for a slide ({ line1, line2 })
+    function buildSlidePoints(slide, is2D = false) {
+      const line1 = String(slide?.line1 || '').trim().toUpperCase();
+      const line2 = String(slide?.line2 || '').trim().toUpperCase();
+
+      if (is2D) {
+        if (!line2) {
+          return getTextPoints(line1, 56, 512, 140, 0, true);
+        }
+        return [
+          ...getTextPoints(line1, 50, 512, 140, -26, true),
+          ...getTextPoints(line2, 46, 512, 140, 26, true)
+        ];
+      }
+
+      if (!line2) {
+        const single = getTextPoints(line1, 108, 1024, 256, 0, false);
+        return single.length ? single : [{ x: 0, y: 0, z: 0 }];
+      }
+      const dual = [
+        ...getTextPoints(line1, 98, 1024, 256, 2.4, false),
+        ...getTextPoints(line2, 88, 1024, 256, -2.4, false)
+      ];
+      return dual.length ? dual : [{ x: 0, y: 0, z: 0 }];
+    }
+
     // ── 2D Fallback Path ──────────────────────────────────────────────────
     if (!gl) {
       const ctx2d = canvas.getContext('2d');
@@ -145,19 +206,7 @@ export function CinematicParticleCard({ className = '' }) {
       canvas.width = width;
       canvas.height = height;
 
-      const target2DA = [
-        ...getTextPoints('AYUSH', 52, 512, 140, -26, true),
-        ...getTextPoints('PRAJAPATI', 44, 512, 140, 26, true)
-      ];
-      const target2DB = [
-        ...getTextPoints('FULL STACK', 42, 512, 140, -26, true),
-        ...getTextPoints('ENGINEER', 48, 512, 140, 26, true)
-      ];
-      const target2DC = [
-        ...getTextPoints('AI / ML', 50, 512, 140, -26, true),
-        ...getTextPoints('LEARNER', 48, 512, 140, 26, true)
-      ];
-      const targets2D = [target2DA, target2DB, target2DC];
+      const targets2D = activeSlides.map((slide) => buildSlidePoints(slide, true));
 
       let current2DState = 0;
       let animId2D = null;
@@ -177,12 +226,14 @@ export function CinematicParticleCard({ className = '' }) {
       container.addEventListener('mouseleave', handleMouseLeave2D);
 
       const triggerNext2D = () => {
-        if (!isMounted.current) return;
-        current2DState = (current2DState + 1) % 3;
+        if (!isMounted.current || totalSlides <= 1) return;
+        current2DState = (current2DState + 1) % totalSlides;
         state.currentState = current2DState;
         setCurrentState(current2DState);
       };
-      state.autoCycleId = setInterval(triggerNext2D, 6000);
+      if (totalSlides > 1) {
+        state.autoCycleId = setInterval(triggerNext2D, 6000);
+      }
 
       let time2D = 0;
       const render2D = () => {
@@ -194,7 +245,7 @@ export function CinematicParticleCard({ className = '' }) {
         time2D += 0.03;
         ctx2d.clearRect(0, 0, width, height);
 
-        const activePoints = targets2D[current2DState] || [];
+        const activePoints = targets2D[state.currentState % totalSlides] || [];
         for (let i = 0; i < activePoints.length; i++) {
           const pt = activePoints[i];
           const waveX = Math.sin(time2D * 0.8 + i * 0.1) * 1.5;
@@ -335,8 +386,8 @@ export function CinematicParticleCard({ className = '' }) {
         clock.start();
         animId = requestAnimationFrame(animate);
 
-        // Resume autoCycle
-        if (!state.autoCycleId) {
+        // Resume autoCycle when multiple slides exist
+        if (totalSlides > 1 && !state.autoCycleId) {
           state.autoCycleId = setInterval(triggerNextState, 6000);
         }
       } else if (!shouldAnimate && isLoopRunning.current) {
@@ -373,8 +424,8 @@ export function CinematicParticleCard({ className = '' }) {
     intersectionObserver.observe(container);
 
     const triggerNextState = () => {
-      if (!isMounted.current) return;
-      state.currentState = (state.currentState + 1) % 3;
+      if (!isMounted.current || totalSlides <= 1) return;
+      state.currentState = (state.currentState + 1) % totalSlides;
       state.morphProgress = 0;
       setCurrentState(state.currentState);
     };
@@ -458,36 +509,16 @@ export function CinematicParticleCard({ className = '' }) {
     };
 
     // ── TIME-SLICED TARGET INITIALIZATION (Eliminates Monolithic 1,869ms Task) ──
-    let allTargets = [];
+    const allTargets = [];
 
-    const step1 = () => {
+    const buildSlideTargetAt = (idx) => {
       if (!isMounted.current) return;
-      const targetA = [
-        ...getTextPoints('AYUSH', 108, 1024, 256, 2.4),
-        ...getTextPoints('PRAJAPATI', 88, 1024, 256, -2.4)
-      ];
-      allTargets.push(targetA.length ? targetA : [{ x: 0, y: 0, z: 0 }]);
-      idleInitHandle = runOnIdle(step2, { timeout: 100, minBudget: 12 });
-    };
-
-    const step2 = () => {
-      if (!isMounted.current) return;
-      const targetB = [
-        ...getTextPoints('FULL STACK', 82, 1024, 256, 2.4),
-        ...getTextPoints('ENGINEER', 94, 1024, 256, -2.4)
-      ];
-      allTargets.push(targetB.length ? targetB : [{ x: 0, y: 0, z: 0 }]);
-      idleInitHandle = runOnIdle(step3, { timeout: 100, minBudget: 12 });
-    };
-
-    const step3 = () => {
-      if (!isMounted.current) return;
-      const targetC = [
-        ...getTextPoints('AI / ML', 96, 1024, 256, 2.4),
-        ...getTextPoints('LEARNER', 88, 1024, 256, -2.4)
-      ];
-      allTargets.push(targetC.length ? targetC : [{ x: 0, y: 0, z: 0 }]);
-      idleInitHandle = runOnIdle(step4BuildBuffers, { timeout: 100, minBudget: 12 });
+      if (idx >= activeSlides.length) {
+        idleInitHandle = runOnIdle(step4BuildBuffers, { timeout: 100, minBudget: 12 });
+        return;
+      }
+      allTargets.push(buildSlidePoints(activeSlides[idx], false));
+      idleInitHandle = runOnIdle(() => buildSlideTargetAt(idx + 1), { timeout: 100, minBudget: 12 });
     };
 
     const finishBuild = (builtTargets, builtGeo) => {
@@ -618,12 +649,12 @@ export function CinematicParticleCard({ className = '' }) {
         worker.onmessage = (e) => {
           const res = e.data;
           if (!res || !isMounted.current) return;
-          if (res.type === 'BUFFERS_RESULT') {
+          if (res.type === 'BUFFERS_RESULT' && Array.isArray(res.targets) && res.targets.length > 0) {
             const geo = new THREE.BufferGeometry();
             geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
             geo.setAttribute('color', new THREE.BufferAttribute(res.colors, 3));
             geo.setAttribute('size', new THREE.BufferAttribute(res.sizes, 1));
-            finishBuild([res.target0, res.target1, res.target2], geo);
+            finishBuild(res.targets, geo);
           } else {
             mainThreadBuild();
           }
@@ -651,7 +682,7 @@ export function CinematicParticleCard({ className = '' }) {
     };
 
     // Kick off time-sliced pipeline
-    idleInitHandle = runOnIdle(step1, { timeout: 100, minBudget: 12 });
+    idleInitHandle = runOnIdle(() => buildSlideTargetAt(0), { timeout: 100, minBudget: 12 });
 
     return () => {
       isMounted.current = false;
@@ -662,7 +693,10 @@ export function CinematicParticleCard({ className = '' }) {
         worker = null;
       }
       if (animId) cancelAnimationFrame(animId);
-      if (state.autoCycleId) clearInterval(state.autoCycleId);
+      if (state.autoCycleId) {
+        clearInterval(state.autoCycleId);
+        state.autoCycleId = null;
+      }
 
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('resize', handleResize);
@@ -678,28 +712,41 @@ export function CinematicParticleCard({ className = '' }) {
       if (particleTexture) particleTexture.dispose();
       state.updateLoop = null;
     };
-  }, []);
+  }, [slidesKey]);
+
+  const selectSlide = (nextIdx) => {
+    const state = stateRef.current;
+    if (state.autoCycleId) {
+      clearInterval(state.autoCycleId);
+      state.autoCycleId = null;
+    }
+    const safeIdx = ((nextIdx % slideCount) + slideCount) % slideCount;
+    state.currentState = safeIdx;
+    state.morphProgress = 0;
+    setCurrentState(safeIdx);
+    if (slideCount > 1) {
+      state.autoCycleId = setInterval(() => {
+        state.currentState = (state.currentState + 1) % slideCount;
+        state.morphProgress = 0;
+        setCurrentState(state.currentState);
+      }, 6000);
+    }
+  };
 
   const handleClick = () => {
-    const state = stateRef.current;
-    if (state.autoCycleId) clearInterval(state.autoCycleId);
-    state.currentState = (state.currentState + 1) % 3;
-    state.morphProgress = 0;
-    setCurrentState(state.currentState);
-    state.autoCycleId = setInterval(() => {
-      state.currentState = (state.currentState + 1) % 3;
-      state.morphProgress = 0;
-      setCurrentState(state.currentState);
-    }, 6000);
+    if (slideCount <= 1) return;
+    selectSlide(stateRef.current.currentState + 1);
   };
+
+  const activeSlide = slides[currentState % slideCount] || slides[0];
+  const activeSlideText = [activeSlide?.line1, activeSlide?.line2].filter(Boolean).join(' ');
 
   return (
     <div
       ref={containerRef}
       onClick={handleClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleClick()}
+      data-slide-count={slideCount}
+      data-active-slide={activeSlideText}
       className={`particle-container group select-none relative w-full h-[400px] sm:h-[440px] flex items-center justify-center cursor-pointer rounded-3xl overflow-hidden border border-white/10 shadow-2xl transition-all duration-500 hover:border-amber-400/40 hover:shadow-amber-500/10 ${className}`}
       style={{
         background: 'radial-gradient(circle at 50% 50%, rgba(229,184,105,0.04) 0%, rgba(10,10,14,0.96) 80%)',
@@ -707,6 +754,8 @@ export function CinematicParticleCard({ className = '' }) {
       }}
       title="Click to morph particle typography"
     >
+      <span className="sr-only">{activeSlideText}</span>
+
       {/* WebGL Canvas */}
       <canvas
         ref={canvasRef}
@@ -715,29 +764,20 @@ export function CinematicParticleCard({ className = '' }) {
 
       {/* State Switcher Dots */}
       <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 flex items-center px-1.5 py-0.5 rounded-full bg-black/60 border border-white/10 backdrop-blur-md">
-        {[0, 1, 2].map((idx) => (
+        {slides.map((slide, idx) => (
           <button
-            key={idx}
+            key={`${slide.line1}-${slide.line2}-${idx}`}
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              const state = stateRef.current;
-              if (state.autoCycleId) clearInterval(state.autoCycleId);
-              state.currentState = idx;
-              state.morphProgress = 0;
-              setCurrentState(idx);
-              state.autoCycleId = setInterval(() => {
-                state.currentState = (state.currentState + 1) % 3;
-                state.morphProgress = 0;
-                setCurrentState(state.currentState);
-              }, 6000);
+              selectSlide(idx);
             }}
-            aria-label={`Morph to particle scene ${idx + 1}`}
+            aria-label={`Morph to ${[slide.line1, slide.line2].filter(Boolean).join(' ')}`}
             className="group/btn relative flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] rounded-full cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/50"
           >
             <span
               className={`w-2.5 h-2.5 rounded-full transition-all duration-300 pointer-events-none ${
-                idx === currentState
+                idx === currentState % slideCount
                   ? 'bg-[#e5b869] shadow-[0_0_10px_#e5b869] scale-125'
                   : 'bg-white/25 group-hover/btn:bg-white/60'
               }`}

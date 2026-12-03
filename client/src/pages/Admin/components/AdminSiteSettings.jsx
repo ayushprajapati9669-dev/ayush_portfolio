@@ -2,11 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../../services/api';
 import { playTick } from '../../../utils/audio';
 
+const INTERNAL_CONTACT_NOTE_PATTERN = /validated on the server|persisted directly to the portfolio database|review in the Admin CMS/i;
+
+function sanitizeContactNote(value) {
+  const clean = typeof value === 'string' ? value.trim() : '';
+  return clean && !INTERNAL_CONTACT_NOTE_PATTERN.test(clean) ? clean : '';
+}
+
 export function AdminSiteSettings({
   appState,
   updateAppState,
-  session,
-  showToast
+  showToast,
+  onSelectTab
 }) {
   const currentSettings = appState.settings || {};
   const currentProfile = appState.profile || {};
@@ -14,29 +21,24 @@ export function AdminSiteSettings({
   const [form, setForm] = useState({
     siteTitle: currentSettings.siteTitle || 'Ayush Prajapati — Full-Stack Developer Portfolio',
     siteName: currentSettings.siteName || currentProfile.displayName || 'Ayush Prajapati',
-    contactEmail: currentSettings.contactEmail || currentProfile.email || 'ayushprajapati9669@gmail.com',
-    contactPhone: currentSettings.contactPhone || currentProfile.phone || '(+91) 9669802554',
-    contactNote: currentSettings.contactNote || 'Messages submitted through the contact form are validated on the server and persisted directly to the portfolio database for review in the Admin CMS.',
+    contactNote: sanitizeContactNote(currentSettings.contactNote),
     maintenanceMode: Boolean(currentSettings.maintenanceMode),
     copyrightText: currentSettings.copyrightText || `© ${new Date().getFullYear()} ${currentProfile.displayName || 'Ayush Prajapati'}. All rights reserved.`
   });
 
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [emailError, setEmailError] = useState('');
 
   useEffect(() => {
+    if (isDirty || isSaving) return;
     setForm({
       siteTitle: currentSettings.siteTitle || 'Ayush Prajapati — Full-Stack Developer Portfolio',
       siteName: currentSettings.siteName || currentProfile.displayName || 'Ayush Prajapati',
-      contactEmail: currentSettings.contactEmail || currentProfile.email || 'ayushprajapati9669@gmail.com',
-      contactPhone: currentSettings.contactPhone || currentProfile.phone || '(+91) 9669802554',
-      contactNote: currentSettings.contactNote || 'Messages submitted through the contact form are validated on the server and persisted directly to the portfolio database for review in the Admin CMS.',
+      contactNote: sanitizeContactNote(currentSettings.contactNote),
       maintenanceMode: Boolean(currentSettings.maintenanceMode),
       copyrightText: currentSettings.copyrightText || `© ${new Date().getFullYear()} ${currentProfile.displayName || 'Ayush Prajapati'}. All rights reserved.`
     });
-    setIsDirty(false);
-  }, [currentSettings.updatedAt]);
+  }, [currentSettings, currentProfile.displayName, isDirty, isSaving]);
 
   const handleChange = (field, value) => {
     setForm((prev) => {
@@ -44,15 +46,6 @@ export function AdminSiteSettings({
       setIsDirty(true);
       return next;
     });
-
-    if (field === 'contactEmail') {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (value && !emailRegex.test(value)) {
-        setEmailError('Please enter a valid email address');
-      } else {
-        setEmailError('');
-      }
-    }
   };
 
   const handleSave = async (e) => {
@@ -63,20 +56,12 @@ export function AdminSiteSettings({
       showToast('Website title is required.', 'error');
       return;
     }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (form.contactEmail && !emailRegex.test(form.contactEmail)) {
-      showToast('Please enter a valid public contact email address.', 'error');
-      return;
-    }
 
     setIsSaving(true);
     try {
       const payload = {
-        ...currentSettings,
         siteTitle: form.siteTitle.trim(),
         siteName: form.siteName.trim(),
-        contactEmail: form.contactEmail.trim(),
-        contactPhone: form.contactPhone.trim(),
         contactNote: form.contactNote.trim(),
         maintenanceMode: Boolean(form.maintenanceMode),
         copyrightText: form.copyrightText.trim()
@@ -93,7 +78,7 @@ export function AdminSiteSettings({
           ...prev.settings,
           ...(res.settings || payload)
         }
-      }), session?.csrfToken || session?.token);
+      }));
 
       setIsSaving(false);
       setIsDirty(false);
@@ -109,12 +94,9 @@ export function AdminSiteSettings({
       {/* Top Action Banner */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-sans text-xs uppercase tracking-widest font-semibold flex items-center gap-2" style={{ color: 'var(--brand-color, #dfb740)' }}>
-            <i className="fa-solid fa-sliders" /> GENERAL SITE & SYSTEM CONFIGURATION
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Site & Communication Settings</h2>
+          <h2 className="text-xl font-bold text-white">Site &amp; Maintenance Settings</h2>
           <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
-            Manage global website titles, public contact details, contact form directives, and maintenance mode.
+            Manage website titles, footer copyright, optional contact form notice, and maintenance mode.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -207,42 +189,36 @@ export function AdminSiteSettings({
 
           {/* Section 2: Public Contact & Inquiries */}
           <div className="glass-card-admin p-6 rounded-2xl border border-white/10 bg-zinc-950/60 backdrop-blur-md space-y-5">
-            <div className="border-b border-white/5 pb-3">
-              <h3 className="text-sm font-semibold text-white font-sans flex items-center gap-2">
-                <i className="fa-solid fa-address-card text-yellow-400 text-xs" />
-                Public Inquiries & Contact Directives
-              </h3>
-              <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
-                Sets public contact endpoints rendered in the contact page and luxury footer.
-              </p>
+            <div className="border-b border-white/5 pb-3 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white font-sans flex items-center gap-2">
+                  <i className="fa-solid fa-address-card text-yellow-400 text-xs" />
+                  Public Inquiries & Contact Form Notice
+                </h3>
+                <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
+                  Optional notice shown above the contact form. Email &amp; phone are managed in About, Contact &amp; Resume.
+                </p>
+              </div>
+              {onSelectTab && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('profile')}
+                  className="text-xs font-sans font-semibold text-yellow-400 hover:text-yellow-300 px-3 py-1.5 rounded-lg border border-yellow-400/30 bg-yellow-400/10 hover:bg-yellow-400/15 transition-colors flex items-center gap-1.5"
+                >
+                  <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
+                  Edit Email &amp; Phone in About, Contact &amp; Resume
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 font-sans mb-1.5">Public Contact Email</label>
-                <input
-                  type="email"
-                  value={form.contactEmail}
-                  onChange={(e) => handleChange('contactEmail', e.target.value)}
-                  className={`w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border bg-black/50 text-white placeholder-slate-500 outline-none transition-all ${
-                    emailError ? 'border-red-500/50' : 'border-white/10 focus:border-yellow-400/50'
-                  }`}
-                  placeholder="ayushprajapati9669@gmail.com"
-                />
-                {emailError && (
-                  <p className="text-[11px] text-red-400 mt-1 font-sans">{emailError}</p>
-                )}
+              <div className="px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40">
+                <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-sans">Active Public Email</span>
+                <span className="text-xs text-white font-mono mt-0.5 block truncate">{currentProfile.email || currentSettings.contactEmail || 'Not configured'}</span>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 font-sans mb-1.5">Public Contact Phone</label>
-                <input
-                  type="text"
-                  value={form.contactPhone}
-                  onChange={(e) => handleChange('contactPhone', e.target.value)}
-                  className="w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 focus:border-yellow-400/50 outline-none transition-all"
-                  placeholder="(+91) 9669802554"
-                />
+              <div className="px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40">
+                <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-sans">Active Public Phone</span>
+                <span className="text-xs text-white font-mono mt-0.5 block truncate">{currentProfile.phone || currentSettings.contactPhone || 'Not configured'}</span>
               </div>
             </div>
 
@@ -260,7 +236,7 @@ export function AdminSiteSettings({
                 maxLength={600}
               />
               <p className="text-[11px] text-slate-400 mt-1 font-sans leading-relaxed">
-                Displayed in a highlight box directly above the Send Message form on /contact.
+                Leave blank to keep the contact form clean, or add a brief note shown above the form.
               </p>
             </div>
           </div>
@@ -274,7 +250,7 @@ export function AdminSiteSettings({
                   Scheduled Maintenance Mode
                 </h3>
                 <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
-                  Displays an active system notification banner across public pages while keeping the admin CMS accessible.
+                  Shows a maintenance notice banner across public pages while keeping admin access active.
                 </p>
               </div>
               <button
@@ -301,52 +277,32 @@ export function AdminSiteSettings({
                   Maintenance Mode is Currently Active
                 </div>
                 <div className="text-[11px] text-amber-200/80 leading-relaxed font-sans">
-                  Visitors on public routes will see a luxury status banner notifying them that maintenance and benchmark updates are in progress. Admin login and editing remain fully functional.
+                  Visitors on public pages will see a maintenance notice banner. Admin login and editing remain available.
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Column: Security Architecture & Information Summary (5 cols) */}
+        {/* Right Column: Settings Summary (5 cols) */}
         <div className="xl:col-span-5 space-y-6 xl:sticky xl:top-6">
           <div className="glass-card-admin p-6 rounded-2xl border border-white/10 bg-zinc-950/70 backdrop-blur-md space-y-5">
             <div className="border-b border-white/5 pb-3">
               <h3 className="text-sm font-semibold text-white font-sans flex items-center gap-2">
-                <i className="fa-solid fa-shield-halved text-yellow-400" />
-                Security & Data Isolation Architecture
+                <i className="fa-solid fa-circle-info text-yellow-400" />
+                Live Site Summary
               </h3>
               <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
-                Strict boundary enforcement between public settings and private server secrets.
+                Current public website settings and availability status.
               </p>
-            </div>
-
-            {/* Architecture Explainer */}
-            <div className="space-y-3 text-xs text-slate-300 font-sans">
-              <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-1">
-                <div className="text-emerald-400 font-bold flex items-center gap-1.5 font-sans">
-                  <i className="fa-solid fa-lock text-[10px]" /> Private Server Secrets (Strictly Blocked)
-                </div>
-                <p className="text-[11px] text-slate-400 font-sans">
-                  MongoDB connection strings, JWT secrets, and scrypt password hashes are never exposed through public endpoints or frontend state.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl border border-yellow-500/20 bg-yellow-500/5 space-y-1">
-                <div className="text-yellow-400 font-bold flex items-center gap-1.5 font-sans">
-                  <i className="fa-solid fa-bullhorn text-[10px]" /> Public Bootstrap Allowlist
-                </div>
-                <p className="text-[11px] text-slate-400 font-sans">
-                  Only explicitly whitelisted parameters (siteTitle, siteName, contactEmail, contactNote, theme colors, etc.) are delivered to the public web application.
-                </p>
-              </div>
             </div>
 
             {/* Summary Preview */}
             <div className="p-4 rounded-xl border border-white/10 bg-black/60 space-y-2 text-xs font-mono">
-              <div className="text-slate-400 text-[10px] uppercase">Current Config Snapshot</div>
+              <div className="text-slate-400 text-[10px] uppercase">Active Settings</div>
               <div className="text-white truncate">Title: <span className="text-yellow-300">{form.siteTitle}</span></div>
-              <div className="text-white truncate">Contact: <span className="text-yellow-300">{form.contactEmail}</span></div>
+              <div className="text-white truncate">Brand: <span className="text-yellow-300">{form.siteName}</span></div>
+              <div className="text-white truncate">Contact: <span className="text-yellow-300">{currentProfile.email || currentSettings.contactEmail || 'Not configured'}</span></div>
               <div className="text-white">
                 Status:{' '}
                 <span className={form.maintenanceMode ? 'text-amber-400 font-bold' : 'text-emerald-400'}>
@@ -366,12 +322,12 @@ export function AdminSiteSettings({
                 {isSaving ? (
                   <>
                     <i className="fa-solid fa-spinner fa-spin" />
-                    <span>Publishing to Database...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>
                     <i className="fa-solid fa-check" />
-                    <span>Publish Site Settings</span>
+                    <span>Save Site Settings</span>
                   </>
                 )}
               </button>

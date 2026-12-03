@@ -1,11 +1,16 @@
 import React, {  useState, useMemo, useRef, useEffect  } from 'react';
 import { createPortal } from 'react-dom';
 import gsap from 'gsap';
-import { uploadImageViaCloudinary } from '../../../services/api';
+import { uploadImageViaCloudinary, adminAiAssist } from '../../../services/api';
 import { validateCertificateForm, isValidUrl } from '../../../utils/validation';
 import { playTick } from '../../../utils/audio';
 import { usePortfolio } from '../../../app/providers/ThemeProvider';
 import { CertificateQRCodeModal } from '../../../components/ui/CertificateQRCodeModal';
+import {
+  AdminContextMenu,
+  computeContextMenuPosition,
+  getButtonMenuCoordinates
+} from './AdminContextMenu';
 
 const COMMON_ISSUERS = [
   'Apna College',
@@ -52,22 +57,13 @@ const RECOMMENDED_SKILLS = [
   'Data Science',
   'UI/UX'
 ];
-
-function FormErrorMessage({ message }) {
-  if (!message) return null;
-  return (
-    <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-300">
-      <svg className="h-3.5 w-3.5 shrink-0 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-        <path
-          fillRule="evenodd"
-          d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-          clipRule="evenodd"
-        />
-      </svg>
-      <span>{message}</span>
-    </div>
-  );
-}
+import { FormErrorMessage } from './common/FormErrorMessage';
+import { AdminPageHeaderEditor } from './AdminPageHeaderEditor';
+import {
+  DEFAULT_CERTIFICATES_EYEBROW,
+  DEFAULT_CERTIFICATES_HEADING,
+  DEFAULT_CERTIFICATES_DESCRIPTION
+} from '../../../utils/editorialText';
 
 export function AdminCertificates({
   appState,
@@ -81,7 +77,6 @@ export function AdminCertificates({
   // Wizard Stage State (1 to 4)
   const [currentStep, setCurrentStep] = useState(1);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isHeadingsOpen, setIsHeadingsOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
   // Form State
@@ -121,6 +116,66 @@ export function AdminCertificates({
 
   // Drag & drop file upload state (Step 4)
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isExtractingAi, setIsExtractingAi] = useState(false);
+
+  // Active selection, Inline Editing & Context Menu
+  const [activeCardId, setActiveCardId] = useState(null);
+  const [inlineEditId, setInlineEditId] = useState(null);
+  const [inlineForm, setInlineForm] = useState({
+    title: '',
+    issuer: '',
+    issueDate: '2025',
+    category: 'Full Stack Development',
+    status: 'Verified',
+    featured: false,
+    credentialId: '',
+    credentialUrl: '',
+    skillsCovered: ''
+  });
+  const [contextMenu, setContextMenu] = useState({
+    visible: false,
+    x: 0,
+    y: 0,
+    certId: null
+  });
+
+  const handleAiExtractCertificate = async () => {
+    if (isExtractingAi) return;
+    if (!form.title?.trim() && !(form.imageUrl || '').startsWith('data:image/')) {
+      showToast('Enter a Certificate Title or upload a Certificate Image first.', 'fa-info');
+      return;
+    }
+    playTick();
+    setIsExtractingAi(true);
+    try {
+      const res = await adminAiAssist('certificate_extract', {
+        title: form.title,
+        issuer: form.issuer,
+        issueDate: form.issueDate,
+        credentialId: form.credentialId,
+        imageDataUrl: (form.imageUrl || '').startsWith('data:image/') ? form.imageUrl : ''
+      });
+      setForm((prev) => ({
+        ...prev,
+        title: prev.title.trim() ? prev.title : (res.title || prev.title),
+        issuer: prev.issuer.trim() ? prev.issuer : (res.issuer || prev.issuer),
+        category: prev.category.trim() ? prev.category : (res.category || prev.category),
+        issueDate: prev.issueDate.trim() ? prev.issueDate : (res.issueDate || prev.issueDate),
+        credentialId: prev.credentialId.trim() ? prev.credentialId : (res.credentialId || prev.credentialId),
+        skillsCovered: res.skills || prev.skillsCovered,
+        badgeText: prev.badgeText?.trim() ? prev.badgeText : (res.badgeText || prev.badgeText),
+        description: res.description || prev.description
+      }));
+      showToast(
+        res?.source === 'gemini' ? 'Extracted skills & curriculum with Gemini AI!' : 'Skills & curriculum auto-filled!',
+        'fa-wand-magic-sparkles'
+      );
+    } catch (_err) {
+      showToast('Unable to analyze credential right now.', 'fa-triangle-exclamation');
+    } finally {
+      setIsExtractingAi(false);
+    }
+  };
 
   // QR Code Modal State
   const [qrModalCert, setQrModalCert] = useState(null);
@@ -343,7 +398,7 @@ export function AdminCertificates({
           c.id === cert.id ? { ...c, featured: updatedStatus } : c
         )
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
     showToast(
       updatedStatus
@@ -381,14 +436,15 @@ export function AdminCertificates({
     openConfirmModal(
       'Delete Certificate',
       `Are you sure you want to permanently delete "${cert.title}"? This cannot be undone.`,
-      () => {
-        updateAppState(
+      async () => {
+        const res = await updateAppState(
           (prev) => ({
             ...prev,
             certificates: (prev.certificates || []).filter((c) => c.id !== cert.id)
           }),
-          session.token
+          session?.csrfToken || session?.token
         );
+        if (!res?.ok) return;
         if (editingId === cert.id) {
           handleCancelEdit();
         }
@@ -398,7 +454,7 @@ export function AdminCertificates({
   };
 
   // Submit / Save Certificate
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     playTick();
 
@@ -423,7 +479,7 @@ export function AdminCertificates({
       updatedAt: new Date().toISOString()
     };
 
-    updateAppState(
+    const saveRes = await updateAppState(
       (prev) => {
         const certs = prev.certificates || [];
         if (editingId) {
@@ -437,16 +493,18 @@ export function AdminCertificates({
           certificates: [{ id: 'cert-' + Date.now(), ...certPayload }, ...certs]
         };
       },
-      session.token
+      session?.csrfToken || session?.token
     );
 
-    showToast(
-      editingId
-        ? `Successfully updated "${form.title}".`
-        : `Successfully published "${form.title}".`,
-      'fa-certificate'
-    );
-    handleCancelEdit();
+    if (saveRes?.ok) {
+      showToast(
+        editingId
+          ? `Successfully updated "${form.title}".`
+          : `Successfully published "${form.title}".`,
+        'fa-certificate'
+      );
+      handleCancelEdit();
+    }
   };
 
   // Cloudinary image upload handler with instant local preview
@@ -473,7 +531,10 @@ export function AdminCertificates({
     setIsUploading(true);
     showToast('Uploading certificate image to Cloudinary...', 'fa-cloud-arrow-up');
     try {
-      const url = await uploadImageViaCloudinary(file, appState.settings);
+      const url = await uploadImageViaCloudinary(file, {
+        role: 'certificates',
+        alt: form.title || 'Certificate Credential'
+      });
       if (url) {
         setForm((prev) => ({
           ...prev,
@@ -669,7 +730,7 @@ export function AdminCertificates({
             ...prev,
             certificates: (prev.certificates || []).filter((c) => !selectedCertIds.includes(c.id))
           }),
-          session.token
+          session?.csrfToken || session?.token
         );
         showToast(`Deleted ${selectedCertIds.length} certificate(s).`, 'fa-trash');
         setSelectedCertIds([]);
@@ -677,41 +738,45 @@ export function AdminCertificates({
     );
   };
 
-  const handleBatchFeature = (targetFeatured) => {
+  const handleBatchFeature = async (targetFeatured) => {
     if (selectedCertIds.length === 0) return;
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         certificates: (prev.certificates || []).map((c) =>
           selectedCertIds.includes(c.id) ? { ...c, featured: targetFeatured } : c
         )
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
-    showToast(
-      targetFeatured
-        ? `Marked ${selectedCertIds.length} certificate(s) as Featured Flagship.`
-        : `Unmarked ${selectedCertIds.length} certificate(s) as featured.`,
-      'fa-star'
-    );
-    setSelectedCertIds([]);
+    if (res?.ok) {
+      showToast(
+        targetFeatured
+          ? `Marked ${selectedCertIds.length} certificate(s) as Featured Flagship.`
+          : `Unmarked ${selectedCertIds.length} certificate(s) as featured.`,
+        'fa-star'
+      );
+      setSelectedCertIds([]);
+    }
   };
 
-  const handleBatchVerify = () => {
+  const handleBatchVerify = async () => {
     if (selectedCertIds.length === 0) return;
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         certificates: (prev.certificates || []).map((c) =>
           selectedCertIds.includes(c.id) ? { ...c, status: 'Verified' } : c
         )
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
-    showToast(`Marked ${selectedCertIds.length} certificate(s) as Verified.`, 'fa-circle-check');
-    setSelectedCertIds([]);
+    if (res?.ok) {
+      showToast(`Marked ${selectedCertIds.length} certificate(s) as Verified.`, 'fa-circle-check');
+      setSelectedCertIds([]);
+    }
   };
 
   const handleBatchExport = () => {
@@ -781,7 +846,7 @@ export function AdminCertificates({
         ...prev,
         certificates: updated
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
 
     setDraggedCertIndex(null);
@@ -789,7 +854,7 @@ export function AdminCertificates({
     showToast(`Reordered "${sourceCert.title}" to position #${targetIndex + 1}.`, 'fa-arrows-up-down');
   };
 
-  const handleMoveOrder = (cert, direction) => {
+  const handleMoveOrder = async (cert, direction) => {
     playTick();
     const curIdx = certificates.findIndex((c) => c.id === cert.id);
     if (curIdx === -1) return;
@@ -800,14 +865,125 @@ export function AdminCertificates({
     const [moved] = updated.splice(curIdx, 1);
     updated.splice(targetIdx, 0, moved);
 
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         certificates: updated
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
-    showToast(`Moved "${cert.title}" ${direction < 0 ? 'up' : 'down'}.`);
+    if (res?.ok) showToast(`Moved "${cert.title}" ${direction < 0 ? 'up' : 'down'}.`);
+  };
+
+  // Inline Quick Edit & Context Menu Actions
+  const handleStartInlineEdit = (cert) => {
+    playTick();
+    setActiveCardId(cert.id);
+    setInlineEditId(cert.id);
+    setInlineForm({
+      title: cert.title || '',
+      issuer: cert.issuer || '',
+      issueDate: cert.issueDate || cert.year || '2025',
+      category: cert.category || getCertCategory(cert),
+      status: cert.status || (cert.published === false ? 'In Review' : 'Verified'),
+      featured: Boolean(cert.featured),
+      credentialId: cert.credentialId || '',
+      credentialUrl: cert.credentialUrl || '',
+      skillsCovered: cert.skillsCovered || ''
+    });
+  };
+
+  const handleCancelInlineEdit = () => {
+    playTick();
+    setInlineEditId(null);
+  };
+
+  const handleSaveInlineEdit = async (certId, e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const cleanTitle = (inlineForm.title || '').trim();
+    const cleanIssuer = (inlineForm.issuer || '').trim();
+    const cleanYear = (inlineForm.issueDate || '').trim();
+    const cleanUrl = (inlineForm.credentialUrl || '').trim();
+
+    if (cleanTitle.length < 3) {
+      showToast('Certificate title must be at least 3 characters.', 'fa-triangle-exclamation');
+      return;
+    }
+    if (!cleanIssuer) {
+      showToast('Issuing organization is required.', 'fa-triangle-exclamation');
+      return;
+    }
+    if (!cleanYear) {
+      showToast('Issue year is required.', 'fa-triangle-exclamation');
+      return;
+    }
+    if (cleanUrl && !isValidUrl(cleanUrl)) {
+      showToast('Verification URL must start with https:// or http://', 'fa-triangle-exclamation');
+      return;
+    }
+
+    const nextStatus = inlineForm.status || 'Verified';
+    const nextPublished = nextStatus !== 'In Review' && nextStatus !== 'draft';
+    playTick();
+    const res = await updateAppState(
+      (prev) => ({
+        ...prev,
+        certificates: (prev.certificates || []).map((c) =>
+          c.id === certId
+            ? {
+                ...c,
+                title: cleanTitle,
+                issuer: cleanIssuer,
+                issueDate: cleanYear,
+                year: cleanYear,
+                category: (inlineForm.category || '').trim() || c.category,
+                status: nextStatus,
+                published: nextPublished,
+                featured: Boolean(inlineForm.featured),
+                credentialId: (inlineForm.credentialId || '').trim(),
+                credentialUrl: cleanUrl,
+                skillsCovered: (inlineForm.skillsCovered || '').trim(),
+                updatedAt: new Date().toISOString()
+              }
+            : c
+        )
+      }),
+      session?.csrfToken || session?.token
+    );
+    if (res?.ok) {
+      setInlineEditId(null);
+      showToast(`Saved "${cleanTitle}" permanently!`, 'fa-check');
+    }
+  };
+
+  const handleQuickUpdateCert = async (cert, patch, toastMessage) => {
+    playTick();
+    const res = await updateAppState(
+      (prev) => ({
+        ...prev,
+        certificates: (prev.certificates || []).map((c) =>
+          c.id === cert.id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c
+        )
+      }),
+      session?.csrfToken || session?.token
+    );
+    if (res?.ok && toastMessage) showToast(toastMessage, 'fa-check');
+  };
+
+  const openCertContextMenu = (e, certId, fromButton = false) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTick();
+    setActiveCardId(certId);
+    const pos = fromButton
+      ? getButtonMenuCoordinates(e)
+      : computeContextMenuPosition(e.clientX, e.clientY);
+    setContextMenu({
+      visible: true,
+      x: pos.x,
+      y: pos.y,
+      certId
+    });
   };
 
   // 3D Card Hover Physics for top cards
@@ -869,8 +1045,9 @@ export function AdminCertificates({
       }
     }
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isFormOpen) {
-        handleCancelEdit();
+      if (e.key === 'Escape') {
+        if (isFormOpen) handleCancelEdit();
+        else if (inlineEditId) setInlineEditId(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -880,12 +1057,14 @@ export function AdminCertificates({
       }
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isFormOpen]);
+  }, [isFormOpen, inlineEditId]);
 
   // Metrics
   const totalCount = certificates.length;
   const featuredCount = certificates.filter((c) => Boolean(c.featured)).length;
-  const verifiedCount = certificates.filter((c) => c.status === 'Verified' || c.credentialUrl).length;
+  const verifiedCount = certificates.filter(
+    (c) => ['verified', 'accredited', 'published'].includes(String(c.status || '').trim().toLowerCase()) || Boolean(c.credentialUrl)
+  ).length;
 
   return (
     <div className="space-y-8 w-full max-w-full min-w-0" ref={formTopRef}>
@@ -894,12 +1073,9 @@ export function AdminCertificates({
          ======================================================== */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-certificate"></i> ACCREDITED CREDENTIALS MANAGER
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Certifications & Honors</h2>
+          <h2 className="text-xl font-bold text-white">Certificates &amp; Honors</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Organize, verify, reorder, showcase and issue interactive QR codes for your credentials.
+            Organize, verify, reorder, and showcase your credentials.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -1006,87 +1182,29 @@ export function AdminCertificates({
       {/* ========================================================
           2. LIVE SECTION HEADINGS CUSTOMIZER (COLLAPSIBLE)
          ======================================================== */}
-      <div className="glass-card-admin rounded-3xl border border-white/10 p-5 sm:p-6 transition-all hover:border-purple-500/30">
-        <div
-          className="flex cursor-pointer items-center justify-between"
-          onClick={() => {
-            playTick();
-            setIsHeadingsOpen(!isHeadingsOpen);
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-500/30 bg-purple-500/10 text-purple-400">
-              <i className="fa-solid fa-heading" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-white sm:text-base">Certificates Section Headings</h3>
-              <p className="text-xs text-slate-400">
-                Customize dynamic eyebrow tag and headline displayed on the public Certificates page.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-white transition-all cursor-pointer"
-            aria-label={isHeadingsOpen ? "Collapse headings customizer" : "Expand headings customizer"}
-            onClick={(e) => {
-              e.stopPropagation();
-              playTick();
-              setIsHeadingsOpen(!isHeadingsOpen);
-            }}
-          >
-            <i className={`fa-solid fa-chevron-${isHeadingsOpen ? 'up' : 'down'} text-xs`} />
-          </button>
-        </div>
-
-        {isHeadingsOpen && (
-          <div className="mt-5 border-t border-white/10 pt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 animate-in fade-in duration-200">
-            <div>
-              <label className="block font-mono text-xs font-semibold text-slate-300 mb-1.5">
-                Eyebrow Tagline
-              </label>
-              <input
-                type="text"
-                value={appState.uiLabels?.homeCertificatesEyebrow ?? '03 · VERIFIED CREDENTIALS'}
-                onChange={(e) =>
-                  updateAppState(
-                    (prev) => ({
-                      ...prev,
-                      uiLabels: { ...prev.uiLabels, homeCertificatesEyebrow: e.target.value }
-                    }),
-                    session.token
-                  )
-                }
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                placeholder="03 · VERIFIED CREDENTIALS"
-              />
-            </div>
-            <div>
-              <label className="block font-mono text-xs font-semibold text-slate-300 mb-1.5">
-                Main Page Heading
-              </label>
-              <input
-                type="text"
-                value={
-                  appState.uiLabels?.homeCertificatesHeading ??
-                  'Technical Certifications & Honors'
-                }
-                onChange={(e) =>
-                  updateAppState(
-                    (prev) => ({
-                      ...prev,
-                      uiLabels: { ...prev.uiLabels, homeCertificatesHeading: e.target.value }
-                    }),
-                    session.token
-                  )
-                }
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                placeholder="Technical Certifications & Honors"
-              />
-            </div>
-          </div>
-        )}
-      </div>
+      <AdminPageHeaderEditor
+        title="Certificates Section Headings"
+        subtitle="Customize the eyebrow label, editorial heading, and intro paragraph displayed on the public Certificates page."
+        accent="purple"
+        eyebrowKey="homeCertificatesEyebrow"
+        headingKey="homeCertificatesHeading"
+        descriptionKey="certificatesDescription"
+        mirrorKeys={{ eyebrow: 'homeCertsEyebrow', heading: 'homeCertsHeading' }}
+        defaultEyebrow={DEFAULT_CERTIFICATES_EYEBROW}
+        defaultHeading={DEFAULT_CERTIFICATES_HEADING}
+        defaultDescription={DEFAULT_CERTIFICATES_DESCRIPTION}
+        resolveHeading={(raw) => {
+          const clean = typeof raw === 'string' ? raw.trim() : '';
+          return clean && clean !== 'Certifications & Achievements'
+            ? clean
+            : DEFAULT_CERTIFICATES_HEADING;
+        }}
+        previewPath="/certificates"
+        appState={appState}
+        updateAppState={updateAppState}
+        session={session}
+        showToast={showToast}
+      />
 
       {/* Certificate Form Modal (Matching Milestones Studio Reference Photo 1) */}
       {isFormOpen && typeof document !== 'undefined' && createPortal(
@@ -1499,13 +1617,25 @@ export function AdminCertificates({
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Interactive Skill Tag Input */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="block font-mono text-xs font-semibold text-slate-200">
                     Interactive Skill Tags (Type & Press Enter or comma)
                   </label>
-                  <span className="font-mono text-[10px] text-yellow-400">
-                    {currentSkillTags.length} active skills
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] text-yellow-400">
+                      {currentSkillTags.length} active skills
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAiExtractCertificate}
+                      disabled={isExtractingAi}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 transition disabled:opacity-50"
+                      title="Auto-extract skills & curriculum summary from title, issuer, or uploaded image"
+                    >
+                      <i className={`fa-solid ${isExtractingAi ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
+                      <span>{isExtractingAi ? 'Extracting...' : 'AI Auto-Fill Skills & Summary'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Active Skill Tag Pills */}
@@ -1648,7 +1778,7 @@ export function AdminCertificates({
                       onClick={() => imageFileInputRef.current?.click()}
                       className={`relative rounded-2xl border-2 border-dashed p-6 text-center transition-all cursor-pointer ${
                         isDraggingFile
-                          ? 'border-yellow-400 bg-yellow-500/20 shadow-xl shadow-cyan-500/30 scale-[1.02]'
+                          ? 'border-yellow-400 bg-yellow-500/20 shadow-xl shadow-amber-500/25 scale-[1.02]'
                           : 'border-white/20 bg-black/40 hover:border-yellow-400/50'
                       }`}
                     >
@@ -1695,9 +1825,23 @@ export function AdminCertificates({
 
                   {/* Direct URL Input fallback */}
                   <div className="space-y-1.5">
-                    <label className="block font-mono text-xs font-semibold text-slate-300">
-                      Or Direct Image URL (HTTPS)
-                    </label>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <label className="block font-mono text-xs font-semibold text-slate-300">
+                        Or Direct Image URL (HTTPS)
+                      </label>
+                      {(form.imageUrl || '').startsWith('data:image/') && (
+                        <button
+                          type="button"
+                          onClick={handleAiExtractCertificate}
+                          disabled={isExtractingAi}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 transition disabled:opacity-50"
+                          title="Scan uploaded image with AI Vision to extract certificate metadata & skills"
+                        >
+                          <i className={`fa-solid ${isExtractingAi ? 'fa-spinner fa-spin' : 'fa-eye'} text-[10px]`} />
+                          <span>{isExtractingAi ? 'Scanning...' : 'AI Scan Image'}</span>
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="url"
                       value={form.imageUrl}
@@ -2019,17 +2163,6 @@ export function AdminCertificates({
               <span>Palette</span>
               <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400 font-mono">⌘K</kbd>
             </button>
-
-            {!isFormOpen && (
-              <button
-                type="button"
-                onClick={handleOpenCreateForm}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 px-4 py-2 font-mono text-xs font-bold text-slate-950 transition-all shadow-md shadow-cyan-400/20 cursor-pointer"
-              >
-                <i className="fa-solid fa-plus text-xs" />
-                <span>Add Credential</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -2228,6 +2361,8 @@ export function AdminCertificates({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 w-full max-w-full min-w-0">
             {filteredCertificates.map((cert, index) => {
               const isSelected = selectedCertIds.includes(cert.id);
+              const isCardActive = activeCardId === cert.id;
+              const isInlineEditing = inlineEditId === cert.id;
               const isDragging = draggedCertIndex === index;
               const isDragOver = dragOverCertIndex === index;
               const isEditing = editingId === cert.id;
@@ -2238,19 +2373,26 @@ export function AdminCertificates({
               return (
                 <div
                   key={cert.id}
+                  onClick={() => {
+                    playTick();
+                    setActiveCardId(cert.id);
+                  }}
+                  onContextMenu={(e) => openCertContextMenu(e, cert.id, false)}
                   onDragOver={(e) => handleDragOver(e, index)}
                   onDragLeave={() => handleDragLeave(index)}
-                  onDrop={(e) => handleDropReorder(index)}
+                  onDrop={() => handleDropReorder(index)}
                   className={`group relative rounded-2xl border p-4 space-y-3 flex flex-col justify-between transition-all backdrop-blur-xl ${
                     isDragOver
-                      ? 'border-2 border-yellow-400 bg-yellow-500/20 shadow-2xl shadow-cyan-400/40 translate-y-1'
+                      ? 'border-2 border-yellow-400 bg-yellow-500/20 shadow-2xl shadow-amber-400/30 translate-y-1'
                       : isDragging
                       ? 'opacity-40 scale-95 border-dashed border-yellow-400/60'
+                      : isInlineEditing
+                      ? 'border-yellow-400/80 bg-yellow-500/10 ring-2 ring-yellow-400/35 shadow-[0_0_24px_rgba(212,175,55,0.22)]'
                       : isSelected
-                      ? 'border-yellow-400 bg-yellow-500/15 shadow-xl shadow-cyan-500/25 ring-1 ring-yellow-400/40'
-                      : isEditing
-                      ? 'border-yellow-400 bg-yellow-500/10 shadow-lg shadow-cyan-500/20'
-                      : 'border-white/10 bg-black/40 hover:border-white/25 hover:bg-black/60'
+                      ? 'border-yellow-400 bg-yellow-500/15 shadow-xl shadow-amber-500/20 ring-1 ring-yellow-400/40'
+                      : isEditing || isCardActive
+                      ? 'border-yellow-400/75 bg-yellow-500/10 shadow-[0_0_20px_rgba(212,175,55,0.18)]'
+                      : 'border-white/10 bg-black/40 hover:border-yellow-500/35 hover:bg-black/60'
                   }`}
                 >
                   {/* Card Header & Thumbnail */}
@@ -2272,7 +2414,7 @@ export function AdminCertificates({
                             playTick();
                             openCertificateLightbox(cert);
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 font-mono text-xs font-bold text-black shadow-lg shadow-cyan-400/40 hover:scale-105 active:scale-95 transition-all"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 font-mono text-xs font-bold text-black shadow-lg shadow-amber-400/30 hover:scale-105 active:scale-95 transition-all"
                           title="Inspect in full Lightbox (Pan & Zoom)"
                         >
                           <i className="fa-solid fa-expand" />
@@ -2295,7 +2437,6 @@ export function AdminCertificates({
 
                       {/* Top-Left Controls: Checkbox & Drag Handle */}
                       <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-20">
-                        {/* Multi-Select Checkbox */}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2304,7 +2445,7 @@ export function AdminCertificates({
                           }}
                           className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-all ${
                             isSelected
-                              ? 'bg-yellow-400 text-black border-yellow-400 shadow-md shadow-cyan-400/50'
+                              ? 'bg-yellow-400 text-black border-yellow-400 shadow-md shadow-amber-400/40'
                               : 'bg-black/70 text-transparent border-white/20 hover:border-yellow-400 hover:text-yellow-400/60'
                           }`}
                           title={isSelected ? 'Deselect certificate' : 'Select for batch actions'}
@@ -2312,7 +2453,6 @@ export function AdminCertificates({
                           <i className="fa-solid fa-check text-xs font-bold" />
                         </button>
 
-                        {/* Drag Handle - ONLY this icon button is draggable */}
                         <div
                           draggable={true}
                           onDragStart={(e) => {
@@ -2330,7 +2470,7 @@ export function AdminCertificates({
                         </div>
                       </div>
 
-                      {/* Top-Right Controls: Position Buttons & Featured Star */}
+                      {/* Top-Right Controls: Order, Featured Star, Inline Edit & Quick Menu */}
                       <div className="absolute top-2.5 right-2.5 flex items-center gap-1 z-20">
                         <button
                           type="button"
@@ -2357,7 +2497,6 @@ export function AdminCertificates({
                           <i className="fa-solid fa-chevron-down text-[10px]" />
                         </button>
 
-                        {/* Featured Star Badge */}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2373,135 +2512,342 @@ export function AdminCertificates({
                         >
                           <i className="fa-solid fa-star text-xs" />
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => openCertContextMenu(e, cert.id, true)}
+                          aria-label={`Open actions menu for ${cert.title}`}
+                          title="More quick actions (Right-click anywhere on card)"
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg border backdrop-blur-md transition-all ${
+                            contextMenu.visible && contextMenu.certId === cert.id
+                              ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300'
+                              : 'bg-black/75 border-white/20 text-slate-300 hover:text-yellow-300 hover:border-yellow-400/40'
+                          }`}
+                        >
+                          <i className="fa-solid fa-ellipsis-vertical text-[11px]" />
+                        </button>
                       </div>
                     </div>
 
-                    {/* Metadata Header */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-mono font-bold uppercase tracking-wider text-yellow-400 truncate max-w-[65%]">
-                        {cert.issuer || 'Issuer'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {cert.category && (
-                          <span className="rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2 py-0.5 font-mono text-[9px] text-indigo-300">
-                            {cert.category}
+                    {isInlineEditing ? (
+                      <form
+                        onSubmit={(e) => handleSaveInlineEdit(cert.id, e)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            handleCancelInlineEdit();
+                          }
+                        }}
+                        className="admin-inline-edit-box space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-yellow-400">
+                            <i className="fa-solid fa-pen-to-square mr-1" /> Inline Edit Credential
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => setInlineForm((prev) => ({ ...prev, featured: !prev.featured }))}
+                            className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border transition-all ${
+                              inlineForm.featured
+                                ? 'bg-amber-400/20 border-amber-400/50 text-amber-300'
+                                : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <i className="fa-solid fa-star text-[9px] mr-1" />
+                            {inlineForm.featured ? 'Featured' : 'Standard'}
+                          </button>
+                        </div>
+
+                        <div>
+                          <label className="block font-mono text-[10px] text-slate-400 mb-1">Title *</label>
+                          <input
+                            type="text"
+                            autoFocus
+                            value={inlineForm.title}
+                            onChange={(e) => setInlineForm((prev) => ({ ...prev, title: e.target.value }))}
+                            className="admin-inline-input font-semibold"
+                            placeholder="Certificate title"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Issuer *</label>
+                            <input
+                              type="text"
+                              value={inlineForm.issuer}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, issuer: e.target.value }))}
+                              className="admin-inline-input"
+                              placeholder="Issuer"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Year *</label>
+                            <input
+                              type="text"
+                              value={inlineForm.issueDate}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, issueDate: e.target.value }))}
+                              className="admin-inline-input font-mono"
+                              placeholder="2025"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Category</label>
+                            <input
+                              type="text"
+                              value={inlineForm.category}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, category: e.target.value }))}
+                              className="admin-inline-input"
+                              placeholder="Category"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Status</label>
+                            <select
+                              value={inlineForm.status}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, status: e.target.value }))}
+                              className="admin-inline-select"
+                            >
+                              <option value="Verified">Verified (Live)</option>
+                              <option value="In Review">In Review (Hidden)</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-mono text-[10px] text-slate-400 mb-1">Skills Covered</label>
+                          <input
+                            type="text"
+                            value={inlineForm.skillsCovered}
+                            onChange={(e) => setInlineForm((prev) => ({ ...prev, skillsCovered: e.target.value }))}
+                            className="admin-inline-input font-mono"
+                            placeholder="React, Node.js, AWS..."
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Credential ID</label>
+                            <input
+                              type="text"
+                              value={inlineForm.credentialId}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, credentialId: e.target.value }))}
+                              className="admin-inline-input font-mono"
+                              placeholder="ID..."
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-mono text-[10px] text-slate-400 mb-1">Verify URL</label>
+                            <input
+                              type="url"
+                              value={inlineForm.credentialUrl}
+                              onChange={(e) => setInlineForm((prev) => ({ ...prev, credentialUrl: e.target.value }))}
+                              className="admin-inline-input"
+                              placeholder="https://..."
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleCancelInlineEdit();
+                              handleEdit(cert);
+                            }}
+                            className="text-[11px] font-mono text-slate-400 hover:text-yellow-300 transition-colors"
+                          >
+                            Full Wizard →
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleCancelInlineEdit}
+                              className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-medium transition-all"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-3 py-1 rounded-lg bg-gradient-to-r from-amber-300 to-yellow-500 hover:brightness-110 text-black text-xs font-extrabold transition-all shadow-md"
+                            >
+                              <i className="fa-solid fa-check mr-1 text-[10px]" /> Save
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        {/* Metadata Header */}
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(cert);
+                            }}
+                            title="Double-click to edit inline"
+                            className="font-mono font-bold uppercase tracking-wider text-yellow-400 truncate max-w-[65%] cursor-text"
+                          >
+                            {cert.issuer || 'Issuer'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {cert.category && (
+                              <span className="rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2 py-0.5 font-mono text-[9px] text-indigo-300">
+                                {cert.category}
+                              </span>
+                            )}
+                            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                              {cert.issueDate || cert.year || '2025'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Title (Double-click to inline edit) */}
+                        <h4
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            handleStartInlineEdit(cert);
+                          }}
+                          className="text-sm font-bold text-white line-clamp-1 hover:text-yellow-300 transition-colors cursor-text"
+                          title={`${cert.title} (Double-click to edit inline)`}
+                        >
+                          {cert.title}
+                        </h4>
+
+                        {/* Skills pills */}
+                        {cert.skillsCovered && (
+                          <p
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(cert);
+                            }}
+                            className="font-mono text-[11px] text-slate-400 line-clamp-1 cursor-text"
+                            title={cert.skillsCovered}
+                          >
+                            Skills: <span className="text-slate-300">{cert.skillsCovered}</span>
+                          </p>
                         )}
-                        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                          {cert.issueDate || cert.year || '2025'}
-                        </span>
-                      </div>
-                    </div>
 
-                    {/* Title */}
-                    <h4 className="text-sm font-bold text-white line-clamp-1" title={cert.title}>
-                      {cert.title}
-                    </h4>
-
-                    {/* Skills pills */}
-                    {cert.skillsCovered && (
-                      <p className="font-mono text-[11px] text-slate-400 line-clamp-1" title={cert.skillsCovered}>
-                        Skills: <span className="text-slate-300">{cert.skillsCovered}</span>
-                      </p>
-                    )}
-
-                    {/* Credential ID */}
-                    {cert.credentialId && (
-                      <p className="font-mono text-[10px] text-purple-400 truncate">
-                        ID: {cert.credentialId}
-                      </p>
+                        {/* Credential ID */}
+                        {cert.credentialId && (
+                          <p className="font-mono text-[10px] text-purple-400 truncate">
+                            ID: {cert.credentialId}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
 
                   {/* Actions & Verification */}
-                  <div className="space-y-2 border-t border-white/10 pt-3">
-                    <div className="flex items-center justify-between text-xs">
-                      {cert.credentialUrl ? (
-                        <a
-                          href={cert.credentialUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-mono text-[11px] text-emerald-400 hover:underline inline-flex items-center gap-1"
-                        >
-                          <i className="fa-solid fa-check-circle text-[10px]" />
-                          <span>Verify ↗</span>
-                        </a>
-                      ) : (
-                        <span className="font-mono text-[10px] text-slate-500">Unlinked</span>
-                      )}
+                  {!isInlineEditing && (
+                    <div className="space-y-2 border-t border-white/10 pt-3">
+                      <div className="flex items-center justify-between text-xs">
+                        {cert.credentialUrl ? (
+                          <a
+                            href={cert.credentialUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-mono text-[11px] text-emerald-400 hover:underline inline-flex items-center gap-1"
+                          >
+                            <i className="fa-solid fa-check-circle text-[10px]" />
+                            <span>Verify ↗</span>
+                          </a>
+                        ) : (
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {cert.status === 'In Review' ? 'In Review' : 'Unlinked'}
+                          </span>
+                        )}
 
-                      <div className="flex items-center gap-3">
-                        {/* QR Code Action Button (Requirement 3) */}
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTick();
+                              setQrModalCert(cert);
+                            }}
+                            className="font-mono text-[11px] text-purple-400 hover:text-purple-300 inline-flex items-center gap-1 transition-colors"
+                            title="Open QR Code"
+                          >
+                            <i className="fa-solid fa-qrcode text-[10px]" />
+                            <span>QR Code</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTick();
+                              openCertificateLightbox(cert);
+                            }}
+                            className="font-mono text-[11px] text-yellow-400 hover:underline inline-flex items-center gap-1"
+                          >
+                            <i className="fa-solid fa-eye text-[10px]" />
+                            <span>Inspect</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Buttons row */}
+                      <div className="flex items-center justify-between gap-1 pt-1">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            playTick();
-                            setQrModalCert(cert);
+                            handleDuplicate(cert);
                           }}
-                          className="font-mono text-[11px] text-purple-400 hover:text-purple-300 inline-flex items-center gap-1 transition-colors"
-                          title="Open QR Code"
+                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 hover:border-white/20 hover:text-white transition-all flex items-center gap-1"
+                          title="Duplicate as new certificate"
                         >
-                          <i className="fa-solid fa-qrcode text-[10px]" />
-                          <span>QR Code</span>
+                          <i className="fa-solid fa-copy text-[10px]" />
+                          <span>Clone</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            playTick();
-                            openCertificateLightbox(cert);
-                          }}
-                          className="font-mono text-[11px] text-yellow-400 hover:underline inline-flex items-center gap-1"
-                        >
-                          <i className="fa-solid fa-eye text-[10px]" />
-                          <span>Inspect</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStartInlineEdit(cert);
+                            }}
+                            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-200 hover:border-yellow-400/40 hover:text-yellow-300 transition-all flex items-center gap-1"
+                            title="Quick Inline Edit"
+                          >
+                            <i className="fa-solid fa-pen text-[10px]" />
+                            <span>Inline</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEdit(cert);
+                            }}
+                            className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-yellow-300 hover:bg-yellow-500/20 transition-all flex items-center gap-1"
+                            title="Edit in Full Modal Wizard"
+                          >
+                            <i className="fa-solid fa-sliders text-[10px]" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(cert);
+                            }}
+                            className="rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 font-mono text-[11px] font-bold text-red-400 hover:bg-red-500/20 transition-all flex items-center justify-center"
+                            title="Delete Certificate"
+                          >
+                            <i className="fa-solid fa-trash text-[10px]" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-
-                    {/* Buttons row */}
-                    <div className="flex items-center justify-between gap-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDuplicate(cert);
-                        }}
-                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 hover:border-white/20 hover:text-white transition-all flex items-center gap-1"
-                        title="Duplicate as new certificate"
-                      >
-                        <i className="fa-solid fa-copy text-[10px]" />
-                        <span>Clone</span>
-                      </button>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEdit(cert);
-                          }}
-                          className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-yellow-300 hover:bg-yellow-500/20 transition-all flex items-center gap-1"
-                        >
-                          <i className="fa-solid fa-pen text-[10px]" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(cert);
-                          }}
-                          className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-red-400 hover:bg-red-500/20 transition-all flex items-center gap-1"
-                        >
-                          <i className="fa-solid fa-trash text-[10px]" />
-                          <span>Delete</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               );
             })}
@@ -2528,6 +2874,117 @@ export function AdminCertificates({
           </div>
         )}
       </div>
+
+      {/* PORTAL CONTEXT MENU */}
+      {(() => {
+        const targetCert = certificates.find((c) => c.id === contextMenu.certId);
+        if (!contextMenu.visible || !targetCert) return null;
+        const targetVerified = targetCert.status !== 'In Review' && targetCert.status !== 'draft';
+        const targetIdx = certificates.findIndex((c) => c.id === targetCert.id);
+
+        return (
+          <AdminContextMenu
+            visible={contextMenu.visible}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            title={targetCert.title || 'Certificate Actions'}
+            onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
+            items={[
+              {
+                id: 'inline',
+                label: 'Quick Inline Edit',
+                icon: 'fa-solid fa-pen',
+                iconClass: 'text-amber-400',
+                onClick: () => handleStartInlineEdit(targetCert)
+              },
+              {
+                id: 'wizard',
+                label: 'Edit Full Wizard',
+                icon: 'fa-solid fa-pen-to-square',
+                iconClass: 'text-yellow-400',
+                onClick: () => handleEdit(targetCert)
+              },
+              {
+                id: 'inspect',
+                label: 'Inspect Lightbox',
+                icon: 'fa-solid fa-expand',
+                iconClass: 'text-yellow-300',
+                onClick: () => openCertificateLightbox(targetCert)
+              },
+              {
+                id: 'qr',
+                label: 'Generate QR Code',
+                icon: 'fa-solid fa-qrcode',
+                iconClass: 'text-purple-400',
+                onClick: () => setQrModalCert(targetCert),
+                dividerAfter: true
+              },
+              {
+                id: 'duplicate',
+                label: 'Clone Credential',
+                icon: 'fa-solid fa-copy',
+                iconClass: 'text-sky-400',
+                onClick: () => handleDuplicate(targetCert)
+              },
+              {
+                id: 'feature',
+                label: targetCert.featured ? 'Remove Featured' : 'Mark Featured',
+                icon: 'fa-solid fa-star',
+                iconClass: targetCert.featured ? 'text-amber-400' : 'text-slate-400',
+                onClick: () => handleToggleFeatured(targetCert)
+              },
+              {
+                id: 'verify',
+                label: targetVerified ? 'Move to In Review' : 'Mark Verified & Live',
+                icon: targetVerified ? 'fa-solid fa-eye-slash' : 'fa-solid fa-check-circle',
+                iconClass: targetVerified ? 'text-slate-300' : 'text-emerald-400',
+                onClick: () =>
+                  handleQuickUpdateCert(
+                    targetCert,
+                    { status: targetVerified ? 'In Review' : 'Verified', published: !targetVerified },
+                    targetVerified ? `"${targetCert.title}" set to In Review.` : `"${targetCert.title}" marked Verified!`
+                  )
+              },
+              {
+                id: 'copy',
+                label: 'Copy Verify Link',
+                icon: 'fa-solid fa-link',
+                iconClass: 'text-emerald-400',
+                onClick: () => {
+                  const link = targetCert.credentialUrl || `${window.location.origin}/certificates`;
+                  navigator.clipboard?.writeText(link);
+                  showToast('Credential link copied!', 'fa-link');
+                },
+                dividerAfter: true
+              },
+              {
+                id: 'moveUp',
+                label: 'Move Up',
+                icon: 'fa-solid fa-arrow-up',
+                iconClass: 'text-slate-300',
+                disabled: targetIdx <= 0,
+                onClick: () => handleMoveOrder(targetCert, -1)
+              },
+              {
+                id: 'moveDown',
+                label: 'Move Down',
+                icon: 'fa-solid fa-arrow-down',
+                iconClass: 'text-slate-300',
+                disabled: targetIdx === -1 || targetIdx >= certificates.length - 1,
+                onClick: () => handleMoveOrder(targetCert, 1),
+                dividerAfter: true
+              },
+              {
+                id: 'delete',
+                label: 'Delete Credential',
+                icon: 'fa-solid fa-trash-can',
+                danger: true,
+                onClick: () => handleDelete(targetCert)
+              }
+            ]}
+          />
+        );
+      })()}
 
       {/* QR Code Modal (Requirement 3) */}
       <CertificateQRCodeModal

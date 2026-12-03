@@ -43,6 +43,10 @@ async function handlePublicRoutes(req, res, pathname, parsedUrl, publicControlle
     await publicController.postAskAi(req, res);
     return true;
   }
+  if (req.method === 'POST' && pathname === '/api/public/ai/contact-polish') {
+    await publicController.postPolishContact(req, res);
+    return true;
+  }
   // Live API Sandbox queries
   if (pathname.startsWith('/api/v1/')) {
     await publicController.handleLiveApiSandbox(req, res, pathname, parsedUrl);

@@ -7,7 +7,6 @@ const ProfileSchema = new mongoose.Schema({
   eyebrow: { type: String, default: '' },
   headline: { type: String, default: '' },
   supportingHeadline: { type: String, default: '' },
-  heroDescription: { type: String, default: '' },
   availabilityLabel: { type: String, default: '' },
   primaryCtaText: { type: String, default: 'Explore my work' },
   secondaryCtaText: { type: String, default: "Download Resume" },
@@ -15,6 +14,10 @@ const ProfileSchema = new mongoose.Schema({
   aboutBio: { type: [String], default: [] },
   focusAreas: { type: Array, default: [] },
   learningJourney: { type: Array, default: [] },
+  particleSlides: {
+    type: [{ _id: false, line1: { type: String, default: '' }, line2: { type: String, default: '' } }],
+    default: undefined
+  },
   socialLinks: { type: mongoose.Schema.Types.Mixed },
   portrait: { type: mongoose.Schema.Types.Mixed }
 }, { timestamps: true, strict: false });

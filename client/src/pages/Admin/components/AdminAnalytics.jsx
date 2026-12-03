@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiRequest } from '../../../services/api';
+import { apiRequest, adminAiAssist } from '../../../services/api';
 import { playTick } from '../../../utils/audio';
 
 const EMPTY_ANALYTICS = {
@@ -73,10 +73,28 @@ function SimpleTrafficAreaChart({ dailyViews, activeTimeframe }) {
 
   const [hoveredIndex, setHoveredIndex] = useState(null);
 
-  if (entries.length < 2) {
+  if (entries.length === 0) {
     return (
       <div className="h-40 flex items-center justify-center text-xs text-slate-500 font-mono">
-        Aggregating daily visitor trends...
+        No daily pageview data recorded yet.
+      </div>
+    );
+  }
+
+  if (entries.length === 1) {
+    const onlyDay = entries[0];
+    return (
+      <div className="h-40 rounded-xl border border-white/5 bg-black/30 px-5 py-4 flex flex-col justify-between">
+        <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+          <span>Active Day ({onlyDay.date})</span>
+          <span className="text-amber-300 font-bold">{formatNumber(onlyDay.count)} views</span>
+        </div>
+        <div className="h-2.5 w-full rounded-full bg-white/5 overflow-hidden">
+          <div className="h-full w-full rounded-full bg-gradient-to-r from-amber-400/70 to-amber-300" />
+        </div>
+        <p className="text-[11px] text-slate-500 font-mono">
+          Multi-day trend line will appear once 2+ days of traffic are recorded.
+        </p>
       </div>
     );
   }
@@ -342,15 +360,18 @@ function TelemetryEventDetailModal({ event, onClose }) {
 /**
  * Main Admin Analytics Component - Clean, Simple, Understandable
  */
-export function AdminAnalytics({ showToast }) {
+export function AdminAnalytics({ showToast, openConfirmModal }) {
   const [data, setData] = useState(EMPTY_ANALYTICS);
   const [refreshing, setRefreshing] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [streamPaused, setStreamPaused] = useState(false);
   const [error, setError] = useState('');
   const [timeframe, setTimeframe] = useState('7d'); // '24h' | '7d' | '30d' | 'all'
   const [eventCategoryFilter, setEventCategoryFilter] = useState('all');
   const [eventSearchQuery, setEventSearchQuery] = useState('');
   const [inspectedEvent, setInspectedEvent] = useState(null);
+  const [aiInsights, setAiInsights] = useState(null);
+  const [loadingInsights, setLoadingInsights] = useState(false);
 
   const fetchAnalytics = useCallback(async ({ silent = false, signal } = {}) => {
     if (!silent) setRefreshing(true);
@@ -392,6 +413,35 @@ export function AdminAnalytics({ showToast }) {
     playTick();
     const succeeded = await fetchAnalytics();
     if (succeeded) showToast?.('Visitor telemetry synchronized with server.', 'fa-circle-check');
+  };
+
+  const performReset = async () => {
+    setResetting(true);
+    try {
+      const result = await apiRequest('/api/admin/analytics/reset', { method: 'POST' });
+      setData(result?.analytics || EMPTY_ANALYTICS);
+      setAiInsights(null);
+      setError('');
+      showToast?.('Visitor telemetry reset to zero.', 'fa-rotate-left');
+    } catch (resetError) {
+      showToast?.(resetError?.message || 'Unable to reset telemetry right now.', 'fa-triangle-exclamation');
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const handleResetAnalytics = () => {
+    playTick();
+    if (typeof openConfirmModal === 'function') {
+      openConfirmModal(
+        'Reset Visitor Telemetry',
+        'Clear all recorded pageviews, unique visitors, resume downloads, referrers, and activity logs back to zero?',
+        performReset,
+        'Reset Telemetry'
+      );
+      return;
+    }
+    performReset();
   };
 
   const analytics = data || EMPTY_ANALYTICS;
@@ -436,7 +486,11 @@ export function AdminAnalytics({ showToast }) {
   const geoBreakdown = useMemo(() => {
     const map = new Map();
     recentEvents.forEach((ev) => {
-      const country = (ev.country && ev.country !== 'Direct') ? ev.country : '';
+      const rawCountry = typeof ev.country === 'string' ? ev.country.trim() : '';
+      const country =
+        rawCountry && rawCountry !== 'Direct' && rawCountry !== 'Localhost' && rawCountry !== 'Unknown'
+          ? rawCountry
+          : '';
       if (!country) return;
       const existing = map.get(country) || 0;
       map.set(country, existing + 1);
@@ -573,6 +627,47 @@ export function AdminAnalytics({ showToast }) {
             ))}
           </div>
 
+          {/* AI Insights Button */}
+          <button
+            type="button"
+            disabled={loadingInsights}
+            onClick={async () => {
+              if (loadingInsights) return;
+              playTick();
+              setLoadingInsights(true);
+              try {
+                const topPages = topProjects.map((p) => ({
+                  path: `/projects/${p.slug}`,
+                  label: p.title,
+                  count: p.views
+                }));
+                const res = await adminAiAssist('analytics_insights', {
+                  metrics: {
+                    totalPageViews: displayedPageviews,
+                    totalProjectViews: displayedProjectViews,
+                    totalChatQueries: Number(analytics.chatQueries) || 0,
+                    resumeDownloads: displayedResumeDownloads,
+                    topPages
+                  }
+                });
+                setAiInsights(res);
+                showToast?.(
+                  res?.source === 'gemini' ? 'Telemetry insights generated with Gemini AI!' : 'Analytics insights ready!',
+                  'fa-wand-magic-sparkles'
+                );
+              } catch (_err) {
+                showToast?.('Unable to generate AI insights right now.', 'fa-triangle-exclamation');
+              } finally {
+                setLoadingInsights(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 transition-all disabled:opacity-50"
+            title="Summarize traffic patterns & recommendations with AI"
+          >
+            <i className={`fa-solid ${loadingInsights ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-xs`} />
+            <span>{loadingInsights ? 'Analyzing...' : 'AI Insights'}</span>
+          </button>
+
           {/* Export CSV */}
           <button
             type="button"
@@ -582,6 +677,18 @@ export function AdminAnalytics({ showToast }) {
           >
             <i className="fa-solid fa-download text-amber-400 text-xs" />
             <span>Export</span>
+          </button>
+
+          {/* Reset Telemetry */}
+          <button
+            type="button"
+            onClick={handleResetAnalytics}
+            disabled={resetting}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-medium border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 transition-all disabled:opacity-50"
+            title="Clear all telemetry metrics and start fresh at zero"
+          >
+            <i className={`fa-solid ${resetting ? 'fa-spinner fa-spin' : 'fa-rotate-left'} text-xs`} />
+            <span>{resetting ? 'Resetting...' : 'Reset'}</span>
           </button>
 
           {/* Sync Button */}
@@ -598,6 +705,44 @@ export function AdminAnalytics({ showToast }) {
         </div>
       </div>
 
+      {aiInsights && (
+        <div className="rounded-2xl border border-amber-400/30 bg-[#0d121d] p-4 sm:p-5 shadow-lg space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-lg bg-amber-400/15 text-amber-300 flex items-center justify-center">
+                <i className="fa-solid fa-wand-magic-sparkles text-xs" />
+              </span>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-amber-300 font-bold">
+                  AI Telemetry Summary ({aiInsights.source === 'gemini' ? 'Gemini AI' : 'Smart Summary'})
+                </p>
+                <p className="text-sm font-semibold text-white">{aiInsights.headline}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiInsights(null)}
+              className="text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/10 text-xs"
+              aria-label="Dismiss AI insights"
+            >
+              ✕
+            </button>
+          </div>
+          {Array.isArray(aiInsights.insights) && aiInsights.insights.length > 0 && (
+            <ul className="space-y-1 text-xs text-slate-300 pl-4 list-disc">
+              {aiInsights.insights.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          )}
+          {aiInsights.recommendation && (
+            <p className="text-xs font-mono text-emerald-300 pt-1 border-t border-white/5">
+              → Next Step: {aiInsights.recommendation}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* 2. BIG 4 KEY METRICS (SUPER CLEAR & INFORMATIVE) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1 */}
@@ -612,10 +757,12 @@ export function AdminAnalytics({ showToast }) {
             <span className="text-2xl sm:text-3xl font-extrabold text-white font-mono">
               {formatNumber(displayedPageviews)}
             </span>
-            <span className="text-[11px] font-mono text-emerald-400 font-semibold">+18% growth</span>
+            <span className="text-[11px] font-mono text-emerald-400 font-semibold">
+              {formatNumber(analytics.uniqueVisitors)} unique
+            </span>
           </div>
           <p className="text-[11px] text-slate-400 pt-1 border-t border-white/5">
-            Total pages loaded across all sessions
+            Total public pageviews and unique visitors
           </p>
         </div>
 
@@ -667,11 +814,16 @@ export function AdminAnalytics({ showToast }) {
               <i className="fa-solid fa-terminal text-xs" />
             </div>
           </div>
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-baseline justify-between gap-2">
             <span className="text-2xl sm:text-3xl font-extrabold text-white font-mono">
               {formatNumber(displayedInteractions)}
             </span>
-            <span className="text-[11px] font-mono text-purple-300 font-semibold">High Intent</span>
+            <span
+              className="text-[11px] font-mono text-purple-300 font-semibold truncate"
+              title={`${formatNumber(analytics.cliLaunches)} CLI · ${formatNumber(analytics.chatQueries)} AI · ${formatNumber(analytics.apiSandboxExecutions)} API Sandbox`}
+            >
+              {formatNumber(analytics.cliLaunches)} CLI · {formatNumber(analytics.chatQueries)} AI
+            </span>
           </div>
           <p className="text-[11px] text-slate-400 pt-1 border-t border-white/5">
             Visitors testing Terminal CLI & API Sandbox
@@ -735,11 +887,11 @@ export function AdminAnalytics({ showToast }) {
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono font-bold text-white text-xs">{project.views}</span>
                       <a
-                        href={project.liveDemoUrl || project.githubUrl || '/projects'}
+                        href={`/projects/${project.slug}`}
                         target="_blank"
                         rel="noreferrer"
                         className="text-slate-500 hover:text-amber-400 text-xs transition-colors"
-                        title="View project"
+                        title="View project case study"
                       >
                         <i className="fa-solid fa-arrow-up-right-from-square" />
                       </a>
@@ -939,7 +1091,7 @@ export function AdminAnalytics({ showToast }) {
           <div className="space-y-2.5">
             {geoBreakdown.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500 font-mono">
-                Awaiting visitor location telemetry...
+                No country geolocation headers detected yet (auto-populated behind CDN/proxy in production).
               </div>
             ) : (
               geoBreakdown.slice(0, 4).map((geo) => (
@@ -984,6 +1136,11 @@ export function AdminAnalytics({ showToast }) {
               <strong className="text-purple-400 text-sm">{tabletPercent}%</strong>
             </div>
           </div>
+          {totalDevices === 0 && (
+            <p className="text-[11px] font-mono text-slate-500 text-center">
+              No public visitor device telemetry recorded yet.
+            </p>
+          )}
         </div>
       </div>
 

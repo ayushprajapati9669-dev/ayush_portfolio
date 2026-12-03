@@ -97,30 +97,32 @@
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #444444;
-  font-size: 12px;
+  color: #94a3b8;
+  font-size: 12.5px;
   pointer-events: none;
+  transition: color 0.2s ease;
 }
 
 .project-search-input {
-  background: rgba(255, 255, 255, 0.03) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 8px !important;
-  padding: 9px 14px 9px 34px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 10px !important;
+  padding: 9px 14px 9px 36px !important;
   color: #ffffff !important;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
   font-size: 13px !important;
   outline: none !important;
   width: 240px !important;
-  transition: border-color 0.2s ease !important;
+  transition: border-color 0.2s ease, background 0.2s ease !important;
 }
 
 .project-search-input:focus {
-  border-color: rgba(212, 175, 55, 0.3) !important;
+  border-color: rgba(212, 175, 55, 0.45) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
 .project-search-input::placeholder {
-  color: #333333 !important;
+  color: #7c8b9e !important;
 }
 
 /* Projects grid container */

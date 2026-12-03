@@ -7,16 +7,15 @@
     ],
     "availabilityLabel": "CSE @ SISTec, Bhopal · CGPA: 8.42 (2028)",
     "createdAt": "2026-10-18T15:13:45.304Z",
-    "displayName": "AYUSH PRAJAPATI",
+    "displayName": "AYUSH  PRAJAPATI",
     "education": {
       "degree": "B.Tech in Computer Science & Engineering (CSE)",
       "college": "SISTec (Sagar Institute of Science and Technology), Bhopal",
-      "cgpa": "CGPA: 8.42 | (2028)",
+      "cgpa": "CGPA: 8.12 | (2026)",
       "schoolBoard": "Class XII (MP Board)",
       "schoolXII": "Kasturba Vidhya Mandir, Jamani, Madhya Pradesh",
       "schoolScore": "83.5% | 2022",
-      "location": "Bhopal, Madhya Pradesh, India",
-      "stage": "CGPA: 8.42 · Batch of 2024–2028"
+      "location": "Bhopal, Madhya Pradesh, India"
     },
     "eyebrow": "FULL-STACK MERN DEVELOPER · B.TECH CSE (2028)",
     "focusAreas": [
@@ -37,14 +36,13 @@
         "detail": "Problem solving in C, Java, JavaScript, and Python, plus integrating Gemini AI REST APIs into full-stack apps."
       }
     ],
-    "headline": "From blank screen to live product. That’s Ayush Prajapati.",
-    "heroDescription": "Computer Science & Engineering undergraduate at SISTec, Bhopal (CGPA: 8.42) skilled in C, Java, JavaScript, Python, React.js, Node.js, Express.js, MySQL, and MongoDB. Winner of a college website-making competition.",
+    "headline": "From blank screen to live product.",
     "learningJourney": [
       {
         "id": "m-workshop-mern-lead",
         "title": "🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop",
         "desc": "<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>",
-        "description": "<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>",
+        "description": "Organized and conducted a flagship 2-day technical bootcamp on MERN Stack Engineering and Cloud Deployment at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.",
         "year": "Year 3",
         "yearBadge": "Year 3",
         "status": "completed",
@@ -125,54 +123,8 @@
         "published": true,
         "pinned": false,
         "spotlight": false,
-        "views": 100,
-        "createdAt": "2026-11-14T18:14:50.016Z"
-      },
-      {
-        "id": "m-1794686654523",
-        "title": "Machine Learning & AI Tooling Exploration",
-        "desc": "<h3>Machine Learning & AI Workflows</h3><p>Explored LangChain, prompt engineering, and Gemini REST API integrations into full-stack modern web architectures.</p><h3>Key Highlights</h3><ul><li>Built real-time AI chat widgets with streaming responses and fallback resilience.</li><li>Engineered modular prompt design with contextual retrieval pipelines.</li><li>Optimized runtime memory and client responsiveness across mobile and desktop.</li></ul>",
-        "description": "Explored LangChain, prompt engineering, and Gemini REST API integrations into full-stack modern web architectures with streaming responses and contextual retrieval.",
-        "year": "Year 3",
-        "yearBadge": "Year 3",
-        "status": "completed",
-        "metaLabel": "Year 3 · Applied AI & ML",
-        "phase": "Year 3 · Applied AI & ML",
-        "progress": 70,
-        "rating": 4,
-        "tags": [
-          "Machine Learning",
-          "LangChain",
-          "Gemini API",
-          "Python"
-        ],
-        "skills": [
-          "Machine Learning",
-          "LangChain",
-          "Gemini API",
-          "Python"
-        ],
-        "icon": "fa-layer-group",
-        "image": null,
-        "images": [],
-        "hdImages": [],
-        "imageAlt": "",
-        "link": "",
-        "metric": "LangChain & Gemini API Integrations",
-        "badgeText": "",
-        "badgeIcon": "fa-trophy",
-        "challenge": "",
-        "solution": "",
-        "outcome": "",
-        "metrics": [],
-        "links": [],
-        "deepdive": "",
-        "proofs": [],
-        "published": true,
-        "pinned": true,
-        "spotlight": true,
-        "views": 0,
-        "createdAt": "2026-11-14T20:04:14.523Z"
+        "views": 125,
+        "createdAt": "2026-12-02T13:14:25.807Z"
       },
       {
         "id": "m-2",
@@ -184,44 +136,8 @@
         "status": "completed",
         "metaLabel": "ACADEMIC PROJECTS · MERN & AI",
         "phase": "ACADEMIC PROJECTS · MERN & AI",
-        "progress": 70,
-        "rating": 4,
-        "tags": [],
-        "skills": [],
-        "icon": "fa-layer-group",
-        "image": null,
-        "images": [],
-        "hdImages": [],
-        "imageAlt": "",
-        "link": "",
-        "metric": "",
-        "badgeText": "",
-        "badgeIcon": "",
-        "challenge": "",
-        "solution": "",
-        "outcome": "",
-        "metrics": [],
-        "links": [],
-        "deepdive": "",
-        "proofs": [],
-        "published": true,
-        "pinned": false,
-        "spotlight": false,
-        "views": 125,
-        "createdAt": "2026-11-14T18:14:50.016Z"
-      },
-      {
-        "id": "m-3",
-        "title": "Airbnb Clone Live Deployment & Competition Winner",
-        "desc": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
-        "description": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
-        "year": "Present",
-        "yearBadge": "Present",
-        "status": "completed",
-        "metaLabel": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
-        "phase": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
-        "progress": 70,
-        "rating": 4,
+        "progress": 100,
+        "rating": 5,
         "tags": [],
         "skills": [],
         "icon": "fa-layer-group",
@@ -244,28 +160,65 @@
         "pinned": false,
         "spotlight": false,
         "views": 150,
-        "createdAt": "2026-11-14T18:14:50.016Z"
+        "createdAt": "2026-12-02T13:14:25.807Z"
+      },
+      {
+        "id": "m-3",
+        "title": "Airbnb Clone Live Deployment & Competition Winner",
+        "desc": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
+        "description": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
+        "year": "Present",
+        "yearBadge": "Present",
+        "status": "completed",
+        "metaLabel": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
+        "phase": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
+        "progress": 100,
+        "rating": 5,
+        "tags": [],
+        "skills": [],
+        "icon": "fa-layer-group",
+        "image": null,
+        "images": [],
+        "hdImages": [],
+        "imageAlt": "",
+        "link": "",
+        "metric": "",
+        "badgeText": "",
+        "badgeIcon": "",
+        "challenge": "",
+        "solution": "",
+        "outcome": "",
+        "metrics": [],
+        "links": [],
+        "deepdive": "",
+        "proofs": [],
+        "published": true,
+        "pinned": false,
+        "spotlight": false,
+        "views": 175,
+        "createdAt": "2026-12-02T13:14:25.807Z"
       }
     ],
     "monogram": "AP",
-    "name": "Ayush Prajapati",
+    "name": "AYUSH  PRAJAPATI",
     "portrait": {
       "url": "/uploads/hero_cutout_1794562459704_847.webp",
       "alt": "Ayush Prajapati - Hero Portrait",
       "scale": 1,
       "offsetX": 0,
       "offsetY": 0,
-      "particleDensity": 4
+      "particleDensity": 4,
+      "isTemporaryStandIn": false
     },
     "primaryCtaText": "Explore Live Projects",
-    "secondaryCtaText": "Let's Connect",
+    "secondaryCtaText": "Download Resume",
     "socialLinks": {
       "github": "https://github.com/ayushprajapati9669-dev",
       "linkedin": "https://www.linkedin.com/in/ayush-prajapati-b9042424a/",
       "instagram": "https://www.instagram.com/ayush7162/"
     },
-    "supportingHeadline": "From blank screen to live product. That’s Ayush Prajapati.",
-    "updatedAt": "2026-11-20T19:02:39.405Z",
+    "supportingHeadline": "From blank screen to live product.",
+    "updatedAt": "2026-12-03T12:41:32.993Z",
     "academicProjects": [
       {
         "title": "Stock Trading Platform",
@@ -293,8 +246,6 @@
     "customDomain": "ayush.dev",
     "email": "ayushprajapati9669@gmail.com",
     "fontFamily": "'Plus Jakarta Sans', sans-serif",
-    "footerTagline": "Ayush Prajapati · ayushprajapati9669@gmail.com · (+91) 9669802554 · SISTec, Bhopal",
-    "headerSubtitle": "Full-Stack Developer · CSE | SISTec, Bhopal",
     "location": "Bhopal, Madhya Pradesh, India",
     "phone": "(+91) 9669802554",
     "photoUrl": "/uploads/hero_cutout_1794562459704_847.webp",
@@ -316,13 +267,27 @@
         "code": "const project = await Project.create({\n  title: \"Airbnb Clone\",\n  liveDemoUrl: \"https://airbnbclone2-8519.onrender.com\",\n  image: cloudinaryUpload.secure_url,\n  db: \"MongoDB Atlas\"\n});",
         "output": "✓ MongoDB Document Saved + Cloudinary Image Linked."
       }
+    ],
+    "particleSlides": [
+      {
+        "line1": "AYUSH",
+        "line2": "PRAJAPATI"
+      },
+      {
+        "line1": "FULL STACK",
+        "line2": "DEVELOPER"
+      },
+      {
+        "line1": "AI / ML",
+        "line2": "LEARNER"
+      }
     ]
   },
   "projects": [
     {
       "id": "proj-airbnb-clone",
       "title": "Full-Stack Airbnb Clone",
-      "slug": "airbnb-clone",
+      "slug": "full-stack-airbnb-clone",
       "category": "Full-Stack Web App",
       "shortDescription": "Full-stack rental marketplace built with React, Node.js, Express, and MongoDB, featuring authentication, Cloudinary media uploads, dynamic listings, and booking management.",
       "problemContext": "Designed to solve end-to-end property discovery, booking workflow, and user review management with a responsive interface.",
@@ -350,18 +315,33 @@
       "liveDemoUrl": "https://airbnbclone2-8519.onrender.com",
       "featured": true,
       "status": "published",
-      "displayOrder": 2,
+      "displayOrder": 1,
       "createdAt": "2026-10-31T08:13:37.186Z",
-      "updatedAt": "2026-11-20T19:02:38.757Z"
+      "updatedAt": "2026-12-03T12:41:32.696Z",
+      "caseStudy": {
+        "problem": "Designed to solve end-to-end property discovery, booking workflow, and user review management with a responsive interface.",
+        "approach": "Decoupled MERN stack with RESTful API endpoints, JWT-based user authentication, and Cloudinary storage pipeline for listing images.",
+        "techDecisions": "",
+        "learnings": "Mastered multi-part form data processing with Multer, MongoDB relational referencing, and resilient deployment on Render.",
+        "architectureDiagramUrl": "",
+        "beforeScreenshots": [],
+        "afterScreenshots": [],
+        "result": {
+          "summary": "",
+          "metrics": []
+        }
+      }
     },
     {
       "id": "proj-ai-agentic-workspace",
-      "title": "AI Agentic Workspace",
-      "slug": "ai-agentic-workspace",
-      "category": "AI & Machine Learning",
-      "shortDescription": "Autonomous multi-agent workspace built with modern full-stack tools, featuring contextual task workflows and intelligent orchestration.",
-      "problemContext": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
       "approachArchitecture": "Modular agent architecture executing multi-step reasoning tasks with contextual tool execution.",
+      "category": "AI & Machine Learning",
+      "createdAt": "2026-12-02T12:54:18.114Z",
+      "disclaimer": "",
+      "displayOrder": 2,
+      "featured": true,
+      "galleryImages": [],
+      "githubUrl": "https://github.com/ayushprajapati9669-dev",
       "implementedFeatures": [
         "Multi-Agent Task Orchestration",
         "Context Memory & Execution History",
@@ -369,7 +349,11 @@
         "Live Cloud Deployment on Render"
       ],
       "lessonsLearned": "Managing asynchronous agent states, event queues, and error recovery in distributed workflows.",
-      "disclaimer": "",
+      "liveDemoUrl": "https://agentic-workspace.onrender.com",
+      "problemContext": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
+      "shortDescription": "Autonomous multi-agent workspace built with modern full-stack tools, featuring contextual task workflows and intelligent orchestration.",
+      "slug": "ai-agentic-workspace",
+      "status": "published",
       "technologies": [
         "React JS",
         "Node.js",
@@ -378,14 +362,21 @@
       ],
       "thumbnailType": "image",
       "thumbnailUrl": "/images/ai-agentic-preview.webp",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "liveDemoUrl": "https://agentic-workspace.onrender.com",
-      "featured": true,
-      "status": "published",
-      "displayOrder": 1,
-      "createdAt": "2026-10-31T08:13:37.316Z",
-      "updatedAt": "2026-11-20T19:02:38.757Z"
+      "title": "AI Agentic Workspace",
+      "updatedAt": "2026-12-03T12:41:32.696Z",
+      "caseStudy": {
+        "problem": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
+        "approach": "Modular agent architecture executing multi-step reasoning tasks with contextual tool execution.",
+        "techDecisions": "",
+        "learnings": "Managing asynchronous agent states, event queues, and error recovery in distributed workflows.",
+        "architectureDiagramUrl": "",
+        "beforeScreenshots": [],
+        "afterScreenshots": [],
+        "result": {
+          "summary": "",
+          "metrics": []
+        }
+      }
     },
     {
       "id": "proj-ai-chat-assistant",
@@ -393,15 +384,10 @@
       "slug": "ai-chat-assistant",
       "category": "AI & Machine Learning",
       "shortDescription": "Conversational AI assistant built with React, Node.js, Express, and Google Gemini API, with persistent chat thread and message management in MongoDB.",
-      "problemContext": "Provides intelligent contextual assistance through clean chat threads, markdown message rendering, and automated conversational memory.",
-      "approachArchitecture": "Full-stack conversational application integrating Google Gemini generative API with persistent MongoDB chat history storage.",
-      "implementedFeatures": [
-        "Gemini API LLM Integration",
-        "Persistent Chat Threads in MongoDB",
-        "Markdown Formatting & Code Syntax Highlighting",
-        "Responsive Dark-Themed Chat Interface"
-      ],
-      "lessonsLearned": "Handling API streaming tokens, error resilience, and structured prompt engineering.",
+      "problemContext": "",
+      "approachArchitecture": "",
+      "implementedFeatures": [],
+      "lessonsLearned": "",
       "disclaimer": "",
       "technologies": [
         "React JS",
@@ -419,7 +405,8 @@
       "status": "published",
       "displayOrder": 3,
       "createdAt": "2026-10-31T08:13:37.247Z",
-      "updatedAt": "2026-11-20T19:02:38.757Z"
+      "updatedAt": "2026-12-03T12:41:32.696Z",
+      "caseStudy": null
     },
     {
       "id": "proj-stock-trading-sim",
@@ -452,7 +439,7 @@
       "status": "published",
       "displayOrder": 4,
       "createdAt": "2026-10-31T08:13:37.348Z",
-      "updatedAt": "2026-11-20T19:02:38.757Z"
+      "updatedAt": "2026-12-03T12:41:32.696Z"
     }
   ],
   "skills": [
@@ -464,51 +451,50 @@
       "displayOrder": 1,
       "items": [
         {
+          "id": "skill-skill-languages-0-c",
           "name": "C",
-          "logoKey": "c"
+          "logoKey": "c",
+          "icon": "devicon-c-plain",
+          "isVisible": true,
+          "createdAt": 1796217258012
         },
         {
+          "id": "skill-skill-languages-1-c",
           "name": "C++",
-          "logoKey": "cpp"
+          "logoKey": "cpp",
+          "icon": "devicon-cplusplus-plain",
+          "isVisible": true,
+          "createdAt": 1796217253012
         },
         {
+          "id": "skill-skill-languages-2-java",
           "name": "Java",
-          "logoKey": "java"
+          "logoKey": "java",
+          "icon": "devicon-java-plain",
+          "isVisible": true,
+          "createdAt": 1796217248012
         },
         {
+          "id": "skill-skill-languages-3-javascript",
           "name": "JavaScript",
-          "logoKey": "javascript"
+          "logoKey": "javascript",
+          "icon": "devicon-javascript-plain",
+          "isVisible": true,
+          "createdAt": 1796217243012
         },
         {
+          "id": "skill-skill-languages-4-python",
           "name": "Python",
-          "logoKey": "python"
+          "logoKey": "python",
+          "icon": "devicon-python-plain",
+          "isVisible": true,
+          "createdAt": 1796217238012
         }
       ],
       "tabIcon": "languages",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
-    },
-    {
-      "id": "skill-backend",
-      "category": "Backend",
-      "createdAt": "2026-11-14T17:32:55.993Z",
-      "description": "Server runtimes and REST API architecture.",
-      "displayOrder": 3,
-      "items": [
-        {
-          "name": "Node.js",
-          "logoKey": "nodejs"
-        },
-        {
-          "name": "Express.js",
-          "logoKey": "express"
-        },
-        {
-          "name": "REST APIs",
-          "logoKey": "api"
-        }
-      ],
-      "tabIcon": "backend",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Languages",
+      "color": "#00D4FF"
     },
     {
       "id": "skill-frontend",
@@ -518,40 +504,103 @@
       "displayOrder": 2,
       "items": [
         {
+          "id": "skill-skill-frontend-0-reactjs",
           "name": "React JS",
-          "logoKey": "react"
+          "logoKey": "react",
+          "icon": "devicon-react-original",
+          "isVisible": true,
+          "createdAt": 1796217258012
         },
         {
+          "id": "skill-skill-frontend-1-html",
           "name": "HTML",
-          "logoKey": "html"
+          "logoKey": "html",
+          "icon": "devicon-html5-plain",
+          "isVisible": true,
+          "createdAt": 1796217253012
         },
         {
+          "id": "skill-skill-frontend-2-css",
           "name": "CSS",
-          "logoKey": "css"
+          "logoKey": "css",
+          "icon": "devicon-css3-plain",
+          "isVisible": true,
+          "createdAt": 1796217248012
         },
         {
+          "id": "skill-skill-frontend-3-tailwindcss",
           "name": "Tailwind CSS",
-          "logoKey": "tailwind"
+          "logoKey": "tailwind",
+          "icon": "devicon-tailwindcss-original",
+          "isVisible": true,
+          "createdAt": 1796217243012
         },
         {
+          "id": "skill-skill-frontend-4-bootstrap",
           "name": "Bootstrap",
-          "logoKey": "bootstrap"
+          "logoKey": "bootstrap",
+          "icon": "devicon-bootstrap-plain",
+          "isVisible": true,
+          "createdAt": 1796217238012
         },
         {
+          "id": "skill-skill-frontend-5-responsiveui",
           "name": "Responsive UI",
-          "logoKey": "responsive"
+          "logoKey": "responsive",
+          "icon": null,
+          "isVisible": true,
+          "createdAt": 1796217233012
         },
         {
+          "id": "skill-skill-frontend-6-vitejs",
           "name": "Vite JS",
-          "logoKey": "vite"
-        },
-        {
-          "name": "Next.js",
-          "logoKey": "nextjs"
+          "logoKey": "vite",
+          "icon": "devicon-vitejs-plain",
+          "isVisible": true,
+          "createdAt": 1796217228012
         }
       ],
       "tabIcon": "frontend",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Frontend",
+      "color": "#3B82F6"
+    },
+    {
+      "id": "skill-backend",
+      "category": "Backend",
+      "createdAt": "2026-11-14T17:32:55.993Z",
+      "description": "Server runtimes and REST API architecture.",
+      "displayOrder": 3,
+      "items": [
+        {
+          "id": "skill-skill-backend-0-nodejs",
+          "name": "Node.js",
+          "logoKey": "nodejs",
+          "icon": "devicon-nodejs-plain",
+          "isVisible": true,
+          "createdAt": 1796217258012
+        },
+        {
+          "id": "skill-skill-backend-1-expressjs",
+          "name": "Express.js",
+          "logoKey": "express",
+          "icon": "devicon-express-original",
+          "isVisible": true,
+          "createdAt": 1796217253012
+        },
+        {
+          "id": "skill-skill-backend-2-restapis",
+          "name": "REST APIs",
+          "logoKey": "api",
+          "icon": null,
+          "isVisible": true,
+          "createdAt": 1796217248012
+        }
+      ],
+      "tabIcon": "backend",
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Backend",
+      "color": "#A855F7"
     },
     {
       "id": "skill-databases",
@@ -561,16 +610,26 @@
       "displayOrder": 4,
       "items": [
         {
+          "id": "skill-skill-databases-0-mongodb",
           "name": "MongoDB",
-          "logoKey": "mongodb"
+          "logoKey": "mongodb",
+          "icon": "devicon-mongodb-plain",
+          "isVisible": true,
+          "createdAt": 1796217258012
         },
         {
+          "id": "skill-skill-databases-1-mysql",
           "name": "MySQL",
-          "logoKey": "mysql"
+          "logoKey": "mysql",
+          "icon": "devicon-mysql-plain",
+          "isVisible": true,
+          "createdAt": 1796217253012
         }
       ],
       "tabIcon": "databases",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Databases",
+      "color": "#10B981"
     },
     {
       "id": "skill-tools",
@@ -580,28 +639,50 @@
       "displayOrder": 5,
       "items": [
         {
+          "id": "skill-skill-tools-0-git",
           "name": "Git",
-          "logoKey": "git"
+          "logoKey": "git",
+          "icon": "devicon-git-plain",
+          "isVisible": true,
+          "createdAt": 1796217258012
         },
         {
+          "id": "skill-skill-tools-1-github",
           "name": "GitHub",
-          "logoKey": "github"
+          "logoKey": "github",
+          "icon": "devicon-github-original",
+          "isVisible": true,
+          "createdAt": 1796217253012
         },
         {
+          "id": "skill-skill-tools-2-postman",
           "name": "Postman",
-          "logoKey": "postman"
+          "logoKey": "postman",
+          "icon": "devicon-postman-plain",
+          "isVisible": true,
+          "createdAt": 1796217248012
         },
         {
+          "id": "skill-skill-tools-3-vscode",
           "name": "VS Code",
-          "logoKey": "vscode"
+          "logoKey": "vscode",
+          "icon": "devicon-vscode-plain",
+          "isVisible": true,
+          "createdAt": 1796217243012
         },
         {
+          "id": "skill-skill-tools-4-cloudinary",
           "name": "Cloudinary",
-          "logoKey": "cloudinary"
+          "logoKey": "cloudinary",
+          "icon": "devicon-c-plain",
+          "isVisible": true,
+          "createdAt": 1796217238012
         }
       ],
       "tabIcon": "tools",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Tools & Workflow",
+      "color": "#F59E0B"
     },
     {
       "id": "skill-dsa",
@@ -611,12 +692,18 @@
       "displayOrder": 6,
       "items": [
         {
+          "id": "skill-skill-dsa-0-datastructuresalgorithms",
           "name": "Data Structures & Algorithms",
-          "logoKey": "dsa"
+          "logoKey": "dsa",
+          "icon": "devicon-c-plain",
+          "isVisible": true,
+          "createdAt": 1796217258013
         }
       ],
       "tabIcon": "dsa",
-      "updatedAt": "2026-11-20T19:02:38.758Z"
+      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "categoryName": "Problem Solving",
+      "color": "#EC4899"
     }
   ],
   "certificates": [
@@ -636,13 +723,66 @@
       "status": "verified",
       "published": true,
       "displayOrder": 1,
-      "updatedAt": "2026-11-20T19:02:38.757Z"
+      "updatedAt": "2026-12-03T12:41:32.700Z",
+      "category": "Full Stack Development",
+      "year": "2024"
     }
   ],
-  "media": [],
-  "messages": [],
+  "media": [
+    {
+      "id": "media-4d0857e32e",
+      "filename": "asset-1796208077526-16dd9aa3.png",
+      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
+      "mimeType": "image/png",
+      "sizeBytes": 802344,
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208082/sky20nht4f4cdzlpif88.png",
+      "role": "milestones",
+      "folder": "argon-portfolio/milestones",
+      "storage": "cloudinary",
+      "alt": "🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop",
+      "createdAt": "2026-12-02T10:41:23.084Z"
+    },
+    {
+      "id": "media-76fcfb66e9",
+      "filename": "resume-1796208009438-54be5f1f.pdf",
+      "originalName": "Ayush_Prajapati_Resume.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 538916,
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf",
+      "role": "resume",
+      "folder": "argon-portfolio/profile",
+      "storage": "cloudinary",
+      "alt": "Official Resume PDF",
+      "createdAt": "2026-12-02T10:40:15.165Z"
+    },
+    {
+      "id": "media-0c309df638",
+      "filename": "asset-1796207870607-c53d3b6b.png",
+      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
+      "mimeType": "image/png",
+      "sizeBytes": 802344,
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796207875/wilx530068lsyot2vltx.png",
+      "role": "projects",
+      "folder": "argon-portfolio/projects",
+      "storage": "cloudinary",
+      "alt": "AI Chat Assistant",
+      "createdAt": "2026-12-02T10:37:55.982Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg-4da255495f",
+      "createdAt": "2026-12-03T06:10:01.328Z",
+      "email": "rohit@gmail.com",
+      "message": "Dear Ayush Prajapati,\n\nI would like to hire you.\n\nBest regards,\nRohit Prajapati",
+      "name": "Rohit Prajapati",
+      "status": "read",
+      "subject": "hiring",
+      "updatedAt": "2026-12-03T12:41:32.703Z"
+    }
+  ],
   "settings": {
-    "siteName": "Ayush Prajapati",
+    "siteName": "AYUSH  PRAJAPATI",
     "siteTitle": "Ayush Prajapati — Full-Stack Developer Portfolio",
     "seoTitle": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
     "seoDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.",
@@ -653,63 +793,84 @@
     "contactEmail": "ayushprajapati9669@gmail.com",
     "contactPhone": "(+91) 9669802554",
     "contactNote": "",
-    "copyrightText": "© 2026 Ayush Prajapati. All rights reserved.",
-    "accentColor": "#10b981",
+    "copyrightText": "© 2026 AYUSH  PRAJAPATI. All rights reserved.",
+    "accentColor": "#f43f5e",
     "themeMode": "dark",
-    "bgBase": "#000000",
-    "bgSurface": "#0a0a0f",
-    "glowIntensity": "subtle",
+    "bgBase": "#0a0d14",
+    "bgSurface": "#121826",
+    "glowIntensity": "medium",
     "maintenanceMode": false,
     "particlesEnabled": true,
+    "showLeetCodeCard": false,
     "robotsIndex": "index, follow",
-    "updatedAt": "2026-11-20T19:02:39.468Z",
+    "updatedAt": "2026-12-03T13:06:31.375Z",
     "fontHeading": "'Plus Jakarta Sans', sans-serif",
-    "fontBody": "'Inter', sans-serif",
+    "fontBody": "'Plus Jakarta Sans', sans-serif",
     "seoKeywords": "Ayush Prajapati, Full-Stack Developer, MERN Stack, React.js, Node.js, SISTec Bhopal, Software Engineer, Portfolio",
     "author": "Ayush Prajapati",
+    "createdAt": "2026-10-18T15:13:45.375Z",
     "cloudinaryCloudName": "",
     "cloudinaryUploadPreset": "",
-    "createdAt": "2026-10-18T15:13:45.375Z"
+    "adminWorkspace": {
+      "milestoneTrash": [],
+      "milestoneActivityLogs": [],
+      "milestoneTemplates": [],
+      "heroMediaLibrary": []
+    }
   },
   "users": [
     {
       "username": "ayushprajapati9669@gmail.com",
       "createdAt": "2026-10-31T08:52:17.811Z",
       "id": "usr-1d2682326313",
-      "lastLoginAt": "2026-11-20T19:02:38.715Z",
-      "passwordHash": "scrypt$16384$8$1$4239cdd5ea09a3af47a1ef70e7251af9$a879a3326e425702bfceff0e6670507b88b6bf5e0db1daed20ac3c15adf277ad33fad93c85fd3e8afdbbe88859afba4b254129a99d4137ee3770075f29dd77d6",
+      "lastLoginAt": "2026-12-03T07:01:38.846Z",
+      "passwordHash": "scrypt$16384$8$1$39d14b33c5ed2263252506d774c08e80$15924c28cbff1e48a4a7176f2c4f4dd2816921b751165ad198ce21d836b6aedcae98bcfdb9cc529ea850da4799b11e13e74daba72d8570de5e40a95f0c38326b",
       "role": "admin",
-      "updatedAt": "2026-11-20T19:02:39.337Z"
+      "updatedAt": "2026-12-03T12:41:32.912Z"
     },
     {
       "username": "ayush",
-      "createdAt": "2026-10-31T08:52:17.838Z",
+      "createdAt": "2026-12-02T09:51:43.742Z",
       "id": "usr-24ebcb8842aa",
-      "lastLoginAt": "2026-11-14T18:09:37.910Z",
+      "lastLoginAt": "2026-12-03T13:06:03.064Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-11-20T19:02:39.337Z"
+      "updatedAt": "2026-12-03T12:41:32.912Z"
     },
     {
-      "createdAt": "2026-11-05T12:05:07.107Z",
+      "username": "admin",
+      "createdAt": "2026-12-02T09:51:43.742Z",
       "id": "usr-efjufiyw",
       "lastLoginAt": "2026-11-15T04:40:09.843Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-11-20T19:02:39.337Z",
-      "username": "admin"
+      "updatedAt": "2026-12-03T12:41:32.912Z"
     },
     {
-      "createdAt": "2026-11-05T12:05:07.107Z",
+      "username": "Ayush7162",
+      "createdAt": "2026-12-02T09:51:43.742Z",
       "id": "usr-zsn88oye",
       "lastLoginAt": null,
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-11-20T19:02:39.337Z",
-      "username": "Ayush7162"
+      "updatedAt": "2026-12-03T12:41:32.912Z"
     }
   ],
-  "resumes": [],
+  "resumes": [
+    {
+      "id": "res-1796228791095",
+      "createdAt": "2026-12-02T16:26:31.118Z",
+      "fileName": "Ayush_Prajapati_Resume.pdf",
+      "fileType": "application/pdf",
+      "fileUrl": "/images/Ayush_Prajapati_Resume.pdf",
+      "isActive": true,
+      "sizeBytes": 0,
+      "title": "Ayush Prajapati - Official Resume",
+      "updatedAt": "2026-12-03T12:41:32.703Z",
+      "uploadedAt": "2026-12-03T13:05:28.855Z",
+      "versionLabel": "Primary Resume"
+    }
+  ],
   "uiLabels": {
     "homeProjectsEyebrow": "03 · LIVE DEPLOYED PROJECTS",
     "homeProjectsHeading": "Featured Full-Stack Applications",
@@ -731,22 +892,31 @@
     "particleToggleOff": "Particle FX",
     "particleToggleOn": "Photo View",
     "homeIntroEyebrow": "01 · ABOUT & EDUCATION",
-    "homeIntroHeading": "Full-Stack MERN Developer & B.Tech CSE Undergraduate at SISTec, Bhopal.",
+    "homeIntroHeading": "Technology is the starting point. *People are the point.*",
     "homeProjectsCta": "View All Projects",
     "homeSkillsEyebrow": "02 · TECHNICAL CAPABILITIES",
-    "homeSkillsHeading": "Interactive Skills & Tech Stack",
+    "homeSkillsHeading": "Skills & *Tech Stack*",
     "homeSkillsCta": "Open Full Skills View",
-    "homeCertsEyebrow": "04 · VERIFIED CREDENTIALS",
-    "homeCertsHeading": "Certifications & Achievements",
+    "homeCertsEyebrow": "04 · VERIFIED E2E HONORS",
+    "homeCertsHeading": "Accredited *certificate*",
     "homeCertsCta": "View Certificates",
     "homeJourneyEyebrow": "05 · EDUCATION & ACADEMIC PROJECTS",
     "homeJourneyHeading": "Academic Qualifications & Project Highlights",
     "homeBannerEyebrow": "OPEN FOR INTERNSHIPS & FULL-STACK ROLES",
     "homeBannerHeading": "Looking for a dedicated Full-Stack MERN Developer?",
-    "homeBannerSubtext": "Reach out at ayushprajapati9669@gmail.com or (+91) 9669802554 to discuss collaborations, internships, or engineering roles.",
     "confirmEyebrow": "Confirm Action",
     "confirmCancel": "Cancel",
     "confirmAction": "Confirm",
-    "navJourney": "Journey"
+    "navJourney": "Journey",
+    "homeCertificatesEyebrow": "04 · VERIFIED E2E HONORS",
+    "homeCertificatesHeading": "Accredited *certificate*",
+    "journeyEyebrow": "05 · TRACK RECORD & MILESTONES",
+    "journeyHeading": "Milestones & *Achievements*",
+    "journeyDescription": "Verified engineering milestones track record, and algorithmic problem-solving progression across my undergraduate journey.",
+    "projectsDescription": "A collection of full-stack web applications, interactive dashboards, and AI-powered tools I've designed, built, and deployed.",
+    "skillsDescription": "A complete overview of my technical proficiencies across frontend, backend, databases, programming languages, and developer tools.",
+    "certificatesDescription": "Accredited certifications and professional credentials earned across software engineering, cloud computing, and full-stack web development.",
+    "contactReachBadge": "open for full stack internship",
+    "contactReachDesc": "Available for freelance web engineering, custom MERN products, and technical consulting."
   }
 }

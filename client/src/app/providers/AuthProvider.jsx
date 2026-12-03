@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { SESSION_KEY } from '../../services/defaultPortfolioState';
-import { apiRequest, setCsrfToken } from '../../services/api';
+import { apiRequest, setCsrfToken, refreshSessionFromServer } from '../../services/api';
 import { usePortfolio } from './ThemeProvider';
 
 const AuthContext = createContext(null);
@@ -23,6 +23,59 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
+
+  // Synchronize live CSRF token & cookie session on mount, tab changes, and focus
+  useEffect(() => {
+    let active = true;
+
+    const syncAuthSession = async () => {
+      const csrf = await refreshSessionFromServer();
+      if (!active) return;
+      if (csrf) {
+        try {
+          const raw = sessionStorage.getItem(SESSION_KEY);
+          if (raw) setSession(JSON.parse(raw));
+        } catch (_e) {}
+      }
+    };
+
+    syncAuthSession();
+
+    const handleUpdated = (e) => {
+      if (e.detail?.session) {
+        setSession(e.detail.session);
+      }
+    };
+
+    const handleExpired = () => {
+      setSession(null);
+      setCsrfToken(null);
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch (_e) {}
+    };
+
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('argon_portfolio_channel');
+        bc.onmessage = (event) => {
+          if (event.data?.type === 'AUTH_SESSION_UPDATED') {
+            refreshSessionFromServer();
+          }
+        };
+      } catch (_e) {}
+    }
+
+    window.addEventListener('argon-auth-updated', handleUpdated);
+    window.addEventListener('argon-auth-expired', handleExpired);
+    return () => {
+      active = false;
+      if (bc) bc.close();
+      window.removeEventListener('argon-auth-updated', handleUpdated);
+      window.removeEventListener('argon-auth-expired', handleExpired);
+    };
+  }, []);
 
   const loginAdmin = useCallback(async (usernameInput, passwordInput) => {
     let response;
@@ -49,12 +102,33 @@ export function AuthProvider({ children }) {
     } catch (_e) {
       // Ignore storage error
     }
-    updateAppState((prev) => ({
-      ...prev
-    }), csrfToken);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('argon_portfolio_channel');
+        bc.postMessage({ type: 'AUTH_SESSION_UPDATED', timestamp: Date.now() });
+        bc.close();
+      }
+    } catch (_e) {}
+    try {
+      const adminRes = await apiRequest('/api/admin/bootstrap');
+      if (adminRes && adminRes.profile) {
+        updateAppState(() => ({
+          profile: adminRes.profile,
+          projects: adminRes.projects || [],
+          skills: adminRes.skills || [],
+          certificates: adminRes.certificates || [],
+          resumes: adminRes.resumes || [],
+          messages: adminRes.messages || [],
+          settings: adminRes.settings || {},
+          uiLabels: adminRes.uiLabels || {}
+        }));
+      }
+    } catch (_err) {
+      // Fallback: let Admin mount refresh
+    }
     showToast('Welcome back, Ayush! Signed in to Admin CMS.');
     return { ok: true };
-  }, [showToast]);
+  }, [showToast, updateAppState]);
 
   const logoutAdmin = useCallback(async () => {
     try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_err) {}
@@ -65,6 +139,13 @@ export function AuthProvider({ children }) {
     } catch (_e) {
       // Ignore storage error
     }
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('argon_portfolio_channel');
+        bc.postMessage({ type: 'AUTH_SESSION_UPDATED', timestamp: Date.now() });
+        bc.close();
+      }
+    } catch (_e) {}
     showToast('Signed out of Admin CMS.');
   }, [showToast]);
 

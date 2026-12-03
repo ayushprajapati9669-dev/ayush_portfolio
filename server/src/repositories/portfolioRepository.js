@@ -2,6 +2,74 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { INITIAL_SEED_DATA } = require('../models/seedData');
+const {
+  sanitizeParticleSlides,
+  DEFAULT_HOME_INTRO_HEADING,
+  LEGACY_HOME_INTRO_HEADING,
+  DEFAULT_SKILLS_HEADING,
+  LEGACY_SKILLS_HEADING,
+  sanitizeUiLabelsPatch
+} = require('../validators/portfolioValidators');
+
+function stripObsoleteProfileFields(profile) {
+  if (!profile || typeof profile !== 'object') return false;
+  let removed = false;
+  for (const key of ['footerTagline', 'headerSubtitle', 'heroDescription']) {
+    if (Object.prototype.hasOwnProperty.call(profile, key)) {
+      delete profile[key];
+      removed = true;
+    }
+  }
+  if (profile.education && typeof profile.education === 'object' && Object.prototype.hasOwnProperty.call(profile.education, 'stage')) {
+    delete profile.education.stage;
+    removed = true;
+  }
+  for (const key of ['headline', 'supportingHeadline']) {
+    if (typeof profile[key] === 'string') {
+      const m = profile[key].trim().match(/^(.*?)(?:\r?\n+|\s*([.!?]+)\s*)that[’']s\s+[^\r\n.!?]*[.!?]?\s*$/i);
+      if (m && (m[1] || '').trim()) {
+        const before = m[1].trim();
+        const punct = m[2] || '';
+        const cleaned = punct && !/[.!?]$/.test(before) ? `${before}${punct[0]}` : before;
+        if (cleaned !== profile[key]) {
+          profile[key] = cleaned;
+          removed = true;
+        }
+      }
+    }
+  }
+  return removed;
+}
+
+function stripObsoleteUiLabels(uiLabels) {
+  if (!uiLabels || typeof uiLabels !== 'object') return false;
+  let mutated = false;
+  if (Object.prototype.hasOwnProperty.call(uiLabels, 'homeBannerSubtext')) {
+    delete uiLabels.homeBannerSubtext;
+    mutated = true;
+  }
+  if (uiLabels.homeIntroHeading === LEGACY_HOME_INTRO_HEADING) {
+    uiLabels.homeIntroHeading = DEFAULT_HOME_INTRO_HEADING;
+    mutated = true;
+  }
+  if (uiLabels.homeSkillsHeading === LEGACY_SKILLS_HEADING) {
+    uiLabels.homeSkillsHeading = DEFAULT_SKILLS_HEADING;
+    mutated = true;
+  }
+  return mutated;
+}
+
+function stripObsoleteSettingsCopy(settings) {
+  if (!settings || typeof settings !== 'object') return false;
+  if (
+    typeof settings.contactNote === 'string' &&
+    /validated on the server|persisted directly to the portfolio database|review in the Admin CMS/i.test(settings.contactNote)
+  ) {
+    settings.contactNote = '';
+    return true;
+  }
+  return false;
+}
 
 class PortfolioDataStore {
   constructor(dataFilePath, uploadsDir) {
@@ -58,11 +126,11 @@ class PortfolioDataStore {
         const raw = fs.readFileSync(this.dataFilePath, 'utf8');
         this.state = JSON.parse(raw);
         let mutated = false;
-        // Optimization: purge heavy base64 strings from projects & certificates to achieve 99% Lighthouse performance
+        // Optimization: persist heavy base64 strings as /uploads/ files rather than overwriting user uploads
         if (Array.isArray(this.state.projects)) {
           this.state.projects.forEach(p => {
             if (p.thumbnailUrl && p.thumbnailUrl.startsWith('data:image')) {
-              p.thumbnailUrl = '/images/airbnb-clone-preview.jpg';
+              p.thumbnailUrl = this._saveBase64ToUploads(p.thumbnailUrl, 'project_thumb');
               mutated = true;
             }
           });
@@ -70,7 +138,7 @@ class PortfolioDataStore {
         if (Array.isArray(this.state.certificates)) {
           this.state.certificates.forEach(c => {
             if (c.imageUrl && c.imageUrl.startsWith('data:image')) {
-              c.imageUrl = '/images/apna-college-delta-certificate.jpg';
+              c.imageUrl = this._saveBase64ToUploads(c.imageUrl, 'cert_img');
               mutated = true;
             }
           });
@@ -88,7 +156,12 @@ class PortfolioDataStore {
             mutated = true;
           }
           if (typeof this.state.profile.resumeUrl === 'string' && this.state.profile.resumeUrl.startsWith('data:application/pdf')) {
-            this.state.profile.resumeUrl = '/images/Ayush_Prajapati_Resume.pdf';
+            this.state.profile.resumeUrl = this._saveBase64ToUploads(this.state.profile.resumeUrl, 'resume');
+            mutated = true;
+          }
+          const normalizedSlides = sanitizeParticleSlides(this.state.profile.particleSlides, { fallbackToDefault: true }).slides;
+          if (JSON.stringify(this.state.profile.particleSlides) !== JSON.stringify(normalizedSlides)) {
+            this.state.profile.particleSlides = normalizedSlides;
             mutated = true;
           }
         }
@@ -128,6 +201,15 @@ class PortfolioDataStore {
         }
         if (this.state.settings && this.state.settings.mongodbUri) {
           delete this.state.settings.mongodbUri;
+          mutated = true;
+        }
+        if (stripObsoleteProfileFields(this.state.profile)) {
+          mutated = true;
+        }
+        if (stripObsoleteUiLabels(this.state.uiLabels)) {
+          mutated = true;
+        }
+        if (stripObsoleteSettingsCopy(this.state.settings)) {
           mutated = true;
         }
         if (mutated) {
@@ -224,8 +306,55 @@ class PortfolioDataStore {
     return JSON.parse(JSON.stringify(this.state.profile));
   }
 
+  _syncBrandNameToSettings(newName, prevNames = [], explicitSiteName = undefined, explicitCopyright = undefined) {
+    if (!newName || typeof newName !== 'string') return;
+    const cleanNew = newName.trim();
+    if (!cleanNew) return;
+    const normalizedPrev = new Set(
+      prevNames.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim().toLowerCase())
+    );
+    const currentSettings = this.state.settings || {};
+    const nextSettings = { ...currentSettings };
+    let changed = false;
+
+    const currentSiteName = (currentSettings.siteName || '').trim();
+    if (
+      explicitSiteName === undefined &&
+      (!currentSiteName || normalizedPrev.has(currentSiteName.toLowerCase()))
+    ) {
+      if (currentSiteName !== cleanNew) {
+        nextSettings.siteName = cleanNew;
+        changed = true;
+      }
+    }
+
+    const currentCopyright = (currentSettings.copyrightText || '').trim();
+    if (explicitCopyright === undefined && currentCopyright) {
+      const match = currentCopyright.match(/^©\s*(\d{4})\s+(.+?)\.\s*All rights reserved\.?$/i);
+      if (match && normalizedPrev.has(match[2].trim().toLowerCase())) {
+        const updatedCopyright = `© ${match[1]} ${cleanNew}. All rights reserved.`;
+        if (currentCopyright !== updatedCopyright) {
+          nextSettings.copyrightText = updatedCopyright;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      this.state.settings = nextSettings;
+    }
+  }
+
   updateProfile(patch) {
+    const prevProfileName = this.state.profile?.name;
+    const prevDisplayName = this.state.profile?.displayName;
     const cleanedPatch = { ...patch };
+    stripObsoleteProfileFields(cleanedPatch);
+    if (cleanedPatch.displayName && cleanedPatch.name === undefined) {
+      cleanedPatch.name = cleanedPatch.displayName;
+    } else if (cleanedPatch.name && cleanedPatch.displayName === undefined) {
+      cleanedPatch.displayName = cleanedPatch.name;
+    }
     if (cleanedPatch.photoUrl && typeof cleanedPatch.photoUrl === 'string' && cleanedPatch.photoUrl.startsWith('data:image/')) {
       cleanedPatch.photoUrl = this._saveBase64ToUploads(cleanedPatch.photoUrl, 'hero_portrait');
     }
@@ -248,6 +377,9 @@ class PortfolioDataStore {
     } else if (cleanedPatch.portrait?.url && !cleanedPatch.photoUrl) {
       cleanedPatch.photoUrl = cleanedPatch.portrait.url;
     }
+    if (cleanedPatch.particleSlides !== undefined) {
+      cleanedPatch.particleSlides = sanitizeParticleSlides(cleanedPatch.particleSlides, { fallbackToDefault: true }).slides;
+    }
 
     this.state.profile = {
       ...this.state.profile,
@@ -266,6 +398,38 @@ class PortfolioDataStore {
       },
       updatedAt: new Date().toISOString()
     };
+    stripObsoleteProfileFields(this.state.profile);
+    if (cleanedPatch.resumeUrl && typeof cleanedPatch.resumeUrl === 'string') {
+      const cleanName = cleanedPatch.resumeUrl.split('/').pop()?.split('?')[0] || 'Ayush_Prajapati_Resume.pdf';
+      const existingResumes = Array.isArray(this.state.resumes) ? this.state.resumes : [];
+      if (existingResumes.length === 0) {
+        this.state.resumes = [{
+          id: `res-${Date.now()}`,
+          versionLabel: 'Primary Resume',
+          fileName: cleanName,
+          fileUrl: cleanedPatch.resumeUrl,
+          isActive: true,
+          uploadedAt: new Date().toISOString()
+        }];
+      } else {
+        const hasActive = existingResumes.some((r) => r.isActive);
+        this.state.resumes = existingResumes.map((r, idx) =>
+          (r.isActive || (!hasActive && idx === 0))
+            ? { ...r, fileUrl: cleanedPatch.resumeUrl, fileName: cleanName, isActive: true, uploadedAt: new Date().toISOString() }
+            : r
+        );
+      }
+    }
+    const effectiveName = cleanedPatch.displayName || cleanedPatch.name;
+    if (effectiveName) {
+      this._syncBrandNameToSettings(effectiveName, [prevDisplayName, prevProfileName, 'Ayush Prajapati']);
+    }
+    if (cleanedPatch.email) {
+      this.state.settings = { ...(this.state.settings || {}), contactEmail: cleanedPatch.email };
+    }
+    if (cleanedPatch.phone) {
+      this.state.settings = { ...(this.state.settings || {}), contactPhone: cleanedPatch.phone };
+    }
     this._persist();
     return this.getProfile();
   }
@@ -340,6 +504,46 @@ class PortfolioDataStore {
     return JSON.parse(JSON.stringify(newProj));
   }
 
+  _normalizeProjectMedia(proj) {
+    if (!proj || typeof proj !== 'object') return proj;
+    const updatedProj = { ...proj };
+    if (updatedProj.thumbnail && typeof updatedProj.thumbnail === 'string' && updatedProj.thumbnail.startsWith('data:image/')) {
+      updatedProj.thumbnail = this._saveBase64ToUploads(updatedProj.thumbnail, 'project_thumb');
+    }
+    if (updatedProj.thumbnailUrl && typeof updatedProj.thumbnailUrl === 'string' && updatedProj.thumbnailUrl.startsWith('data:image/')) {
+      updatedProj.thumbnailUrl = this._saveBase64ToUploads(updatedProj.thumbnailUrl, 'project_thumb');
+    }
+    if (Array.isArray(updatedProj.galleryImages)) {
+      updatedProj.galleryImages = updatedProj.galleryImages.map((img) =>
+        typeof img === 'string' && img.startsWith('data:image/')
+          ? this._saveBase64ToUploads(img, 'project_gallery')
+          : img
+      );
+    }
+    if (updatedProj.caseStudy && typeof updatedProj.caseStudy === 'object') {
+      const cs = { ...updatedProj.caseStudy };
+      if (typeof cs.architectureDiagramUrl === 'string' && cs.architectureDiagramUrl.startsWith('data:image/')) {
+        cs.architectureDiagramUrl = this._saveBase64ToUploads(cs.architectureDiagramUrl, 'project_arch');
+      }
+      if (Array.isArray(cs.beforeScreenshots)) {
+        cs.beforeScreenshots = cs.beforeScreenshots.map((img) =>
+          typeof img === 'string' && img.startsWith('data:image/')
+            ? this._saveBase64ToUploads(img, 'project_before')
+            : img
+        );
+      }
+      if (Array.isArray(cs.afterScreenshots)) {
+        cs.afterScreenshots = cs.afterScreenshots.map((img) =>
+          typeof img === 'string' && img.startsWith('data:image/')
+            ? this._saveBase64ToUploads(img, 'project_after')
+            : img
+        );
+      }
+      updatedProj.caseStudy = cs;
+    }
+    return updatedProj;
+  }
+
   updateProject(id, patch) {
     const idx = (this.state.projects || []).findIndex(p => p.id === id);
     if (idx === -1) return null;
@@ -349,10 +553,7 @@ class PortfolioDataStore {
       throw err;
     }
     const current = this.state.projects[idx];
-    let cleanedPatch = { ...patch };
-    if (cleanedPatch.thumbnail && typeof cleanedPatch.thumbnail === 'string' && cleanedPatch.thumbnail.startsWith('data:image/')) {
-      cleanedPatch.thumbnail = this._saveBase64ToUploads(cleanedPatch.thumbnail, 'project_thumb');
-    }
+    const cleanedPatch = this._normalizeProjectMedia({ ...patch });
     const updated = {
       ...current,
       ...cleanedPatch,
@@ -607,6 +808,7 @@ class PortfolioDataStore {
       'fontBody',
       'glowIntensity',
       'particlesEnabled',
+      'showLeetCodeCard',
       'contactEmail',
       'contactPhone',
       'contactNote',
@@ -626,11 +828,13 @@ class PortfolioDataStore {
   updateSettings(patch) {
     const cleanedPatch = { ...patch };
     delete cleanedPatch.mongodbUri;
+    stripObsoleteSettingsCopy(cleanedPatch);
     this.state.settings = {
       ...this.state.settings,
       ...cleanedPatch,
       updatedAt: new Date().toISOString()
     };
+    stripObsoleteSettingsCopy(this.state.settings);
     if (this.state.settings.mongodbUri) delete this.state.settings.mongodbUri;
     this._persist();
     return this.getSettings();
@@ -690,8 +894,40 @@ class PortfolioDataStore {
 
   // Full state sync (used by v4 Admin CMS sync)
   syncPortfolioState(payload) {
+    const prevProfileEmail = this.state.profile?.email;
+    const prevProfilePhone = this.state.profile?.phone;
+    const prevDisplayName = this.state.profile?.displayName;
+    const prevProfileName = this.state.profile?.name;
+    const prevSiteName = this.state.settings?.siteName;
+    const prevCopyrightText = this.state.settings?.copyrightText;
+    const prevContactEmail = this.state.settings?.contactEmail;
+    const prevContactPhone = this.state.settings?.contactPhone;
+
+    if (payload.settings && typeof payload.settings === 'object') {
+      const cleanedSettings = { ...payload.settings };
+      delete cleanedSettings.mongodbUri;
+      if (cleanedSettings.showLeetCodeCard !== undefined) {
+        cleanedSettings.showLeetCodeCard = Boolean(cleanedSettings.showLeetCodeCard);
+      }
+      stripObsoleteSettingsCopy(cleanedSettings);
+      this.state.settings = { ...this.state.settings, ...cleanedSettings };
+      stripObsoleteSettingsCopy(this.state.settings);
+      if (this.state.settings.mongodbUri) delete this.state.settings.mongodbUri;
+    }
+
     if (payload.profile && typeof payload.profile === 'object') {
       const pCopy = { ...payload.profile };
+      stripObsoleteProfileFields(pCopy);
+      for (const field of ['displayName', 'name', 'email', 'phone', 'location', 'monogram']) {
+        if (typeof pCopy[field] === 'string') {
+          pCopy[field] = pCopy[field].trim();
+        }
+      }
+      if (pCopy.displayName && pCopy.displayName !== prevDisplayName && (!pCopy.name || pCopy.name === prevProfileName)) {
+        pCopy.name = pCopy.displayName;
+      } else if (pCopy.name && pCopy.name !== prevProfileName && (!pCopy.displayName || pCopy.displayName === prevDisplayName)) {
+        pCopy.displayName = pCopy.name;
+      }
       if (pCopy.photoUrl && typeof pCopy.photoUrl === 'string' && pCopy.photoUrl.startsWith('data:image/')) {
         pCopy.photoUrl = this._saveBase64ToUploads(pCopy.photoUrl, 'hero_portrait');
       }
@@ -721,17 +957,37 @@ class PortfolioDataStore {
       if (pCopy.portrait && isLegacyCeiling(pCopy.portrait.url)) {
         pCopy.portrait = { ...pCopy.portrait, url: '/uploads/hero_cutout_1794562459704_847.webp', isTemporaryStandIn: false };
       }
+      if (pCopy.particleSlides !== undefined) {
+        pCopy.particleSlides = sanitizeParticleSlides(pCopy.particleSlides, { fallbackToDefault: true }).slides;
+      }
+
       this.state.profile = { ...this.state.profile, ...pCopy };
+      if (!Array.isArray(this.state.profile.particleSlides) || this.state.profile.particleSlides.length === 0) {
+        this.state.profile.particleSlides = sanitizeParticleSlides(null, { fallbackToDefault: true }).slides;
+      }
+      stripObsoleteProfileFields(this.state.profile);
+
+      const effectiveName = pCopy.displayName || pCopy.name;
+      if (effectiveName && (effectiveName !== prevDisplayName || effectiveName !== prevProfileName)) {
+        const siteNameUnchanged = !payload.settings || payload.settings.siteName === prevSiteName;
+        const copyrightUnchanged = !payload.settings || payload.settings.copyrightText === prevCopyrightText;
+        this._syncBrandNameToSettings(
+          effectiveName,
+          [prevDisplayName, prevProfileName, 'Ayush Prajapati'],
+          siteNameUnchanged ? undefined : payload.settings?.siteName,
+          copyrightUnchanged ? undefined : payload.settings?.copyrightText
+        );
+      }
+
+      if (pCopy.email && pCopy.email !== prevProfileEmail && (!payload.settings || payload.settings.contactEmail === prevContactEmail)) {
+        this.state.settings = { ...(this.state.settings || {}), contactEmail: pCopy.email };
+      }
+      if (pCopy.phone && pCopy.phone !== prevProfilePhone && (!payload.settings || payload.settings.contactPhone === prevContactPhone)) {
+        this.state.settings = { ...(this.state.settings || {}), contactPhone: pCopy.phone };
+      }
     }
     if (Array.isArray(payload.projects)) {
-      this.state.projects = payload.projects.map((proj) => {
-        if (!proj || typeof proj !== 'object') return proj;
-        let updatedProj = { ...proj };
-        if (updatedProj.thumbnail && typeof updatedProj.thumbnail === 'string' && updatedProj.thumbnail.startsWith('data:image/')) {
-          updatedProj.thumbnail = this._saveBase64ToUploads(updatedProj.thumbnail, 'project_thumb');
-        }
-        return updatedProj;
-      });
+      this.state.projects = payload.projects.map((proj) => this._normalizeProjectMedia(proj));
     }
     if (Array.isArray(payload.skills)) {
       this.state.skills = payload.skills;
@@ -759,14 +1015,10 @@ class PortfolioDataStore {
     if (Array.isArray(payload.messages)) {
       this.state.messages = payload.messages;
     }
-    if (payload.settings && typeof payload.settings === 'object') {
-      const cleanedSettings = { ...payload.settings };
-      delete cleanedSettings.mongodbUri;
-      this.state.settings = { ...this.state.settings, ...cleanedSettings };
-      if (this.state.settings.mongodbUri) delete this.state.settings.mongodbUri;
-    }
     if (payload.uiLabels && typeof payload.uiLabels === 'object') {
-      this.state.uiLabels = { ...(this.state.uiLabels || {}), ...payload.uiLabels };
+      const cleanPatch = sanitizeUiLabelsPatch(payload.uiLabels);
+      this.state.uiLabels = { ...(this.state.uiLabels || {}), ...cleanPatch };
+      stripObsoleteUiLabels(this.state.uiLabels);
     }
     this._persist();
     return {
@@ -775,6 +1027,7 @@ class PortfolioDataStore {
       skills: this.getSkills(),
       certificates: this.getCertificates(),
       resumes: this.getResumes(),
+      messages: this.getMessagesAdmin(),
       settings: this.getSettings(),
       uiLabels: this.state.uiLabels || {}
     };
@@ -815,4 +1068,9 @@ class PortfolioDataStore {
   }
 }
 
-module.exports = { PortfolioDataStore };
+module.exports = {
+  PortfolioDataStore,
+  stripObsoleteProfileFields,
+  stripObsoleteUiLabels,
+  stripObsoleteSettingsCopy
+};

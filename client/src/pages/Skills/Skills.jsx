@@ -5,6 +5,13 @@ import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { SEO } from '../../components/SEO';
 import { personSchema } from '../../utils/seo';
+import {
+  formatEditorialString,
+  DEFAULT_SKILLS_EYEBROW,
+  DEFAULT_SKILLS_HEADING,
+  DEFAULT_SKILLS_DESCRIPTION,
+  resolveSkillsHeading
+} from '../../utils/editorialText';
 
 export function SkillsPage() {
   const { appState } = usePortfolio();
@@ -17,7 +24,7 @@ export function SkillsPage() {
     <main className="skills-page min-h-screen" ref={containerRef}>
       <SEO
         title="Skills & Tech Stack"
-        description="Ayush Prajapati's comprehensive technical stack, architectural proficiencies, and software competencies across frontend, backend, databases, languages, and developer tools."
+        description={`${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}'s comprehensive technical stack, architectural proficiencies, and software competencies across frontend, backend, databases, languages, and developer tools.`}
         schema={personSchema(appState.profile, { knowsAbout: allSkillNames.length > 0 ? allSkillNames : undefined })}
       />
       
@@ -29,7 +36,7 @@ export function SkillsPage() {
           mode="scramble"
           scrambleDuration={20}
         >
-          {(ui.homeSkillsEyebrow || '02 · TECHNICAL CAPABILITIES').replace(/^03\b/, '02')}
+          {(ui.homeSkillsEyebrow || DEFAULT_SKILLS_EYEBROW).replace(/^03\b/, '02')}
         </ScrollWriteText>
         <ScrollWriteText
           as="h1"
@@ -38,7 +45,7 @@ export function SkillsPage() {
           stagger={0.04}
           highlightWords={['Tech', 'Stack']}
         >
-          Skills & *Tech Stack*
+          {formatEditorialString(resolveSkillsHeading(ui.homeSkillsHeading), DEFAULT_SKILLS_HEADING)}
         </ScrollWriteText>
         <ScrollWriteText
           as="p"
@@ -46,7 +53,7 @@ export function SkillsPage() {
           mode="words"
           stagger={0.02}
         >
-          A complete overview of my technical proficiencies across frontend, backend, databases, programming languages, and developer tools.
+          {ui.skillsDescription || DEFAULT_SKILLS_DESCRIPTION}
         </ScrollWriteText>
       </div>
 

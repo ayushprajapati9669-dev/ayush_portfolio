@@ -74,9 +74,10 @@ function createPortfolioServer(customOptions = {}) {
   const store = new PortfolioDataStore(dbPath, config.uploadsDir);
   const loginLimiter = new MemoryRateLimiter(config.loginWindowMs, config.loginMaxAttempts);
   const contactLimiter = new MemoryRateLimiter(config.contactWindowMs, config.contactMaxAttempts);
+  const aiPublicLimiter = new MemoryRateLimiter(config.aiWindowMs, config.aiMaxAttempts);
 
   const controllers = {
-    publicController: createPublicController({ store, contactLimiter }),
+    publicController: createPublicController({ store, contactLimiter, aiPublicLimiter, config }),
     authController: createAuthController({ store, config, loginLimiter }),
     adminController: createAdminController({ store, config })
   };
@@ -146,15 +147,17 @@ function createPortfolioServer(customOptions = {}) {
 
             if (isCrawler) {
               const liveSettings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
-              let title = liveSettings.seoTitle || liveSettings.ogTitle || liveSettings.siteTitle || 'Ayush Prajapati | Full-Stack & Systems Engineer';
-              let description = liveSettings.seoDescription || liveSettings.ogDescription || 'Portfolio of Ayush Prajapati: Full-Stack Developer specializing in MERN, Cloud & AI Systems.';
+              const liveProfile = typeof store.getProfile === 'function' ? (store.getProfile() || {}) : {};
+              const brandAuthor = liveProfile.displayName || liveProfile.name || liveSettings.siteName || 'Ayush Prajapati';
+              let title = liveSettings.seoTitle || liveSettings.ogTitle || liveSettings.siteTitle || `${brandAuthor} | Full-Stack & Systems Engineer`;
+              let description = liveSettings.seoDescription || liveSettings.ogDescription || `Portfolio of ${brandAuthor}: Full-Stack Developer specializing in MERN, Cloud & AI Systems.`;
               let image = liveSettings.ogImage || '/images/ayush-hero-portrait.jpg';
 
               if (pathname.startsWith('/projects/')) {
                 const slug = pathname.replace(/^\/projects\//, '').split('/')[0];
                 const project = store.getPublicProjectBySlug(slug);
                 if (project) {
-                  title = `${project.title} | Ayush Prajapati Portfolio`;
+                  title = `${project.title} | ${brandAuthor} Portfolio`;
                   description = project.shortDescription || project.summary || description;
                   image = project.coverImage || project.thumbnail || image;
                 }

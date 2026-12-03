@@ -188,7 +188,7 @@ function MaintenanceBanner() {
     >
       <i className="fa-solid fa-triangle-exclamation text-amber-400" />
       <span>
-        <strong>Scheduled Maintenance Mode:</strong> Content updates and sandbox optimizations are in progress. Direct inquiries remain active at {appState.settings?.contactEmail || appState.profile?.email || 'ayushprajapati9669@gmail.com'}.
+        <strong>Scheduled Maintenance Mode:</strong> Portfolio updates are currently in progress. Direct inquiries remain active at {appState.settings?.contactEmail || appState.profile?.email || 'ayushprajapati9669@gmail.com'}.
       </span>
     </div>
   );

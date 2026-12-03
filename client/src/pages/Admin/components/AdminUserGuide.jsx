@@ -46,15 +46,15 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
 
   const tocItems = [
     { id: 'overview', label: '1. System Overview', icon: 'fa-cubes' },
-    { id: 'profile', label: '2. Managing Profile & Identity', icon: 'fa-user-gear' },
+    { id: 'profile', label: '2. About, Contact & Resume', icon: 'fa-user-gear' },
     { id: 'resume', label: '3. Official Resume / CV Upload', icon: 'fa-file-pdf' },
-    { id: 'hero', label: '4. Hero Portrait & Canvas', icon: 'fa-image' },
+    { id: 'hero', label: '4. Home Hero & Portrait', icon: 'fa-image' },
     { id: 'projects', label: '5. Projects (3-Step Wizard)', icon: 'fa-folder' },
     { id: 'certificates', label: '6. Certificates & Credentials', icon: 'fa-certificate' },
-    { id: 'skills', label: '7. Technical Skills & Categories', icon: 'fa-code' },
-    { id: 'journey', label: '8. Milestones Roadmap Studio', icon: 'fa-flag' },
-    { id: 'messages', label: '9. Recruiter Messages Inbox', icon: 'fa-envelope' },
-    { id: 'security', label: '10. Security & Credentials', icon: 'fa-lock' }
+    { id: 'skills', label: '7. Skills & Tech Stack', icon: 'fa-code' },
+    { id: 'journey', label: '8. Career Milestones', icon: 'fa-flag' },
+    { id: 'messages', label: '9. Inbox & Inquiries', icon: 'fa-envelope' },
+    { id: 'security', label: '10. Security & Password', icon: 'fa-lock' }
   ];
 
   const filteredToc = tocItems.filter(item =>
@@ -66,12 +66,9 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
       {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-book-open" /> DOCUMENTATION & OPERATIONS MANUAL
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">User Guide & CMS Manual</h2>
+          <h2 className="text-xl font-bold text-white">User Guide</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Learn how to manage your portfolio content, upload documents, and publish showcase items.
+            Learn how to manage your portfolio content, upload documents, and publish items.
           </p>
         </div>
 
@@ -238,7 +235,7 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed">
-              The <strong className="text-white">Profile & Resume</strong> tab (located under Site Settings) contains 5 core content modules. As you edit any input, the <em>Live Rendering Simulation</em> card on the left reflects your changes immediately.
+              The <strong className="text-white">About, Contact &amp; Resume</strong> tab (under Website Pages) contains your canonical personal identity, public email/phone, academic background, bio, and official resume PDF.
             </p>
 
             <div className="space-y-4">
@@ -258,18 +255,18 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
-                  <div className="font-mono text-yellow-300 font-bold">Header Subtitle & Eyebrow</div>
-                  <p className="text-slate-300">Short professional summary (e.g., <em>Full-Stack Developer · SISTec</em>) and eyebrow banner tag above main hero headline.</p>
+                  <div className="font-mono text-yellow-300 font-bold">Home Hero &amp; Portrait Tab</div>
+                  <p className="text-slate-300">Manage your homepage hero headline, availability status badge, CTA buttons, and portrait cutout from the dedicated Home Hero &amp; Portrait tab.</p>
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
-                  <div className="font-mono text-yellow-300 font-bold">Hero Headline & Description</div>
-                  <p className="text-slate-300">The primary elevator pitch on the homepage. Keep headline punchy under 160 characters for maximum visual impact.</p>
+                  <div className="font-mono text-yellow-300 font-bold">Biography Paragraphs</div>
+                  <p className="text-slate-300">Add, reorder, or polish concise biography blocks displayed across the Home Bento section and About page.</p>
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
                   <div className="font-mono text-yellow-300 font-bold">Academic Background</div>
-                  <p className="text-slate-300">College degree (e.g. <em>B.Tech CSE</em>), Institute (<em>SISTec, Bhopal</em>), CGPA (<code className="bg-white/10 px-1 py-0.5 rounded text-yellow-300">8.42</code>), Batch year, and Class XII board score.</p>
+                  <p className="text-slate-300">College degree (e.g. <em>B.Tech CSE</em>), Institute (<em>SISTec, Bhopal</em>), CGPA (<code className="bg-white/10 px-1 py-0.5 rounded text-yellow-300">8.42</code>), and Class XII school, score &amp; board.</p>
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
@@ -299,7 +296,7 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-full bg-yellow-400 text-black font-extrabold flex items-center justify-center text-[10px] shrink-0 mt-0.5">4</span>
-                  <span>Click the docked <strong className="text-white">Publish Profile & Resume Changes</strong> button at the bottom to commit to the database.</span>
+                  <span>Click the docked <strong className="text-white">Publish Profile Changes</strong> button at the bottom to commit to the database.</span>
                 </li>
               </ol>
             </div>
@@ -383,7 +380,7 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed">
-              Located under <strong className="text-white">Site Settings &gt; Hero Portrait</strong>, this tool allows you to calibrate the primary visual focus on the homepage.
+              Located under <strong className="text-white">Website Pages &gt; Home Hero &amp; Portrait</strong>, this studio is the single source of truth for your public homepage hero headline, status badge, CTAs, and portrait photography.
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { playTick, playVoiceSuccessChime, playVoiceErrorChime } from '../../utils/audio';
+import { adminAiAssist } from '../../services/api';
 
 /* ─────────────────────────────────────────────────────────────────
    Supported recognition languages
@@ -420,7 +421,7 @@ export function AdminVoiceAssistant({
   /* ─────────────────────────────────────────────────────────────
      EXECUTE COMMAND — matches and runs the first matching rule
   ───────────────────────────────────────────────────────────── */
-  const executeCommand = useCallback((text) => {
+  const executeCommand = useCallback(async (text) => {
     const clean = text.toLowerCase().trim();
     if (!clean || clean.length < 2) return;
 
@@ -445,7 +446,38 @@ export function AdminVoiceAssistant({
       onClose
     });
 
-    const match = matchCommand(clean, table);
+    let match = matchCommand(clean, table);
+
+    if (!match) {
+      // Hybrid AI fallback intent resolution (Gemini + Hinglish/English fallback)
+      try {
+        setFeedbackMsg('✨ Understanding natural voice command with AI...');
+        const aiRes = await adminAiAssist('voice_intent', { transcript: text });
+        if (aiRes?.intent === 'matched' && aiRes.target) {
+          const targetMap = {
+            create_project: 'add-project',
+            create_milestone: 'new-milestone',
+            create_certificate: 'certificates',
+            search: 'shortcuts'
+          };
+          const mappedId = targetMap[aiRes.target] || aiRes.target;
+          match = table.find((item) => item.id === mappedId) || {
+            id: mappedId,
+            label: aiRes.label || `Open ${mappedId}`,
+            action: (toastFn) => {
+              if (aiRes.target === 'search') {
+                window.dispatchEvent(new CustomEvent('ams-open-cmd'));
+              } else {
+                window.dispatchEvent(new CustomEvent('ams-select-tab', { detail: { tab: aiRes.target } }));
+                if (onSelectTab) onSelectTab(aiRes.target);
+                navigate(`/admin?tab=${aiRes.target}`);
+              }
+              toastFn(`AI Voice: ${aiRes.label || aiRes.target}`, 'fa-wand-magic-sparkles');
+            }
+          };
+        }
+      } catch (_err) {}
+    }
 
     if (!match) {
       // Unrecognized

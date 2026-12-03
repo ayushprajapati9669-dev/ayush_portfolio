@@ -1,7 +1,21 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import gsap from 'gsap';
-import { uploadImageViaCloudinary, removeImageBackground } from '../../../services/api';
+import { apiRequest, uploadDataUrlAsset, removeImageBackground, adminAiAssist } from '../../../services/api';
 import { playTick } from '../../../utils/audio';
+import {
+  extractHeroTagline,
+  formatEditorialString,
+  renderEditorialText,
+  DEFAULT_HOME_INTRO_EYEBROW,
+  DEFAULT_HOME_INTRO_HEADING,
+  resolveHomeIntroHeading
+} from '../../../utils/editorialText';
+import {
+  MAX_PARTICLE_SLIDES,
+  MAX_PARTICLE_LINE_LENGTH,
+  formatSlideLine,
+  normalizeParticleSlides
+} from '../../../utils/particleSlides';
 
 const DEFAULT_PORTRAIT_PRESETS = [
   '/images/ayush-hero-portrait.png',
@@ -16,39 +30,40 @@ export function AdminHeroPortrait({
   appState,
   updateAppState,
   session,
-  showToast
+  showToast,
+  onSelectTab
 }) {
   const p = appState.profile || {};
+  const ui = appState.uiLabels || {};
   const settings = appState.settings || {};
+  const activeAccent = settings.accentColor || '#d4af37';
+  const activeFont = settings.fontBody || "'Plus Jakarta Sans', sans-serif";
 
-  // Form State
-  const [customDomain, setCustomDomain] = useState(p.customDomain || 'ayush.dev');
-  const [portfolioSlug, setPortfolioSlug] = useState(p.portfolioSlug || 'hero-section');
-  const [slugManual, setSlugManual] = useState(false);
-  const [heroTitle, setHeroTitle] = useState(p.headline || p.supportingHeadline || "Hi, I'm Ayush.");
+  const displayName = (p.displayName || p.name || 'Ayush Prajapati').trim();
+
+  // Form State (canonical single source for public Home `/` Hero section & Section 01 Intro)
+  const [heroTitle, setHeroTitle] = useState(
+    () => extractHeroTagline(p.headline || p.supportingHeadline, 'From blank screen to live product.') || 'From blank screen to live product.'
+  );
   const [statusTag, setStatusTag] = useState(p.availabilityLabel || 'Open to SWE Internships');
   const [primaryCta, setPrimaryCta] = useState(p.primaryCtaText || 'View Projects');
   const [secondaryCta, setSecondaryCta] = useState(p.secondaryCtaText || 'Download Resume');
-  const [themeColor, setThemeColor] = useState(p.themeColor || '#d4af37');
-  const [fontFamily, setFontFamily] = useState(p.fontFamily || "'Inter', sans-serif");
+  const [introEyebrow, setIntroEyebrow] = useState(() => ui.homeIntroEyebrow || DEFAULT_HOME_INTRO_EYEBROW);
+  const [introHeading, setIntroHeading] = useState(() => resolveHomeIntroHeading(ui.homeIntroHeading));
   const [photoUrl, setPhotoUrl] = useState(p.photoUrl || p.portrait?.url || '/images/ayush-hero-portrait.jpg');
   const [imageAltText, setImageAltText] = useState(p.portrait?.alt || 'Ayush Prajapati - Hero Portrait');
-  const [maintenanceMode, setMaintenanceMode] = useState(Boolean(settings.maintenanceMode));
-
-  // Keep local photoUrl in sync if profile updates from backend
-  useEffect(() => {
-    const currentUrl = p.photoUrl || p.portrait?.url;
-    if (currentUrl && currentUrl !== photoUrl) {
-      setPhotoUrl(currentUrl);
-    }
-  }, [p.photoUrl, p.portrait?.url]);
+  const [particleSlides, setParticleSlides] = useState(() =>
+    normalizeParticleSlides(p.particleSlides, { fallbackToDefault: true })
+  );
+  const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
 
   // UI state
   const [deviceMode, setDeviceMode] = useState('desktop'); // 'desktop' | 'mobile'
   const [titleError, setTitleError] = useState(false);
+  const [introHeadingError, setIntroHeadingError] = useState(false);
+  const [slidesError, setSlidesError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [autosaveStatus, setAutosaveStatus] = useState('saved'); // 'saved' | 'saving'
-  const [liveVisitors, setLiveVisitors] = useState(12);
+  const [isDirty, setIsDirty] = useState(false);
   const [isRemovingBg, setIsRemovingBg] = useState(false);
 
   // Undo / Redo history
@@ -56,58 +71,124 @@ export function AdminHeroPortrait({
   const [historyIndex, setHistoryIndex] = useState(-1);
   const isUndoRedoAction = useRef(false);
 
-  // Modals
+  // Modals & DB-backed Media Library
   const [cropModalOpen, setCropModalOpen] = useState(false);
   const [cropImageSrc, setCropImageSrc] = useState('');
   const [cropScale, setCropScale] = useState(1);
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [mediaLibrary, setMediaLibrary] = useState(() => {
-    try {
-      const stored = localStorage.getItem('ayush_media_library');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return Array.isArray(parsed) ? Array.from(new Set([...DEFAULT_PORTRAIT_PRESETS, ...parsed])) : DEFAULT_PORTRAIT_PRESETS;
-      }
-    } catch (_e) {}
-    return DEFAULT_PORTRAIT_PRESETS;
+    const dbSaved = Array.isArray(settings.adminWorkspace?.heroMediaLibrary)
+      ? settings.adminWorkspace.heroMediaLibrary
+      : [];
+    return Array.from(new Set([...dbSaved, ...DEFAULT_PORTRAIT_PRESETS])).slice(0, 24);
   });
+
+  // Clean up legacy localStorage hero caches so DB remains single source of truth
+  useEffect(() => {
+    try {
+      localStorage.removeItem('heroDraftUltimate');
+      localStorage.removeItem('heroSettingsUltimate');
+      localStorage.removeItem('ayush_media_library');
+    } catch (_e) {}
+  }, []);
+
+  // Hydrate form from backend profile when clean
+  useEffect(() => {
+    if (isDirty || isSaving) return;
+    const nextTitle =
+      extractHeroTagline(p.headline || p.supportingHeadline, 'From blank screen to live product.') ||
+      'From blank screen to live product.';
+    const nextStatus = p.availabilityLabel || 'Open to SWE Internships';
+    const nextPrimary = p.primaryCtaText || 'View Projects';
+    const nextSecondary = p.secondaryCtaText || 'Download Resume';
+    const nextPhoto = p.photoUrl || p.portrait?.url || '/images/ayush-hero-portrait.jpg';
+    const nextAlt = p.portrait?.alt || 'Ayush Prajapati - Hero Portrait';
+    const nextSlides = normalizeParticleSlides(p.particleSlides, { fallbackToDefault: true });
+    const nextIntroEyebrow = ui.homeIntroEyebrow || DEFAULT_HOME_INTRO_EYEBROW;
+    const nextIntroHeading = resolveHomeIntroHeading(ui.homeIntroHeading);
+    setHeroTitle(nextTitle);
+    setStatusTag(nextStatus);
+    setPrimaryCta(nextPrimary);
+    setSecondaryCta(nextSecondary);
+    setIntroEyebrow(nextIntroEyebrow);
+    setIntroHeading(nextIntroHeading);
+    setPhotoUrl(nextPhoto);
+    setImageAltText(nextAlt);
+    setParticleSlides(nextSlides);
+    setPreviewSlideIdx((prevIdx) => (prevIdx >= nextSlides.length ? 0 : prevIdx));
+  }, [
+    p.headline,
+    p.supportingHeadline,
+    p.availabilityLabel,
+    p.primaryCtaText,
+    p.secondaryCtaText,
+    p.photoUrl,
+    p.portrait?.url,
+    p.portrait?.alt,
+    p.particleSlides,
+    ui.homeIntroEyebrow,
+    ui.homeIntroHeading,
+    isDirty,
+    isSaving
+  ]);
+
+  // Load real uploaded portrait assets from backend media store
+  useEffect(() => {
+    let active = true;
+    const dbSaved = Array.isArray(settings.adminWorkspace?.heroMediaLibrary)
+      ? settings.adminWorkspace.heroMediaLibrary
+      : [];
+    apiRequest('/api/admin/media')
+      .then((res) => {
+        if (!active) return;
+        const uploadedUrls = (Array.isArray(res?.media) ? res.media : [])
+          .filter((item) => item?.url && String(item.mimeType || '').startsWith('image/'))
+          .map((item) => item.url);
+        setMediaLibrary(Array.from(new Set([...uploadedUrls, ...dbSaved, ...DEFAULT_PORTRAIT_PRESETS])).slice(0, 24));
+      })
+      .catch(() => {
+        if (!active) return;
+        setMediaLibrary(Array.from(new Set([...dbSaved, ...DEFAULT_PORTRAIT_PRESETS])).slice(0, 24));
+      });
+    return () => { active = false; };
+  }, [settings.adminWorkspace?.heroMediaLibrary]);
 
   const fileInputRef = useRef(null);
   const directCutoutInputRef = useRef(null);
   const importInputRef = useRef(null);
-  const autosaveTimerRef = useRef(null);
   const cropImgRef = useRef(null);
 
   // Helper to get current form state snapshot
   const getCurrentState = useCallback(() => ({
-    customDomain,
-    portfolioSlug,
     heroTitle,
     statusTag,
     primaryCta,
     secondaryCta,
-    themeColor,
-    fontFamily,
+    introEyebrow,
+    introHeading,
     photoUrl,
     imageAltText,
-    maintenanceMode
-  }), [customDomain, portfolioSlug, heroTitle, statusTag, primaryCta, secondaryCta, themeColor, fontFamily, photoUrl, imageAltText, maintenanceMode]);
+    particleSlides
+  }), [heroTitle, statusTag, primaryCta, secondaryCta, introEyebrow, introHeading, photoUrl, imageAltText, particleSlides]);
 
   // Apply state snapshot (for undo/redo/import)
   const applyStateSnapshot = (s) => {
     isUndoRedoAction.current = true;
-    if (s.customDomain !== undefined) setCustomDomain(s.customDomain);
-    if (s.portfolioSlug !== undefined) setPortfolioSlug(s.portfolioSlug);
     if (s.heroTitle !== undefined) setHeroTitle(s.heroTitle);
     if (s.statusTag !== undefined) setStatusTag(s.statusTag);
     if (s.primaryCta !== undefined) setPrimaryCta(s.primaryCta);
     if (s.secondaryCta !== undefined) setSecondaryCta(s.secondaryCta);
-    if (s.themeColor !== undefined) setThemeColor(s.themeColor);
-    if (s.fontFamily !== undefined) setFontFamily(s.fontFamily);
+    if (s.introEyebrow !== undefined) setIntroEyebrow(s.introEyebrow);
+    if (s.introHeading !== undefined) setIntroHeading(s.introHeading);
     if (s.photoUrl !== undefined) setPhotoUrl(s.photoUrl);
     if (s.imageAltText !== undefined) setImageAltText(s.imageAltText);
-    if (s.maintenanceMode !== undefined) setMaintenanceMode(s.maintenanceMode);
+    if (Array.isArray(s.particleSlides)) {
+      const normalized = normalizeParticleSlides(s.particleSlides, { fallbackToDefault: true });
+      setParticleSlides(normalized);
+      setPreviewSlideIdx(0);
+    }
+    setIsDirty(true);
     setTimeout(() => {
       isUndoRedoAction.current = false;
     }, 50);
@@ -129,77 +210,67 @@ export function AdminHeroPortrait({
     setHistoryIndex(0);
   }, []);
 
-  // Autosave simulation & debounced draft persist
-  const triggerAutosave = useCallback(() => {
-    setAutosaveStatus('saving');
-    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-
-    autosaveTimerRef.current = setTimeout(() => {
-      try {
-        const state = getCurrentState();
-        localStorage.setItem('heroDraftUltimate', JSON.stringify(state));
-      } catch (_e) {}
-      setAutosaveStatus('saved');
-    }, 1200);
-  }, [getCurrentState]);
-
-  // Track changes to push history and trigger autosave
-  const handleFieldChange = (setter, value, autoSlug = false) => {
+  // Track field changes cleanly
+  const handleFieldChange = (setter, value) => {
     setter(value);
-    if (autoSlug && !slugManual) {
-      const generated = value
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-      setPortfolioSlug(generated || 'hero-section');
-    }
     if (!isUndoRedoAction.current) {
-      triggerAutosave();
+      setIsDirty(true);
     }
   };
 
-  // Calculate SEO Content Score
-  const calculateSEOScore = () => {
-    let score = 50;
-    const titleLen = (heroTitle || '').length;
-    const statusLen = (statusTag || '').length;
-    const altLen = (imageAltText || '').length;
-
-    if (titleLen >= 10 && titleLen <= 40) score += 25;
-    else if (titleLen > 40 && titleLen <= 60) score += 15;
-
-    if (statusLen >= 10 && statusLen <= 35) score += 25;
-    else if (statusLen > 0) score += 10;
-
-    if (altLen > 5) score += 10;
-
-    score = Math.min(score, 100);
-
-    let color = '#10b981';
-    let message = 'Excellent! SEO optimized.';
-    if (score <= 50) {
-      color = '#ef4444';
-      message = 'Needs work. Expand title & status tag.';
-    } else if (score <= 80) {
-      color = '#f59e0b';
-      message = 'Good, but can be improved.';
-    }
-
-    return { score, color, message };
+  // Particle Card Slides management (Bio-adjacent morphing card)
+  const handleSlideChange = (idx, field, value) => {
+    const upperVal = formatSlideLine(value, { trim: false });
+    setParticleSlides((prev) =>
+      prev.map((slide, sIdx) => (sIdx === idx ? { ...slide, [field]: upperVal } : slide))
+    );
+    if (slidesError && upperVal.trim()) setSlidesError(false);
+    setPreviewSlideIdx(idx);
+    if (!isUndoRedoAction.current) setIsDirty(true);
   };
 
-  const seo = calculateSEOScore();
+  const handleAddSlide = () => {
+    if (particleSlides.length >= MAX_PARTICLE_SLIDES) {
+      showToast(`You can add up to ${MAX_PARTICLE_SLIDES} particle slides.`, 'warn');
+      return;
+    }
+    playTick();
+    setParticleSlides((prev) => {
+      const next = [...prev, { line1: '', line2: '' }];
+      setPreviewSlideIdx(next.length - 1);
+      return next;
+    });
+    setSlidesError(false);
+    setIsDirty(true);
+  };
 
-  // Live Visitors simulation
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setLiveVisitors((prev) => {
-        const delta = Math.floor(Math.random() * 5) - 2;
-        return Math.max(3, prev + delta);
-      });
-    }, 3500);
-    return () => clearInterval(interval);
-  }, []);
+  const handleRemoveSlide = (idx) => {
+    if (particleSlides.length <= 1) {
+      showToast('At least one particle card slide is required.', 'warn');
+      return;
+    }
+    playTick();
+    setParticleSlides((prev) => {
+      const next = prev.filter((_, sIdx) => sIdx !== idx);
+      setPreviewSlideIdx((curr) => Math.min(curr, Math.max(0, next.length - 1)));
+      return next;
+    });
+    setIsDirty(true);
+  };
+
+  const handleMoveSlide = (idx, delta) => {
+    const targetIdx = idx + delta;
+    if (targetIdx < 0 || targetIdx >= particleSlides.length) return;
+    playTick();
+    setParticleSlides((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      return next;
+    });
+    setPreviewSlideIdx(targetIdx);
+    setIsDirty(true);
+  };
 
   // Undo / Redo logic
   const handleUndo = () => {
@@ -240,58 +311,47 @@ export function AdminHeroPortrait({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [historyIndex, historyStack, customDomain, heroTitle, statusTag, primaryCta, secondaryCta, photoUrl, themeColor, fontFamily, maintenanceMode]);
+  }, [historyIndex, historyStack, heroTitle, statusTag, primaryCta, secondaryCta, introEyebrow, introHeading, photoUrl, imageAltText, particleSlides]);
 
-  // AI Content Generator
+  // AI Content Generator (Hybrid Gemini + local presets fallback)
   const [aiLoading, setAiLoading] = useState(false);
-  const handleAIGenerate = () => {
+  const [heroVariantIdx, setHeroVariantIdx] = useState(0);
+  const handleAIGenerate = async () => {
+    if (aiLoading) return;
     playTick();
     setAiLoading(true);
-    setTimeout(() => {
-      const prompts = [
-        {
-          title: "Crafting High-Performance Full-Stack Systems.",
-          status: "Available for SWE Internships & Roles",
-          p: "Explore Projects",
-          s: "Download Resume"
-        },
-        {
-          title: "Full-Stack MERN Developer & Systems Builder.",
-          status: "Open to Full-Time & Remote Roles",
-          p: "View Live Demos",
-          s: "Let's Connect"
-        },
-        {
-          title: "Hi, I'm Ayush Prajapati — Software Engineer.",
-          status: "B.Tech CSE @ SISTec Bhopal · CGPA: 8.42",
-          p: "Featured Work",
-          s: "Get in Touch"
-        },
-        {
-          title: "Architecting Scalable React & Node.js Applications.",
-          status: "Actively Interviewing for Engineering Roles",
-          p: "Browse Code",
-          s: "Schedule Chat"
-        }
-      ];
-      const pick = prompts[Math.floor(Math.random() * prompts.length)];
-      setHeroTitle(pick.title);
+    try {
+      const res = await adminAiAssist('hero_copy', {});
+      const variants = Array.isArray(res?.variants) && res.variants.length > 0 ? res.variants : [];
+      const idx = heroVariantIdx % Math.max(1, variants.length);
+      const pick = variants[idx] || {
+        title: 'From blank screen to live product.',
+        status: 'Open to SWE Internships & Roles',
+        primaryCta: 'Explore Projects',
+        secondaryCta: 'Download Resume'
+      };
+      const cleanGeneratedTitle = extractHeroTagline(pick.title, 'From blank screen to live product.') || pick.title;
+      setHeroVariantIdx((prev) => prev + 1);
+      setHeroTitle(cleanGeneratedTitle);
       setStatusTag(pick.status);
-      setPrimaryCta(pick.p);
-      setSecondaryCta(pick.s);
-      setAiLoading(false);
+      setPrimaryCta(pick.primaryCta);
+      setSecondaryCta(pick.secondaryCta);
 
       const nextState = {
         ...getCurrentState(),
-        heroTitle: pick.title,
+        heroTitle: cleanGeneratedTitle,
         statusTag: pick.status,
-        primaryCta: pick.p,
-        secondaryCta: pick.s
+        primaryCta: pick.primaryCta,
+        secondaryCta: pick.secondaryCta
       };
       pushHistory(nextState);
-      triggerAutosave();
-      showToast('AI copy generated successfully!', 'success');
-    }, 900);
+      setIsDirty(true);
+      showToast(res?.source === 'gemini' ? 'Hero copy generated with Gemini AI!' : 'AI hero copy applied!', 'success');
+    } catch (_err) {
+      showToast('Unable to generate hero copy right now.', 'error');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   // Image Upload Handling (opens Cropper Modal)
@@ -337,19 +397,14 @@ export function AdminHeroPortrait({
       const res = await removeImageBackground(targetImage);
       if (res && res.success && res.image) {
         setPhotoUrl(res.image);
-        // Also add to media library
-        const updatedLib = Array.from(new Set([res.image, ...mediaLibrary]));
+        const updatedLib = Array.from(new Set([res.image, ...mediaLibrary])).slice(0, 24);
         setMediaLibrary(updatedLib);
-        try {
-          localStorage.setItem('ayush_media_library', JSON.stringify(updatedLib.slice(0, 20)));
-        } catch (_e) {}
 
         const nextState = { ...getCurrentState(), photoUrl: res.image };
         pushHistory(nextState);
-        triggerAutosave();
 
-        // Immediately auto-persist to global state and MongoDB backend
-        updateAppState((prev) => ({
+        // Immediately persist photo + media library to MongoDB backend
+        const saveRes = await updateAppState((prev) => ({
           ...prev,
           profile: {
             ...prev.profile,
@@ -359,10 +414,20 @@ export function AdminHeroPortrait({
               url: res.image,
               isTemporaryStandIn: false
             }
+          },
+          settings: {
+            ...(prev.settings || {}),
+            adminWorkspace: {
+              ...(prev.settings?.adminWorkspace || {}),
+              heroMediaLibrary: updatedLib
+            }
           }
         }), session?.csrfToken || session?.token);
 
-        showToast('Background removed and saved permanently!', 'success');
+        if (saveRes?.ok) {
+          setIsDirty(false);
+          showToast('Background removed and saved permanently!', 'success');
+        }
         return res.image;
       } else {
         showToast('Could not remove background. Check Python/rembg service.', 'error');
@@ -431,8 +496,11 @@ export function AdminHeroPortrait({
         ctx.drawImage(img, sx, sy, sourceW, sourceH, 0, 0, targetW, targetH);
       }
 
-      // Export as lossless PNG to guarantee zero compression loss
+      // Export as lossless PNG (fall back to high-quality WebP if payload is very large)
       let finalUrl = canvas.toDataURL('image/png');
+      if (finalUrl.length > 9 * 1024 * 1024) {
+        finalUrl = canvas.toDataURL('image/webp', 0.94);
+      }
 
       if (removeBg) {
         setIsRemovingBg(true);
@@ -441,7 +509,7 @@ export function AdminHeroPortrait({
           const res = await removeImageBackground(finalUrl);
           if (res && res.success && res.image) {
             finalUrl = res.image;
-            showToast('Background removed with 100% original quality!', 'success');
+            showToast('Background removed and saved to Cloudinary!', 'success');
           }
         } catch (bgErr) {
           console.warn('[AdminHeroPortrait] BG removal failed during crop:', bgErr);
@@ -449,26 +517,36 @@ export function AdminHeroPortrait({
         } finally {
           setIsRemovingBg(false);
         }
+      } else {
+        showToast('Uploading portrait to Cloudinary...', 'info');
+        try {
+          const uploaded = await uploadDataUrlAsset(finalUrl, {
+            role: 'profile',
+            filename: 'hero-portrait.png',
+            alt: heroTitle || 'Ayush Prajapati Hero Portrait'
+          });
+          if (uploaded?.url) {
+            finalUrl = uploaded.url;
+          }
+        } catch (uploadErr) {
+          console.warn('[AdminHeroPortrait] Cloud upload fallback to local state:', uploadErr);
+        }
       }
 
       setPhotoUrl(finalUrl);
 
-      // Save to media library
-      const updatedLib = Array.from(new Set([finalUrl, ...mediaLibrary]));
+      // Save to DB-backed media library
+      const updatedLib = Array.from(new Set([finalUrl, ...mediaLibrary])).slice(0, 24);
       setMediaLibrary(updatedLib);
-      try {
-        localStorage.setItem('ayush_media_library', JSON.stringify(updatedLib.slice(0, 20)));
-      } catch (_e) {}
 
       setCropModalOpen(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
 
       const nextState = { ...getCurrentState(), photoUrl: finalUrl };
       pushHistory(nextState);
-      triggerAutosave();
 
       // Automatically persist to backend and MongoDB Atlas
-      updateAppState((prev) => ({
+      const saveRes = await updateAppState((prev) => ({
         ...prev,
         profile: {
           ...prev.profile,
@@ -478,24 +556,38 @@ export function AdminHeroPortrait({
             url: finalUrl,
             isTemporaryStandIn: false
           }
+        },
+        settings: {
+          ...(prev.settings || {}),
+          adminWorkspace: {
+            ...(prev.settings?.adminWorkspace || {}),
+            heroMediaLibrary: updatedLib
+          }
         }
       }), session?.csrfToken || session?.token);
 
-      if (!removeBg) {
-        showToast('Image saved permanently at full original quality!', 'success');
+      if (saveRes?.ok) {
+        setIsDirty(false);
+        if (!removeBg) {
+          showToast(
+            finalUrl.startsWith('http')
+              ? 'Portrait uploaded to Cloudinary (profile folder)!'
+              : 'Image saved permanently at full original quality!',
+            'success'
+          );
+        }
       }
     };
   };
 
   // Select Image from Media Library
-  const handleSelectMedia = (url) => {
+  const handleSelectMedia = async (url) => {
     playTick();
     setPhotoUrl(url);
     setMediaModalOpen(false);
     const nextState = { ...getCurrentState(), photoUrl: url };
     pushHistory(nextState);
-    triggerAutosave();
-    updateAppState((prev) => ({
+    const saveRes = await updateAppState((prev) => ({
       ...prev,
       profile: {
         ...prev.profile,
@@ -507,21 +599,10 @@ export function AdminHeroPortrait({
         }
       }
     }), session?.csrfToken || session?.token);
-    showToast('Portrait image selected and saved permanently!', 'success');
-  };
-
-  // Toggle Maintenance Mode
-  const handleToggleMaintenance = () => {
-    playTick();
-    const nextVal = !maintenanceMode;
-    setMaintenanceMode(nextVal);
-    showToast(
-      nextVal ? 'Maintenance Mode activated on preview!' : 'Maintenance Mode deactivated',
-      nextVal ? 'warn' : 'success'
-    );
-    const nextState = { ...getCurrentState(), maintenanceMode: nextVal };
-    pushHistory(nextState);
-    triggerAutosave();
+    if (saveRes?.ok) {
+      setIsDirty(false);
+      showToast('Portrait image selected and saved permanently!', 'success');
+    }
   };
 
   // Export JSON Backup
@@ -548,7 +629,7 @@ export function AdminHeroPortrait({
         applyStateSnapshot(parsed);
         pushHistory(parsed);
         setBackupModalOpen(false);
-        showToast('Settings restored from JSON backup!', 'success');
+        showToast('Settings restored from JSON backup — click Save Changes to publish!', 'info');
       } catch (_err) {
         showToast('Invalid JSON backup file.', 'error');
       }
@@ -557,7 +638,7 @@ export function AdminHeroPortrait({
   };
 
   // Save Hero Config to Global App State & Backend
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     if (e) e.preventDefault();
 
     if (!heroTitle.trim()) {
@@ -567,120 +648,95 @@ export function AdminHeroPortrait({
     }
     setTitleError(false);
 
+    if (!introHeading.trim()) {
+      setIntroHeadingError(true);
+      showToast('Section 01 Editorial Heading cannot be empty!', 'error');
+      return;
+    }
+    setIntroHeadingError(false);
+
+    const cleanedSlides = normalizeParticleSlides(particleSlides, { fallbackToDefault: false });
+    if (cleanedSlides.length === 0) {
+      setSlidesError(true);
+      showToast('Add at least one particle card slide with text before saving.', 'error');
+      return;
+    }
+    setSlidesError(false);
+    setParticleSlides(cleanedSlides);
+
     playTick();
     setIsSaving(true);
 
-    const updatedProfile = {
-      ...p,
-      headline: heroTitle.trim(),
-      supportingHeadline: heroTitle.trim(),
-      availabilityLabel: statusTag.trim(),
-      primaryCtaText: primaryCta.trim(),
-      secondaryCtaText: secondaryCta.trim(),
-      photoUrl: photoUrl.trim(),
-      portrait: {
-        ...(p.portrait || {}),
-        url: photoUrl.trim(),
-        alt: imageAltText.trim(),
-        isTemporaryStandIn: false
-      },
-      customDomain: customDomain.trim(),
-      portfolioSlug: portfolioSlug.trim(),
-      themeColor,
-      fontFamily
-    };
+    const normalizedHeadline = extractHeroTagline(heroTitle, heroTitle.trim()) || heroTitle.trim();
+    const normalizedIntroEyebrow = introEyebrow.trim() || DEFAULT_HOME_INTRO_EYEBROW;
+    const normalizedIntroHeading = resolveHomeIntroHeading(introHeading);
 
-    const updatedSettings = {
-      ...settings,
-      maintenanceMode
-    };
-
-    updateAppState((prev) => ({
+    const saveRes = await updateAppState((prev) => ({
       ...prev,
-      profile: updatedProfile,
-      settings: updatedSettings
+      profile: {
+        ...(prev.profile || {}),
+        headline: normalizedHeadline,
+        supportingHeadline: normalizedHeadline,
+        availabilityLabel: statusTag.trim(),
+        primaryCtaText: primaryCta.trim(),
+        secondaryCtaText: secondaryCta.trim(),
+        particleSlides: cleanedSlides,
+        photoUrl: photoUrl.trim(),
+        portrait: {
+          ...(prev.profile?.portrait || {}),
+          url: photoUrl.trim(),
+          alt: imageAltText.trim(),
+          isTemporaryStandIn: false
+        }
+      },
+      uiLabels: {
+        ...(prev.uiLabels || {}),
+        homeIntroEyebrow: normalizedIntroEyebrow,
+        homeIntroHeading: normalizedIntroHeading
+      }
     }), session?.csrfToken || session?.token);
 
-    // Save to localStorage as ultimate
-    try {
-      localStorage.setItem('heroSettingsUltimate', JSON.stringify(getCurrentState()));
-    } catch (_e) {}
+    setIsSaving(false);
+    if (!saveRes?.ok) return;
 
-    setTimeout(() => {
-      setIsSaving(false);
-      showToast('Hero Portrait & CTA settings saved successfully!', 'success');
-    }, 600);
+    setIntroEyebrow(normalizedIntroEyebrow);
+    setIntroHeading(normalizedIntroHeading);
+    setPreviewSlideIdx((curr) => (curr >= cleanedSlides.length ? 0 : curr));
+    setIsDirty(false);
+    showToast('Hero Portrait, Intro Heading & Particle Card settings saved permanently!', 'success');
   };
 
   return (
     <div className="space-y-6">
-      {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
+      {/* 0. TOP ACTION BANNER — canonical Home Hero Studio */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-image" /> HERO SECTION STUDIO
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Hero Portrait & Config</h2>
+          <h2 className="text-xl font-bold text-white">Home Hero &amp; Portrait Studio</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Manage your hero image, headline, CTA buttons, and live preview settings.
+            Manage your homepage headline, status badge, CTA buttons, Section 01 intro heading, particle card slides, and portrait photo.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={`font-mono text-xs px-3 py-1.5 rounded-xl border flex items-center gap-2 ${autosaveStatus === 'saving' ? 'border-amber-400/30 bg-amber-500/10 text-amber-400' : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-400'}`}>
-            {autosaveStatus === 'saving' ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-circle-check" />}
-            {autosaveStatus === 'saving' ? 'Saving draft...' : 'Saved to draft'}
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <span className={`font-mono text-xs px-3 py-1.5 rounded-xl border flex items-center gap-2 ${isDirty ? 'border-amber-400/30 bg-amber-500/10 text-amber-400' : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-400'}`}>
+            <i className={isDirty ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-circle-check'} />
+            <span>{isDirty ? 'Unsaved Changes' : 'All Changes Saved'}</span>
           </span>
-          <button
-            type="button"
-            className="btn-create-project"
-            style={{ background: 'linear-gradient(135deg, var(--brand-color, #d4af37), var(--accent-2, #3b82f6))', boxShadow: '0 4px 20px var(--brand-glow, rgba(212,175,55,0.4))' }}
-            onClick={handleSave}
-            disabled={isSaving}
-          >
-            <i className={isSaving ? 'fa-solid fa-circle-check' : 'fa-solid fa-floppy-disk'} />
-            <span>{isSaving ? 'Saved!' : 'Save Changes'}</span>
-          </button>
-        </div>
-      </div>
 
-      {/* 1. TOP STICKY NAVBAR CONFIG BAR */}
-      <div className="hero-top-navbar">
-        <div className="hero-top-left">
-          <div className="hero-config-title">
-            <i className="fa-solid fa-sliders text-yellow-400" />
-            <span>Hero Portrait & Config</span>
-          </div>
+          {onSelectTab && (
+            <button
+              type="button"
+              className="btn-hero-action"
+              onClick={() => {
+                playTick();
+                onSelectTab('appearance');
+              }}
+              title="Manage global accent color, fonts, and visual theme"
+            >
+              <i className="fa-solid fa-palette text-yellow-400" />
+              <span>Theme &amp; Fonts</span>
+            </button>
+          )}
 
-          <span className={`hero-autosave-status ${autosaveStatus}`}>
-            {autosaveStatus === 'saving' ? (
-              <>
-                <i className="fa-solid fa-spinner fa-spin" />
-                <span>Saving draft...</span>
-              </>
-            ) : (
-              <>
-                <i className="fa-solid fa-circle-check" />
-                <span>Saved to draft</span>
-              </>
-            )}
-          </span>
-        </div>
-
-        <div className="hero-top-right">
-          {/* Maintenance Switch */}
-          <label className="hero-toggle-label" title="Toggle Maintenance Mode Overlay">
-            <span>Maintenance</span>
-            <div className="hero-toggle-switch">
-              <input
-                type="checkbox"
-                checked={maintenanceMode}
-                onChange={handleToggleMaintenance}
-              />
-              <span className="hero-slider" />
-            </div>
-          </label>
-
-          {/* Backup / Restore Button */}
           <button
             type="button"
             className="btn-hero-action"
@@ -691,108 +747,34 @@ export function AdminHeroPortrait({
             title="Export or Import Hero JSON Data"
           >
             <i className="fa-solid fa-database text-purple-400" />
-            <span className="hidden sm:inline">Backup</span>
+            <span>Backup</span>
           </button>
 
-          {/* Save Button */}
           <button
             type="button"
-            className={`btn-hero-action btn-hero-primary ${isSaving ? 'saved' : ''}`}
+            className="btn-create-project"
             onClick={handleSave}
             disabled={isSaving}
           >
-            {isSaving ? (
-              <>
-                <i className="fa-solid fa-circle-check" />
-                <span>Saved!</span>
-              </>
-            ) : (
-              <>
-                <i className="fa-solid fa-floppy-disk" />
-                <span>Save Changes</span>
-              </>
-            )}
+            <i className={isSaving ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-floppy-disk'} />
+            <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. STATS GRID (4 METRICS) */}
-      <div className="hero-stats-grid">
-        <div className="hero-stat-card">
-          <div className="hero-stat-icon cyan">
-            <i className="fa-solid fa-eye" />
-          </div>
-          <div className="hero-stat-info">
-            <h4>Total Page Views</h4>
-            <h3>1,240</h3>
-          </div>
-        </div>
-
-        <div className="hero-stat-card">
-          <div className="hero-stat-icon green">
-            <i className="fa-solid fa-users" />
-          </div>
-          <div className="hero-stat-info">
-            <h4>Live Visitors</h4>
-            <h3>
-              <span className="hero-live-dot" />
-              <span>{liveVisitors} online</span>
-            </h3>
-          </div>
-        </div>
-
-        <div className="hero-stat-card">
-          <div className="hero-stat-icon amber">
-            <i className="fa-solid fa-arrow-pointer" />
-          </div>
-          <div className="hero-stat-info">
-            <h4>Button Clicks</h4>
-            <h3>342</h3>
-          </div>
-        </div>
-
-        <div className="hero-stat-card">
-          <div className="hero-stat-icon purple">
-            <i className="fa-solid fa-file-arrow-down" />
-          </div>
-          <div className="hero-stat-info">
-            <h4>Resume Downloads</h4>
-            <h3>87</h3>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. MAIN LIVE EDITOR CARD */}
+      {/* MAIN LIVE EDITOR CARD */}
       <div className="glass-card-admin p-6 sm:p-8">
         <div className="card-header border-b border-white/10 pb-4 mb-6">
           <h2 className="card-title flex items-center gap-2.5 text-lg font-bold text-white">
             <i className="fa-solid fa-laptop-code text-yellow-400" />
-            <span>Interactive Live Hero Editor</span>
+            <span>Hero Content Editor</span>
           </h2>
-          <span className="text-xs font-mono text-slate-400">
-            Real-time preview & configuration
-          </span>
         </div>
 
         <form onSubmit={handleSave} id="heroForm">
           <div className="hero-editor-grid">
             {/* ================= LEFT SIDE: FORM CONTROLS ================= */}
             <div>
-              {/* SEO Content Score */}
-              <div className="hero-seo-meter">
-                <div
-                  className="hero-seo-circle"
-                  style={{
-                    background: `conic-gradient(${seo.color} ${seo.score * 3.6}deg, rgba(255,255,255,0.08) ${seo.score * 3.6}deg)`
-                  }}
-                >
-                  <span>{seo.score}</span>
-                </div>
-                <div className="hero-seo-text">
-                  <h4>SEO Content Score</h4>
-                  <p style={{ color: seo.color }}>{seo.message}</p>
-                </div>
-              </div>
 
               {/* Toolbar with Undo / Redo & AI Generate */}
               <div className="hero-toolbar">
@@ -839,11 +821,11 @@ export function AdminHeroPortrait({
                   <span className="text-[11px] font-mono text-slate-500">1:1 Square recommended</span>
                 </label>
 
-                <div className="hero-image-actions-row flex flex-wrap gap-2.5">
-                  <div className="hero-file-upload-wrapper flex-1 min-w-[150px]">
-                    <button type="button" className="hero-file-upload-btn" onClick={() => { playTick(); directCutoutInputRef.current?.click(); }} title="Upload raw photo and automatically remove background at 100% full original resolution">
+                <div className="hero-image-actions-row flex flex-wrap gap-2.5 items-stretch">
+                  <div className="hero-file-upload-wrapper flex-1 min-w-[170px]">
+                    <button type="button" className="hero-file-upload-btn min-h-[42px] whitespace-nowrap" onClick={() => { playTick(); directCutoutInputRef.current?.click(); }} title="Upload raw photo and automatically remove background at 100% full original resolution">
                       <i className="fa-solid fa-wand-magic-sparkles text-yellow-400" />
-                      <span>Upload &amp; Auto Cutout (Lossless)</span>
+                      <span>Upload &amp; Auto Cutout</span>
                     </button>
                     <input
                       ref={directCutoutInputRef}
@@ -925,46 +907,11 @@ export function AdminHeroPortrait({
                 </div>
               </div>
 
-              {/* Custom Domain & URL Slug */}
-              <div className="hero-row-inputs">
-                <div className="hero-form-group">
-                  <label>
-                    <span>Custom Domain</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={customDomain}
-                    onChange={(e) => handleFieldChange(setCustomDomain, e.target.value)}
-                    placeholder="e.g. ayush.dev"
-                    className="hero-form-control"
-                  />
-                </div>
-
-                <div className="hero-form-group">
-                  <label>
-                    <span>URL Slug</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={portfolioSlug}
-                      onKeyDown={() => setSlugManual(true)}
-                      onChange={(e) => handleFieldChange(setPortfolioSlug, e.target.value)}
-                      placeholder="e.g. hero-section"
-                      className="hero-form-control pr-9"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs">
-                      <i className="fa-solid fa-link" />
-                    </span>
-                  </div>
-                </div>
-              </div>
-
               {/* Main Title (Required) */}
               <div className="hero-form-group">
                 <label>
                   <span>
-                    Main Hero Title <span className="required-star">*</span>
+                    Main Hero Headline <span className="required-star">*</span>
                   </span>
                   <span className="text-[11px] font-mono text-slate-500">{heroTitle.length} chars</span>
                 </label>
@@ -972,16 +919,19 @@ export function AdminHeroPortrait({
                   type="text"
                   value={heroTitle}
                   onChange={(e) => {
-                    handleFieldChange(setHeroTitle, e.target.value, true);
+                    handleFieldChange(setHeroTitle, e.target.value);
                     if (e.target.value.trim()) setTitleError(false);
                   }}
-                  placeholder="e.g. Hi, I'm Ayush."
+                  placeholder="e.g. From blank screen to live product."
                   className={`hero-form-control ${titleError ? 'error' : ''}`}
                 />
+                <p className="text-[11px] text-slate-400 mt-1.5 font-sans">
+                  Followed automatically by <strong className="text-slate-200">&ldquo;That&rsquo;s {displayName}.&rdquo;</strong> from About, Contact &amp; Resume.
+                </p>
                 {titleError && (
                   <div className="hero-error-msg">
                     <i className="fa-solid fa-circle-exclamation" />
-                    <span>Hero Title is required and cannot be empty.</span>
+                    <span>Hero Headline is required and cannot be empty.</span>
                   </div>
                 )}
               </div>
@@ -1030,64 +980,203 @@ export function AdminHeroPortrait({
                 </div>
               </div>
 
-              {/* Brand Color & Font Family */}
-              <div className="hero-row-inputs">
-                <div className="hero-form-group">
-                  <label>
-                    <span>Brand Color Accent</span>
-                    <span className="font-mono text-xs text-yellow-400">{themeColor}</span>
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={themeColor}
-                      onChange={(e) => handleFieldChange(setThemeColor, e.target.value)}
-                      className="h-10 w-14 rounded-lg bg-transparent border border-white/15 cursor-pointer p-0.5"
-                    />
-
-                    <div className="hero-theme-presets">
-                      {[
-                        { color: '#d4af37', name: 'Cyan' },
-                        { color: '#8b5cf6', name: 'Purple' },
-                        { color: '#f59e0b', name: 'Amber' },
-                        { color: '#10b981', name: 'Emerald' },
-                        { color: '#ef4444', name: 'Rose' }
-                      ].map((preset) => (
-                        <div
-                          key={preset.color}
-                          className={`hero-preset-circle ${themeColor.toLowerCase() === preset.color.toLowerCase() ? 'active' : ''}`}
-                          style={{ background: preset.color }}
-                          onClick={() => {
-                            playTick();
-                            handleFieldChange(setThemeColor, preset.color);
-                          }}
-                          title={`Select ${preset.name}`}
-                        />
-                      ))}
-                    </div>
+              {/* Section 01: Bio & Philosophy Editorial Heading */}
+              <div className={`rounded-2xl border p-4 bg-black/35 space-y-3 mb-5 ${introHeadingError ? 'border-red-500/60' : 'border-white/10'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                      <i className="fa-solid fa-heading text-yellow-400" />
+                      <span>Section 01 · Bio Intro Heading</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Heading above your Bio &amp; Particle Card. Wrap words in <code className="text-amber-300">*asterisks*</code> for editorial italic accent.
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTick();
+                      setIntroEyebrow(DEFAULT_HOME_INTRO_EYEBROW);
+                      setIntroHeading(DEFAULT_HOME_INTRO_HEADING);
+                      setIntroHeadingError(false);
+                      setIsDirty(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[11px] font-mono transition-all cursor-pointer"
+                    title="Restore default Section 01 eyebrow and editorial heading"
+                  >
+                    <i className="fa-solid fa-rotate-left text-[10px]" />
+                    <span>Reset Default</span>
+                  </button>
                 </div>
 
-                <div className="hero-form-group">
-                  <label>
-                    <span>Typography Font</span>
+                <div>
+                  <label className="block font-mono text-[10px] text-slate-400 mb-1">
+                    Section Eyebrow Label
                   </label>
-                  <div className="admin-select-wrapper w-full relative flex items-center">
-                    <select
-                      value={fontFamily}
-                      onChange={(e) => handleFieldChange(setFontFamily, e.target.value)}
-                      className="admin-select-field appearance-none bg-[#050a14] border border-white/10 rounded-xl pl-3 pr-8 py-2 text-xs font-medium text-slate-300 hover:text-white hover:border-white/20 outline-none cursor-pointer transition-all w-full"
-                    >
-                      <option value="'Inter', sans-serif" className="bg-[#0b101b] text-white">Inter (Modern & Clean)</option>
-                      <option value="'Space Grotesk', sans-serif" className="bg-[#0b101b] text-white">Space Grotesk (Tech & Cyber)</option>
-                      <option value="'Outfit', sans-serif" className="bg-[#0b101b] text-white">Outfit (Bold & Geometric)</option>
-                      <option value="'JetBrains Mono', monospace" className="bg-[#0b101b] text-white">JetBrains Mono (Developer)</option>
-                      <option value="'Plus Jakarta Sans', sans-serif" className="bg-[#0b101b] text-white">Plus Jakarta Sans (Sleek)</option>
-                    </select>
-                    <i className="admin-select-icon fa-solid fa-chevron-down absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 pointer-events-none" />
-                  </div>
+                  <input
+                    type="text"
+                    value={introEyebrow}
+                    maxLength={80}
+                    onChange={(e) => handleFieldChange(setIntroEyebrow, e.target.value)}
+                    placeholder={DEFAULT_HOME_INTRO_EYEBROW}
+                    aria-label="Section 01 Eyebrow Label"
+                    className="hero-form-control text-xs font-mono uppercase tracking-wider"
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center justify-between font-mono text-[10px] text-slate-400 mb-1">
+                    <span>Editorial Heading *</span>
+                    <span>{introHeading.length}/220</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={introHeading}
+                    maxLength={220}
+                    onChange={(e) => {
+                      handleFieldChange(setIntroHeading, e.target.value);
+                      if (e.target.value.trim()) setIntroHeadingError(false);
+                    }}
+                    placeholder={DEFAULT_HOME_INTRO_HEADING}
+                    aria-label="Section 01 Editorial Heading"
+                    className={`hero-form-control ${introHeadingError ? 'error' : ''}`}
+                  />
+                  {introHeadingError && (
+                    <div className="hero-error-msg mt-1.5">
+                      <i className="fa-solid fa-circle-exclamation" />
+                      <span>Section 01 Editorial Heading cannot be empty.</span>
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {/* Bio-Adjacent Interactive Particle Card Slides */}
+              <div className={`rounded-2xl border p-4 bg-black/35 space-y-3.5 mb-5 ${slidesError ? 'border-red-500/60' : 'border-white/10'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                      <i className="fa-solid fa-sparkles text-yellow-400" />
+                      <span>Particle Morphing Card Slides</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Rotating typography displayed beside your Bio card (automatically formatted in uppercase).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddSlide}
+                    disabled={particleSlides.length >= MAX_PARTICLE_SLIDES}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-yellow-400/35 bg-yellow-500/15 hover:bg-yellow-500/25 text-yellow-300 text-xs font-semibold transition-all disabled:opacity-40 cursor-pointer"
+                  >
+                    <i className="fa-solid fa-plus text-[10px]" />
+                    <span>Add Slide ({particleSlides.length}/{MAX_PARTICLE_SLIDES})</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {particleSlides.map((slide, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-white/10 bg-white/[0.02] p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold text-amber-300">
+                          Slide {idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveSlide(idx, -1)}
+                            disabled={idx === 0}
+                            title="Move slide up"
+                            aria-label={`Move Slide ${idx + 1} up`}
+                            className="w-6 h-6 rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:text-white disabled:opacity-30 flex items-center justify-center text-[10px] cursor-pointer"
+                          >
+                            <i className="fa-solid fa-chevron-up" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveSlide(idx, 1)}
+                            disabled={idx === particleSlides.length - 1}
+                            title="Move slide down"
+                            aria-label={`Move Slide ${idx + 1} down`}
+                            className="w-6 h-6 rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:text-white disabled:opacity-30 flex items-center justify-center text-[10px] cursor-pointer"
+                          >
+                            <i className="fa-solid fa-chevron-down" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSlide(idx)}
+                            disabled={particleSlides.length <= 1}
+                            title={particleSlides.length <= 1 ? 'At least one slide is required' : `Remove Slide ${idx + 1}`}
+                            aria-label={`Remove Slide ${idx + 1}`}
+                            className="w-6 h-6 rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:text-red-400 hover:border-red-500/40 disabled:opacity-30 flex items-center justify-center text-[10px] cursor-pointer"
+                          >
+                            <i className="fa-solid fa-trash-can" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-mono text-[10px] text-slate-400 mb-1">
+                            Line 1 * ({(slide.line1 || '').length}/{MAX_PARTICLE_LINE_LENGTH})
+                          </label>
+                          <input
+                            type="text"
+                            value={slide.line1 || ''}
+                            maxLength={MAX_PARTICLE_LINE_LENGTH}
+                            onChange={(e) => handleSlideChange(idx, 'line1', e.target.value)}
+                            placeholder="e.g. AYUSH"
+                            aria-label={`Slide ${idx + 1} Line 1`}
+                            className="hero-form-control text-xs font-mono uppercase tracking-wider"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[10px] text-slate-400 mb-1">
+                            Line 2 (Optional) ({(slide.line2 || '').length}/{MAX_PARTICLE_LINE_LENGTH})
+                          </label>
+                          <input
+                            type="text"
+                            value={slide.line2 || ''}
+                            maxLength={MAX_PARTICLE_LINE_LENGTH}
+                            onChange={(e) => handleSlideChange(idx, 'line2', e.target.value)}
+                            placeholder="e.g. PRAJAPATI"
+                            aria-label={`Slide ${idx + 1} Line 2`}
+                            className="hero-form-control text-xs font-mono uppercase tracking-wider"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {slidesError && (
+                  <div className="hero-error-msg">
+                    <i className="fa-solid fa-circle-exclamation" />
+                    <span>At least one particle slide must have text.</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Canonical Theme Notice */}
+              {onSelectTab && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40 mb-4">
+                  <span className="text-xs text-slate-300 font-sans">
+                    Global Accent Color &amp; Typography Font are managed centrally in <strong className="text-white">Theme &amp; Appearance</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTick();
+                      onSelectTab('appearance');
+                    }}
+                    className="text-xs font-mono font-semibold text-yellow-400 hover:text-yellow-300"
+                  >
+                    Open Theme &rarr;
+                  </button>
+                </div>
+              )}
 
               {/* Bottom Save Trigger */}
               <div className="pt-2">
@@ -1140,28 +1229,15 @@ export function AdminHeroPortrait({
               <div className="hero-mockup-wrapper">
                 <div
                   className={`hero-mockup-container ${deviceMode === 'mobile' ? 'mobile' : ''}`}
-                  style={{ fontFamily }}
+                  style={{ fontFamily: activeFont }}
                 >
-                  {/* Maintenance Mode Overlay */}
-                  {maintenanceMode && (
-                    <div className="hero-maintenance-overlay">
-                      <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-2xl mb-3 shadow-lg shadow-amber-500/20">
-                        <i className="fa-solid fa-screwdriver-wrench animate-bounce" />
-                      </div>
-                      <h2>Under Maintenance</h2>
-                      <p className="text-xs text-slate-400 max-w-[240px] mt-1">
-                        Site is currently in maintenance mode for scheduled updates.
-                      </p>
-                    </div>
-                  )}
-
                   {/* Browser Bar */}
                   <div className="hero-mockup-browser-bar">
                     <div className="hero-browser-dot hero-dot-red" />
                     <div className="hero-browser-dot hero-dot-yellow" />
                     <div className="hero-browser-dot hero-dot-green" />
                     <div className="hero-mockup-url-bar">
-                      {customDomain}/{portfolioSlug}
+                      {(settings.canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev')).replace(/^https?:\/\//i, '').replace(/\/+$/, '')} /
                     </div>
                   </div>
 
@@ -1170,7 +1246,7 @@ export function AdminHeroPortrait({
                     {/* Dynamic Accent Color Glow */}
                     <div
                       className="hero-mockup-accent-glow"
-                      style={{ background: themeColor }}
+                      style={{ background: activeAccent }}
                     />
 
                     <div className="hero-mockup-text">
@@ -1180,7 +1256,10 @@ export function AdminHeroPortrait({
                       </div>
 
                       <div className="hero-mockup-title">
-                        <span>{heroTitle || "Hi, I'm Ayush."}</span>
+                        <span>{extractHeroTagline(heroTitle, 'From blank screen to live product.') || heroTitle}</span>
+                        <span className="block text-[0.72em] font-semibold mt-1" style={{ color: activeAccent }}>
+                          That’s {displayName}.
+                        </span>
                       </div>
 
                       <div className="hero-mockup-cta-wrap">
@@ -1192,8 +1271,8 @@ export function AdminHeroPortrait({
                             window.open('/projects', '_blank');
                           }}
                           style={{
-                            background: themeColor,
-                            boxShadow: `0 4px 15px ${themeColor}40`
+                            background: activeAccent,
+                            boxShadow: `0 4px 15px ${activeAccent}40`
                           }}
                         >
                           {primaryCta || 'View Projects'}
@@ -1214,8 +1293,8 @@ export function AdminHeroPortrait({
                     <div
                       className="hero-mockup-avatar-wrap"
                       style={{
-                        borderColor: `${themeColor}60`,
-                        boxShadow: `0 0 25px ${themeColor}30`
+                        borderColor: `${activeAccent}60`,
+                        boxShadow: `0 0 25px ${activeAccent}30`
                       }}
                     >
                       {photoUrl ? (
@@ -1233,6 +1312,80 @@ export function AdminHeroPortrait({
                       )}
                     </div>
                   </div>
+                </div>
+              </div>
+
+              {/* Live Bio Particle Card Typography Preview */}
+                {(() => {
+                  const previewList = particleSlides.length > 0 ? particleSlides : [{ line1: 'AYUSH', line2: 'PRAJAPATI' }];
+                  const safeIdx = Math.min(previewSlideIdx, previewList.length - 1);
+                  const activeSlide = previewList[safeIdx] || {};
+                  const displayLine1 = formatSlideLine(activeSlide.line1, { trim: true }) || formatSlideLine(activeSlide.line2, { trim: true }) || 'PREVIEW';
+                  const displayLine2 = formatSlideLine(activeSlide.line1, { trim: true }) ? formatSlideLine(activeSlide.line2, { trim: true }) : '';
+                  return (
+                    <div className="mt-4 w-full rounded-2xl border border-white/10 bg-[#080a0f] px-4 py-4 text-center hover:border-amber-400/40 transition-all select-none">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTick();
+                          setPreviewSlideIdx((curr) => (curr + 1) % previewList.length);
+                        }}
+                        className="w-full text-center cursor-pointer focus:outline-none"
+                        title="Click to cycle through Particle Card slides"
+                      >
+                        <div className="text-[10px] font-mono text-slate-500 mb-2 flex items-center justify-between">
+                          <span>Bio Particle Card ({safeIdx + 1}/{previewList.length})</span>
+                          <span>Click to morph</span>
+                        </div>
+                        <div className="min-h-[60px] flex flex-col items-center justify-center gap-1 py-1">
+                          <span
+                            className="font-bold tracking-[0.18em] text-base sm:text-lg break-words"
+                            style={{ color: activeAccent || '#e5b869' }}
+                          >
+                            {displayLine1}
+                          </span>
+                          {displayLine2 && (
+                            <span
+                              className="font-bold tracking-[0.18em] text-sm sm:text-base break-words"
+                              style={{ color: activeAccent || '#e5b869' }}
+                            >
+                              {displayLine2}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                      <div className="mt-2.5 flex items-center justify-center gap-1.5">
+                        {previewList.map((_, dIdx) => (
+                          <button
+                            key={dIdx}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTick();
+                              setPreviewSlideIdx(dIdx);
+                            }}
+                            aria-label={`Preview particle slide ${dIdx + 1}`}
+                            className={`h-2 rounded-full transition-all cursor-pointer ${
+                              dIdx === safeIdx ? 'w-4 bg-[#e5b869]' : 'w-2 bg-white/25 hover:bg-white/50'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {/* Section 01 Intro Heading Live Preview */}
+              <div className="mt-3 w-full rounded-2xl border border-white/10 bg-[#080a0f] px-4 py-3.5 text-left">
+                <div className="text-[10px] font-mono text-slate-500 mb-2 flex items-center justify-between">
+                  <span>Section 01 · Intro Heading Preview</span>
+                  <span>Live Sync</span>
+                </div>
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-amber-400">
+                  {introEyebrow.trim() || DEFAULT_HOME_INTRO_EYEBROW}
+                </p>
+                <div className="font-editorial text-lg sm:text-xl text-alabaster leading-snug font-normal mt-1">
+                  {renderEditorialText(formatEditorialString(introHeading, DEFAULT_HOME_INTRO_HEADING))}
                 </div>
               </div>
             </div>

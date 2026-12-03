@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../../../services/api';
+import { apiRequest, adminAiAssist } from '../../../services/api';
 import { playTick } from '../../../utils/audio';
 
 export function AdminSeo({
@@ -26,9 +26,37 @@ export function AdminSeo({
 
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isGeneratingSeo, setIsGeneratingSeo] = useState(false);
   const [activePreviewTab, setActivePreviewTab] = useState('google'); // 'google' | 'social'
 
+  const handleAiGenerateSeo = async () => {
+    if (isGeneratingSeo) return;
+    playTick();
+    setIsGeneratingSeo(true);
+    try {
+      const res = await adminAiAssist('seo_generate', {});
+      if (res?.seoTitle) {
+        setForm((prev) => ({
+          ...prev,
+          siteTitle: res.siteTitle || prev.siteTitle,
+          seoTitle: res.seoTitle || prev.seoTitle,
+          seoDescription: res.seoDescription || prev.seoDescription,
+          seoKeywords: res.seoKeywords || prev.seoKeywords,
+          ogTitle: res.ogTitle || res.seoTitle || prev.ogTitle,
+          ogDescription: res.ogDescription || res.seoDescription || prev.ogDescription
+        }));
+        setIsDirty(true);
+        showToast(res.source === 'gemini' ? 'SEO & OpenGraph metadata crafted with Gemini AI!' : 'SEO metadata auto-filled from live portfolio!', 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to generate SEO tags right now.', 'error');
+    } finally {
+      setIsGeneratingSeo(false);
+    }
+  };
+
   useEffect(() => {
+    if (isDirty || isSaving) return;
     setForm({
       siteTitle: currentSettings.siteTitle || 'Ayush Prajapati — Full-Stack Developer Portfolio',
       seoTitle: currentSettings.seoTitle || 'Ayush Prajapati | Full-Stack Developer & Software Engineer',
@@ -41,8 +69,7 @@ export function AdminSeo({
       robotsIndex: currentSettings.robotsIndex || 'index, follow',
       author: currentSettings.author || currentProfile.displayName || 'Ayush Prajapati'
     });
-    setIsDirty(false);
-  }, [currentSettings.updatedAt]);
+  }, [currentSettings, currentProfile.displayName, isDirty, isSaving]);
 
   const handleChange = (field, value) => {
     setForm((prev) => {
@@ -67,11 +94,7 @@ export function AdminSeo({
     if (e) e.preventDefault();
     playTick();
 
-    // Validation
-    if (!form.siteTitle.trim()) {
-      showToast('Website title is required.', 'error');
-      return;
-    }
+    // Validation (siteTitle is managed in Site & Maintenance Settings)
     if (!form.seoDescription.trim()) {
       showToast('Meta description is required for search engines.', 'error');
       return;
@@ -84,8 +107,6 @@ export function AdminSeo({
     setIsSaving(true);
     try {
       const payload = {
-        ...currentSettings,
-        siteTitle: form.siteTitle.trim(),
         seoTitle: form.seoTitle.trim(),
         seoDescription: form.seoDescription.trim(),
         seoKeywords: form.seoKeywords.trim(),
@@ -108,7 +129,7 @@ export function AdminSeo({
           ...prev.settings,
           ...(res.settings || payload)
         }
-      }), session?.csrfToken || session?.token);
+      }));
 
       setIsSaving(false);
       setIsDirty(false);
@@ -130,12 +151,9 @@ export function AdminSeo({
       {/* Top Action Banner */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-sans text-xs uppercase tracking-widest font-semibold flex items-center gap-2" style={{ color: 'var(--brand-color, #dfb740)' }}>
-            <i className="fa-solid fa-magnifying-glass" /> SEARCH ENGINE & SOCIAL GRAPH OPTIMIZATION
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">SEO & Metadata Settings</h2>
+          <h2 className="text-xl font-bold text-white">SEO &amp; Social Previews</h2>
           <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
-            Optimize search engine ranking, canonical indexing directives, and rich social media OpenGraph previews.
+            Manage page titles, search descriptions, and social sharing previews.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -152,6 +170,16 @@ export function AdminSeo({
               </>
             )}
           </div>
+          <button
+            type="button"
+            onClick={handleAiGenerateSeo}
+            disabled={isGeneratingSeo}
+            className="flex items-center gap-1.5 font-sans font-semibold text-xs px-3.5 py-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition-all disabled:opacity-50"
+            title="Auto-generate SEO & OpenGraph metadata from live projects and skills"
+          >
+            <i className={`fa-solid ${isGeneratingSeo ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
+            <span>{isGeneratingSeo ? 'Generating...' : 'AI Auto-Fill SEO'}</span>
+          </button>
           <button
             type="button"
             onClick={handleCopyTitleToOg}
@@ -272,6 +300,17 @@ export function AdminSeo({
                   onChange={(e) => handleChange('canonicalUrl', e.target.value)}
                   className="w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 focus:border-yellow-400/50 outline-none transition-all"
                   placeholder="https://ayushprajapati.dev"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-300 font-sans mb-1.5">SEO Author Meta Tag</label>
+                <input
+                  type="text"
+                  value={form.author}
+                  onChange={(e) => handleChange('author', e.target.value)}
+                  className="w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 focus:border-yellow-400/50 outline-none transition-all"
+                  placeholder="Ayush Prajapati"
                 />
               </div>
             </div>
@@ -443,7 +482,7 @@ export function AdminSeo({
                 {isSaving ? (
                   <>
                     <i className="fa-solid fa-spinner fa-spin" />
-                    <span>Publishing to Database...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>

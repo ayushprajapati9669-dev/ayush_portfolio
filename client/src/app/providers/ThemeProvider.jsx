@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { getDefaultPortfolioState, STORAGE_KEY } from '../../services/defaultPortfolioState';
+import { getDefaultPortfolioState, STORAGE_KEY, SESSION_KEY } from '../../services/defaultPortfolioState';
 import { apiRequest, syncStateToMongoBackend } from '../../services/api';
+import { applyThemeTokensToRoot } from '../../utils/themeTokens';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
 
 const PortfolioContext = createContext(null);
@@ -62,8 +63,9 @@ export function ThemeProvider({ children }) {
 
       let storageNeedsUpdate = false;
 
-      // Auto-purge dummy/reference certificates from localStorage (cert1..cert5, drafts, unverified)
-      if (Array.isArray(parsed.certificates)) {
+      // Keep public cache strictly free of dummy reference certs or draft leaks when not in Admin CMS
+      const isAdminPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+      if (Array.isArray(parsed.certificates) && !isAdminPath) {
         const cleanCerts = parsed.certificates.filter(
           (c) =>
             c &&
@@ -79,45 +81,34 @@ export function ThemeProvider({ children }) {
         }
       }
 
-      // Auto-clean test strings or polluted test values from localStorage settings
-      if (parsed.settings) {
-        if (parsed.settings.siteName === 'AP Systems Studio') {
-          parsed.settings.siteName = defaults.settings?.siteName || 'Ayush Prajapati';
-          storageNeedsUpdate = true;
-        }
-        if (parsed.settings.copyrightText && parsed.settings.copyrightText.includes('AP Systems Studio')) {
-          parsed.settings.copyrightText = `© ${new Date().getFullYear()} Ayush Prajapati. All rights reserved.`;
-          storageNeedsUpdate = true;
-        }
-        if (
-          parsed.settings.contactNote &&
-          parsed.settings.contactNote.includes('Messages submitted through the contact form are validated')
-        ) {
-          parsed.settings.contactNote = '';
-          storageNeedsUpdate = true;
-        }
-        if (parsed.settings.seoTitle && parsed.settings.seoTitle.includes('Cloud Architect')) {
-          parsed.settings.seoTitle = defaults.settings?.seoTitle || 'Ayush Prajapati | Full-Stack Developer & Software Engineer';
-          parsed.settings.ogTitle = defaults.settings?.ogTitle || 'Ayush Prajapati — Full-Stack Developer & Software Engineer';
-          parsed.settings.ogDescription = defaults.settings?.ogDescription || 'Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.';
-          storageNeedsUpdate = true;
-        }
-      }
-
-      // Auto-clean test overrides on skills
-      if (Array.isArray(parsed.skills)) {
-        parsed.skills.forEach((s) => {
-          if (s && s.id === 'skill-frontend' && (s.color === '#06b6d4' || s.name === 'Advanced Frontend Architecture')) {
-            delete s.color;
-            delete s.subtitle;
-            s.name = 'Frontend';
-            storageNeedsUpdate = true;
-          }
-        });
-      }
-
       if (parsed.adminConfig) {
         delete parsed.adminConfig;
+        storageNeedsUpdate = true;
+      }
+
+      for (const obsoleteKey of ['footerTagline', 'headerSubtitle', 'heroDescription']) {
+        if (Object.prototype.hasOwnProperty.call(parsed.profile, obsoleteKey)) {
+          delete parsed.profile[obsoleteKey];
+          storageNeedsUpdate = true;
+        }
+      }
+      if (parsed.profile.education && Object.prototype.hasOwnProperty.call(parsed.profile.education, 'stage')) {
+        delete parsed.profile.education.stage;
+        storageNeedsUpdate = true;
+      }
+      if (
+        parsed.uiLabels &&
+        Object.prototype.hasOwnProperty.call(parsed.uiLabels, 'homeBannerSubtext')
+      ) {
+        delete parsed.uiLabels.homeBannerSubtext;
+        storageNeedsUpdate = true;
+      }
+      if (
+        parsed.settings &&
+        typeof parsed.settings.contactNote === 'string' &&
+        /validated on the server|persisted directly to the portfolio database|review in the Admin CMS/i.test(parsed.settings.contactNote)
+      ) {
+        parsed.settings.contactNote = '';
         storageNeedsUpdate = true;
       }
 
@@ -141,7 +132,7 @@ export function ThemeProvider({ children }) {
   });
 
   const [toastData, setToastData] = useState(null);
-  const [confirmState, setConfirmState] = useState({ open: false, title: '', desc: '', onConfirm: null });
+  const [confirmState, setConfirmState] = useState({ open: false, title: '', desc: '', onConfirm: null, confirmText: '' });
   const [resumeModalOpen, setResumeModalOpen] = useState(false);
   const [activeCertLightbox, setActiveCertLightbox] = useState(null);
   const latestRequestIdRef = useRef(0);
@@ -188,99 +179,71 @@ export function ThemeProvider({ children }) {
     return () => clearTimeout(t);
   }, [toastData]);
 
-  useEffect(() => {
-    document.title = appState.settings?.siteTitle || `${appState.profile?.name || 'Ayush Prajapati'} — Portfolio`;
-  }, [appState.settings?.siteTitle, appState.profile?.name]);
+  // Dynamic document title fallback is handled by <SEO /> per route; ThemeProvider keeps CSS tokens synced.
 
   // Dynamic CSS Variables and Appearance Tokens synchronization
   useEffect(() => {
-    const s = appState.settings || {};
-    const root = document.documentElement;
-
-    if (s.accentColor && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s.accentColor)) {
-      root.style.setProperty('--brand-color', s.accentColor);
-      root.style.setProperty('--accent-primary', s.accentColor);
-      root.style.setProperty('--gold', s.accentColor);
-      root.style.setProperty('--brand-cyan', s.accentColor);
-    }
-    if (s.bgBase && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s.bgBase)) {
-      root.style.setProperty('--bg-base', s.bgBase);
-      root.style.setProperty('--bg-obsidian', s.bgBase);
-      root.style.setProperty('--bg-dark', s.bgBase);
-    }
-    if (s.bgSurface && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s.bgSurface)) {
-      root.style.setProperty('--bg-surface', s.bgSurface);
-      root.style.setProperty('--bg-panel', s.bgSurface);
-    }
-    if (s.fontHeading) {
-      root.style.setProperty('--font-heading', s.fontHeading);
-    }
-    if (s.fontBody) {
-      root.style.setProperty('--font-sans', s.fontBody);
-    }
-    if (s.themeMode) {
-      root.setAttribute('data-theme', s.themeMode);
-    }
-
-    // Dynamic metallic glow intensity mapping
-    const glowLevel = s.glowIntensity || 'medium';
-    const glowMap = {
-      subtle: { opacity: '0.35', blur: '12px', spread: '0.6' },
-      medium: { opacity: '0.70', blur: '20px', spread: '1.0' },
-      vibrant: { opacity: '1.00', blur: '32px', spread: '1.4' }
-    };
-    const activeGlow = glowMap[glowLevel] || glowMap.medium;
-    root.style.setProperty('--glow-opacity', activeGlow.opacity);
-    root.style.setProperty('--glow-blur', activeGlow.blur);
-    root.style.setProperty('--glow-spread', activeGlow.spread);
-    root.setAttribute('data-glow', glowLevel);
+    applyThemeTokensToRoot(appState.settings || {});
   }, [appState.settings]);
 
-  // Primary loader & revalidator from MongoDB Atlas
-  const refreshFromBackend = useCallback(() => {
+  // Primary loader & revalidator from backend (authoritative admin bootstrap on /admin when signed in, public bootstrap otherwise)
+  const refreshFromBackend = useCallback(({ admin = false } = {}) => {
     const requestId = ++latestRequestIdRef.current;
-    return apiRequest('/api/public/bootstrap')
-      .then((res) => {
-        // Drop stale response if a newer revalidation or local mutation was initiated
+    const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+    let hasSession = false;
+    try {
+      const rawSession = sessionStorage.getItem(SESSION_KEY);
+      if (rawSession) {
+        const parsedSession = JSON.parse(rawSession);
+        hasSession = Boolean(parsedSession && (!parsedSession.exp || Date.now() <= parsedSession.exp));
+      }
+    } catch (_err) {}
+
+    const shouldUseAdminBootstrap = (admin || isAdminRoute) && hasSession;
+    const fetchPromise = shouldUseAdminBootstrap
+      ? apiRequest('/api/admin/bootstrap').then((data) => ({ data, isAdminData: true })).catch(() =>
+          apiRequest('/api/public/bootstrap').then((data) => ({ data, isAdminData: false }))
+        )
+      : apiRequest('/api/public/bootstrap').then((data) => ({ data, isAdminData: false }));
+
+    return fetchPromise
+      .then(({ data: res, isAdminData }) => {
         if (requestId !== latestRequestIdRef.current) {
           return null;
         }
 
         if (res && res.profile) {
           setAppState((prev) => {
-            // Re-check inside updater callback to guard against interleaved updates
             if (requestId !== latestRequestIdRef.current) {
               return prev;
             }
 
-            // Published projects come from backend res.projects
-            // Preserve local non-published projects (e.g. drafts/trash in admin) unless now published
-            const publishedIds = new Set((res.projects || []).map((p) => p.id));
-            const nonPublishedPrev = (prev.projects || []).filter(
-              (p) => p && p.status && p.status !== 'published' && !publishedIds.has(p.id)
-            );
-            const resolvedProjects = Array.isArray(res.projects)
-              ? [...res.projects, ...nonPublishedPrev]
-              : (prev.projects || []);
+            const defaults = getDefaultPortfolioState();
+            const resolvedProjects = Array.isArray(res.projects) ? res.projects : (prev.projects || []);
+            const resolvedCertificates = Array.isArray(res.certificates) ? res.certificates : [];
+            const resolvedMessages = isAdminData
+              ? (Array.isArray(res.messages) ? res.messages : (prev.messages || []))
+              : (isAdminRoute && hasSession ? (prev.messages || []) : []);
 
             const next = {
               ...prev,
-              profile: { ...prev.profile, ...res.profile },
+              profile: { ...(defaults.profile || {}), ...res.profile },
               projects: resolvedProjects,
               skills: Array.isArray(res.skills) ? res.skills : (prev.skills || []),
-              certificates: Array.isArray(res.certificates) ? res.certificates : [],
+              certificates: resolvedCertificates,
               resumes: Array.isArray(res.resumes) ? res.resumes : (prev.resumes || []),
-              settings: { ...prev.settings, ...(res.settings || {}) },
-              uiLabels: { ...prev.uiLabels, ...(res.uiLabels || {}) }
+              messages: resolvedMessages,
+              settings: { ...(defaults.settings || {}), ...(res.settings || {}) },
+              uiLabels: { ...(defaults.uiLabels || {}), ...(res.uiLabels || {}) }
             };
 
-            // Avoid unnecessary re-renders if state hasn't meaningfully changed
             const isUnchanged =
               isDeepEqual(prev.profile, next.profile) &&
               isDeepEqual(prev.projects, next.projects) &&
               isDeepEqual(prev.skills, next.skills) &&
               isDeepEqual(prev.certificates, next.certificates) &&
               isDeepEqual(prev.resumes, next.resumes) &&
+              isDeepEqual(prev.messages, next.messages) &&
               isDeepEqual(prev.settings, next.settings) &&
               isDeepEqual(prev.uiLabels, next.uiLabels);
 
@@ -301,33 +264,14 @@ export function ThemeProvider({ children }) {
       });
   }, []);
 
-  // Initial load: revalidate from backend on idle to prevent network contention & re-renders during FCP/LCP
+  // Revalidate immediately on idle after first mount (non-blocking for LCP, removes multi-second stale cache delay)
   useEffect(() => {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const initialDelay = isMobile ? 6500 : 3500;
-    let idleHandle = null;
-
-    const runRevalidation = () => {
-      idleHandle = runOnIdle(() => {
-        refreshFromBackend();
-      }, { timeout: 3000 });
-      window.removeEventListener('scroll', runRevalidation);
-      window.removeEventListener('pointerdown', runRevalidation);
-      window.removeEventListener('touchstart', runRevalidation);
-    };
-
-    window.addEventListener('scroll', runRevalidation, { passive: true, once: true });
-    window.addEventListener('pointerdown', runRevalidation, { passive: true, once: true });
-    window.addEventListener('touchstart', runRevalidation, { passive: true, once: true });
-
-    const timer = setTimeout(runRevalidation, initialDelay);
+    const idleHandle = runOnIdle(() => {
+      refreshFromBackend();
+    }, { timeout: 120 });
 
     return () => {
-      clearTimeout(timer);
       cancelIdle(idleHandle);
-      window.removeEventListener('scroll', runRevalidation);
-      window.removeEventListener('pointerdown', runRevalidation);
-      window.removeEventListener('touchstart', runRevalidation);
     };
   }, [refreshFromBackend]);
 
@@ -357,42 +301,97 @@ export function ThemeProvider({ children }) {
       }
     };
 
+    const handleWindowFocus = () => {
+      refreshFromBackend();
+    };
+
     window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       if (bc) bc.close();
       window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [refreshFromBackend]);
 
-  const updateAppState = useCallback((updater, sessionToken = null) => {
+  const appStateRef = useRef(appState);
+  useEffect(() => {
+    appStateRef.current = appState;
+  }, [appState]);
+
+  const updateAppState = useCallback(async (updater, sessionToken = null) => {
     // Invalidate any in-flight revalidation requests so stale responses cannot overwrite this new state
     latestRequestIdRef.current++;
-    setAppState((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch (_err) {
-        // Ignore storage quota errors
-      }
-      syncStateToMongoBackend(next, sessionToken);
-      return next;
-    });
-  }, []);
+    const prev = appStateRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    appStateRef.current = next;
+    setAppState(next);
 
-  const openConfirmModal = useCallback((title, desc, onConfirm) => {
-    setConfirmState({ open: true, title, desc, onConfirm });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch (_err) {
+      // Ignore storage quota errors
+    }
+
+    const broadcastSync = () => {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('argon_portfolio_channel');
+          bc.postMessage({ type: 'PORTFOLIO_STATE_UPDATED', timestamp: Date.now() });
+          bc.close();
+        }
+        localStorage.setItem('portfolio_last_synced', String(Date.now()));
+      } catch (_err) {}
+    };
+
+    if (sessionToken) {
+      const syncResult = await syncStateToMongoBackend(next, sessionToken);
+      if (!syncResult?.ok) {
+        // Roll back unpersisted optimistic state so UI always reflects persisted DB truth
+        appStateRef.current = prev;
+        setAppState(prev);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(prev));
+        } catch (_err) {}
+        showToast(syncResult?.error || 'Could not save changes to database. Please sign in and retry.', 'error');
+        return syncResult;
+      }
+      if (syncResult.state && typeof syncResult.state === 'object') {
+        const syncedState = {
+          ...next,
+          ...syncResult.state,
+          profile: syncResult.state.profile || next.profile,
+          settings: syncResult.state.settings || next.settings,
+          uiLabels: syncResult.state.uiLabels || next.uiLabels
+        };
+        appStateRef.current = syncedState;
+        setAppState(syncedState);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(syncedState));
+        } catch (_err) {}
+      }
+      broadcastSync();
+      return { ok: true, ...syncResult };
+    }
+
+    broadcastSync();
+    return { ok: true };
+  }, [showToast]);
+
+  const openConfirmModal = useCallback((title, desc, onConfirm, confirmText = '') => {
+    setConfirmState({ open: true, title, desc, onConfirm, confirmText });
   }, []);
 
   const closeConfirmModal = useCallback(() => {
-    setConfirmState({ open: false, title: '', desc: '', onConfirm: null });
+    setConfirmState({ open: false, title: '', desc: '', onConfirm: null, confirmText: '' });
   }, []);
 
   const downloadOrPrintResume = useCallback(() => {
     const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
-    const pdfHref = activeResume?.fileUrl || appState.profile?.resumeUrl || '/images/Ayush_Prajapati_Resume.pdf';
+    const pdfHref = appState.profile?.resumeUrl || activeResume?.fileUrl || '/images/Ayush_Prajapati_Resume.pdf';
     const fileName = activeResume?.fileName || 'Ayush_Prajapati_Resume.pdf';
 
     if (!pdfHref || !pdfHref.trim()) {

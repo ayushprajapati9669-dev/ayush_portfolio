@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { playTick } from '../../../utils/audio';
+import { adminAiAssist } from '../../../services/api';
 
 // Pre-crafted fast response templates for client inquiries
 const QUICK_TEMPLATES = [
@@ -7,29 +8,29 @@ const QUICK_TEMPLATES = [
     id: 'call',
     label: '📅 Schedule Call',
     icon: 'fa-calendar',
-    getText: (name) =>
-      `Hi ${name || 'there'},\n\nThank you for reaching out! I would love to connect and discuss your project in detail.\n\nFeel free to choose a time that works best for you on my calendar:\nhttps://calendly.com/ayushprajapati\n\nLooking forward to speaking with you!\n\nBest regards,\nAyush Prajapati`
+    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
+      `Hi ${name || 'there'},\n\nThank you for reaching out! I would love to connect and discuss your project in detail.\n\nPlease share a few time slots that work well for you, and I will send across a meeting invite.\n\nLooking forward to speaking with you!\n\nBest regards,\n${senderName}`
   },
   {
     id: 'ack',
     label: '👋 Quick Acknowledgment',
     icon: 'fa-hand',
-    getText: (name, subject) =>
-      `Hi ${name || 'there'},\n\nThank you for getting in touch regarding ${subject || 'your inquiry'}.\n\nI have received your message and am reviewing the details. I will get back to you with complete information within 24 hours.\n\nBest regards,\nAyush Prajapati`
+    getText: (name, subject, senderName = 'Ayush Prajapati') =>
+      `Hi ${name || 'there'},\n\nThank you for getting in touch regarding ${subject || 'your inquiry'}.\n\nI have received your message and am reviewing the details. I will get back to you with complete information within 24 hours.\n\nBest regards,\n${senderName}`
   },
   {
     id: 'collab',
     label: '🚀 Project Collaboration',
     icon: 'fa-rocket',
-    getText: (name) =>
-      `Hi ${name || 'there'},\n\nThank you for your message! This project sounds exciting and aligns well with my full-stack engineering expertise.\n\nCould you please share your target timeline and preferred tech stack or repository details? That will help us get started quickly.\n\nBest regards,\nAyush Prajapati`
+    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
+      `Hi ${name || 'there'},\n\nThank you for your message! This project sounds exciting and aligns well with my full-stack engineering expertise.\n\nCould you please share your target timeline and preferred tech stack or repository details? That will help us get started quickly.\n\nBest regards,\n${senderName}`
   },
   {
     id: 'specs',
     label: '📄 Request Details',
     icon: 'fa-file-lines',
-    getText: (name) =>
-      `Hi ${name || 'there'},\n\nThanks for reaching out! To provide an accurate estimate and architectural plan, could you please share any existing wireframes, documentation, or core feature requirements?\n\nLooking forward to hearing from you!\n\nBest regards,\nAyush Prajapati`
+    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
+      `Hi ${name || 'there'},\n\nThanks for reaching out! To provide an accurate estimate and architectural plan, could you please share any existing wireframes, documentation, or core feature requirements?\n\nLooking forward to hearing from you!\n\nBest regards,\n${senderName}`
   }
 ];
 
@@ -47,7 +48,13 @@ export function AdminMessages({
   const [leftPanelWidth, setLeftPanelWidth] = useState(380);
   const [replyText, setReplyText] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
+  const [isGeneratingAiReply, setIsGeneratingAiReply] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'detail' for mobile screens
+
+  useEffect(() => {
+    setAiAnalysis(null);
+  }, [activeMailId]);
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, targetId: null });
 
   const isResizingRef = useRef(false);
@@ -157,6 +164,8 @@ export function AdminMessages({
   }, [messages, activeMailId]);
 
   // Selection & Read handlers
+  const csrfOrToken = session?.csrfToken || session?.token;
+
   const handleSelectMail = (id) => {
     playTick();
     setActiveMailId(id);
@@ -170,50 +179,50 @@ export function AdminMessages({
             m.id === id ? { ...m, status: 'read' } : m
           )
         }),
-        session?.token
+        csrfOrToken
       );
     }
   };
 
-  const handleToggleStatus = (msgId, nextStatus) => {
+  const handleToggleStatus = async (msgId, nextStatus) => {
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         messages: (prev.messages || []).map((m) =>
           m.id === msgId ? { ...m, status: nextStatus } : m
         )
       }),
-      session?.token
+      csrfOrToken
     );
-    showToast(`Marked as ${nextStatus}.`, 'fa-check');
+    if (res?.ok) showToast(`Marked as ${nextStatus}.`, 'fa-check');
   };
 
-  const handleToggleStar = (e, msgId) => {
+  const handleToggleStar = async (e, msgId) => {
     e.stopPropagation();
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         messages: (prev.messages || []).map((m) =>
           m.id === msgId ? { ...m, starred: !m.starred } : m
         )
       }),
-      session?.token
+      csrfOrToken
     );
-    showToast('Updated star bookmark.', 'fa-star');
+    if (res?.ok) showToast('Updated star bookmark.', 'fa-star');
   };
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         messages: (prev.messages || []).map((m) => ({ ...m, status: 'read' }))
       }),
-      session?.token
+      csrfOrToken
     );
-    showToast('All messages marked as read.', 'fa-check-double');
+    if (res?.ok) showToast('All messages marked as read.', 'fa-check-double');
   };
 
   const handleExportMessages = () => {
@@ -239,14 +248,15 @@ export function AdminMessages({
     openConfirmModal(
       'Delete Message',
       `Are you sure you want to delete the message from "${target.name || target.email}"?`,
-      () => {
-        updateAppState(
+      async () => {
+        const res = await updateAppState(
           (prev) => ({
             ...prev,
             messages: (prev.messages || []).filter((m) => m.id !== msgId)
           }),
-          session?.token
+          csrfOrToken
         );
+        if (!res?.ok) return;
         if (activeMailId === msgId) {
           const remaining = messages.filter((m) => m.id !== msgId);
           setActiveMailId(remaining[0]?.id || null);
@@ -256,16 +266,17 @@ export function AdminMessages({
     );
   };
 
-  const handleQuickDelete = (e, msgId) => {
+  const handleQuickDelete = async (e, msgId) => {
     e.stopPropagation();
     playTick();
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         messages: (prev.messages || []).filter((m) => m.id !== msgId)
       }),
-      session?.token
+      csrfOrToken
     );
+    if (!res?.ok) return;
     if (activeMailId === msgId) {
       const remaining = messages.filter((m) => m.id !== msgId);
       setActiveMailId(remaining[0]?.id || null);
@@ -273,31 +284,31 @@ export function AdminMessages({
     showToast('Message deleted.', 'fa-trash-can');
   };
 
-  const handleQuickRead = (e, msgId) => {
+  const handleQuickRead = async (e, msgId) => {
     e.stopPropagation();
     playTick();
     const target = messages.find((m) => m.id === msgId);
     const nextStatus = target?.status === 'unread' ? 'read' : 'unread';
-    updateAppState(
+    const res = await updateAppState(
       (prev) => ({
         ...prev,
         messages: (prev.messages || []).map((m) =>
           m.id === msgId ? { ...m, status: nextStatus } : m
         )
       }),
-      session?.token
+      csrfOrToken
     );
-    showToast(`Marked as ${nextStatus}.`, 'fa-check');
+    if (res?.ok) showToast(`Marked as ${nextStatus}.`, 'fa-check');
   };
 
   // Reply submission
-  const handleSendReply = () => {
+  const handleSendReply = async () => {
     const text = replyText.trim();
     if (!text || !activeMail) return;
     playTick();
     setIsSendingReply(true);
 
-    setTimeout(() => {
+    try {
       const newReply = {
         id: `reply-${Date.now()}`,
         sender: 'You (Admin)',
@@ -306,7 +317,7 @@ export function AdminMessages({
         date: new Date().toLocaleDateString()
       };
 
-      updateAppState(
+      const res = await updateAppState(
         (prev) => ({
           ...prev,
           messages: (prev.messages || []).map((m) =>
@@ -319,20 +330,24 @@ export function AdminMessages({
               : m
           )
         }),
-        session?.token
+        csrfOrToken
       );
 
-      setReplyText('');
+      if (res?.ok) {
+        setReplyText('');
+        showToast('Reply persisted in message thread!', 'fa-paper-plane');
+      }
+    } finally {
       setIsSendingReply(false);
-      showToast('Reply dispatched & logged in message thread!', 'fa-paper-plane');
-    }, 500);
+    }
   };
 
   // Quick Template insertion
   const handleInsertTemplate = (tmpl) => {
     playTick();
     if (!activeMail) return;
-    const filled = tmpl.getText(activeMail.name, activeMail.subject);
+    const senderName = (appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati').trim();
+    const filled = tmpl.getText(activeMail.name, activeMail.subject, senderName);
     setReplyText(filled);
     showToast(`Template "${tmpl.label}" applied!`, 'fa-pen');
   };
@@ -473,12 +488,9 @@ export function AdminMessages({
       {/* 2. Top Action Banner */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-inbox" /> COMMUNICATIONS &amp; CLIENT INQUIRIES
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Inbox Workspace</h2>
+          <h2 className="text-xl font-bold text-white">Inbox &amp; Inquiries</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Interactive split-view reader &amp; reply center for portfolio inquiries.
+            Read and reply to incoming portfolio inquiries.
           </p>
         </div>
 
@@ -917,12 +929,65 @@ export function AdminMessages({
                   </div>
                 )}
 
-                {/* Fast Template Response Chips */}
-                <div className="pt-2">
-                  <div className="flex items-center gap-1.5 mb-2 text-[10px] font-mono text-slate-400 uppercase tracking-wider">
-                    <i className="fa-solid fa-wand-magic-sparkles text-yellow-400" />
-                    <span>Quick Response Templates</span>
+                {/* Fast Template Response Chips & AI Reply */}
+                <div className="pt-2 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 uppercase tracking-wider">
+                      <i className="fa-solid fa-wand-magic-sparkles text-yellow-400" />
+                      <span>Quick Response Templates</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isGeneratingAiReply}
+                      onClick={async () => {
+                        if (isGeneratingAiReply || !activeMail) return;
+                        playTick();
+                        setIsGeneratingAiReply(true);
+                        try {
+                          const res = await adminAiAssist('message_assist', {
+                            name: activeMail.name,
+                            subject: activeMail.subject,
+                            message: activeMail.message
+                          });
+                          setAiAnalysis({
+                            intent: res.intent,
+                            priority: res.priority,
+                            summary: res.summary,
+                            source: res.source
+                          });
+                          if (res.replyDraft) setReplyText(res.replyDraft);
+                          showToast(
+                            res.source === 'gemini' ? 'AI reply draft crafted with Gemini!' : 'Smart reply draft prepared!',
+                            'fa-wand-magic-sparkles'
+                          );
+                        } catch (_err) {
+                          showToast('Unable to analyze message right now.', 'fa-triangle-exclamation');
+                        } finally {
+                          setIsGeneratingAiReply(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 font-mono text-[11px] font-bold transition disabled:opacity-50"
+                    >
+                      <i className={`fa-solid ${isGeneratingAiReply ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
+                      <span>{isGeneratingAiReply ? 'Drafting...' : 'AI Analyze & Reply'}</span>
+                    </button>
                   </div>
+
+                  {aiAnalysis && (
+                    <div className="rounded-xl border border-amber-400/25 bg-amber-500/5 px-3.5 py-2.5 text-xs space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap font-mono text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 font-bold">
+                          Intent: {aiAnalysis.intent}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10">
+                          Priority: {aiAnalysis.priority}
+                        </span>
+                      </div>
+                      {aiAnalysis.summary && (
+                        <p className="text-[11px] text-slate-300 leading-relaxed">{aiAnalysis.summary}</p>
+                      )}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     {QUICK_TEMPLATES.map((tmpl) => (
                       <button

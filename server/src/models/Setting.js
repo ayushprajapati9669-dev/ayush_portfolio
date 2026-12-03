@@ -4,6 +4,7 @@ const SettingSchema = new mongoose.Schema({
   siteTitle: { type: String, default: 'Ayush Prajapati — Developer Portfolio' },
   seoDescription: { type: String, default: '' },
   particlesEnabled: { type: Boolean, default: true },
+  showLeetCodeCard: { type: Boolean, default: true },
   contactNote: { type: String, default: '' },
   theme: { type: String, default: 'theme-midnight' },
   accent: { type: String, default: 'accent-cyan' },

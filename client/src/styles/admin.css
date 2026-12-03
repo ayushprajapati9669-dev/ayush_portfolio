@@ -51,6 +51,7 @@
 .admin-sidebar.focus-mode .nav-item span,
 .admin-sidebar.focus-mode .nav-badge,
 .admin-sidebar.focus-mode .admin-info,
+.admin-sidebar.focus-mode .btn-live-site span,
 .admin-sidebar.focus-mode .btn-logout span,
 .admin-sidebar.focus-mode .sidebar-search-input-wrap {
   display: none !important;
@@ -103,10 +104,11 @@
 }
 
 .sidebar-header {
-  padding: 24px;
+  padding: 18px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   transition: padding 0.4s;
@@ -115,7 +117,9 @@
 .logo-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
 }
 
 .logo-box {
@@ -141,15 +145,19 @@
 .logo-text-wrap {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  flex: 1;
 }
 
 .logo-text {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: white;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.25px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .logo-sub {
@@ -507,6 +515,32 @@
   color: var(--accent-2);
 }
 
+.btn-live-site {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  color: #f5d77f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.btn-live-site:hover {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: rgba(212, 175, 55, 0.5);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(212, 175, 55, 0.18);
+  transform: translateY(-1px);
+}
+
 .btn-logout {
   display: flex;
   align-items: center;
@@ -572,7 +606,7 @@
 }
 
 .admin-content-area {
-  padding: 92px 32px 48px 32px;
+  padding: 92px 32px 84px 32px;
   flex-grow: 1;
   display: flex;
   flex-direction: column;
@@ -1639,21 +1673,23 @@
 
 .btn-create-project {
   position: relative;
-  background: linear-gradient(135deg, var(--brand-color, #d4af37), var(--accent-2, #00ff88));
-  color: #000;
-  padding: 12px 24px;
+  background: linear-gradient(135deg, #f5d77f 0%, #d4af37 60%, #b89224 100%);
+  color: #07080a;
+  padding: 11px 22px;
   border-radius: 50px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  border: none;
+  border: 1px solid rgba(252, 211, 77, 0.35);
   outline: none;
-  box-shadow: 0 4px 20px var(--brand-glow, rgba(212, 175, 55, 0.4));
-  transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 4px 20px rgba(212, 175, 55, 0.28);
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
+  white-space: nowrap;
 }
 
 .btn-create-project::after {
@@ -3746,30 +3782,32 @@
 
 .admin-sidebar .brand-logo,
 .admin-sidebar .logo-box {
-  width: 42px !important;
-  height: 42px !important;
-  background: linear-gradient(135deg, var(--brand-cyan), #3b82f6) !important;
-  border-radius: var(--radius-md) !important;
-  color: white !important;
-  box-shadow: 0 4px 15px var(--brand-cyan-glow) !important;
+  width: 38px !important;
+  height: 38px !important;
+  background: linear-gradient(135deg, #f5d77f 0%, #d4af37 60%, #b89224 100%) !important;
+  border-radius: 11px !important;
+  color: #07080a !important;
+  box-shadow: 0 4px 16px rgba(212, 175, 55, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
   font-family: var(--font-sans) !important;
-  font-weight: 700 !important;
-  font-size: 17px !important;
+  font-weight: 800 !important;
+  font-size: 15px !important;
 }
 
 .admin-sidebar .logo-text {
   font-family: var(--font-sans) !important;
-  font-size: 16px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.2px !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.25px !important;
   color: var(--text-primary) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 .admin-sidebar .logo-sub {
-  color: var(--brand-cyan) !important;
-  font-family: var(--font-sans) !important;
-  font-size: 11px !important;
-  letter-spacing: 0.5px !important;
+  color: #d4af37 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10.5px !important;
+  letter-spacing: 0.08em !important;
   font-weight: 600 !important;
   text-transform: uppercase !important;
 }
@@ -3941,19 +3979,20 @@
 
 .btn-create-project,
 .btn-primary {
-  background-color: var(--brand-cyan) !important;
-  color: #000 !important;
-  font-weight: 600 !important;
+  background: linear-gradient(135deg, #f5d77f 0%, #d4af37 60%, #b89224 100%) !important;
+  color: #07080a !important;
+  font-weight: 700 !important;
   border-radius: var(--radius-md) !important;
   font-family: var(--font-sans) !important;
-  transition: all 0.2s ease !important;
-  box-shadow: none !important;
+  transition: all 0.22s ease !important;
+  box-shadow: 0 4px 16px rgba(212, 175, 55, 0.22) !important;
 }
 
 .btn-create-project:hover,
 .btn-primary:hover {
-  background-color: var(--brand-cyan-hover) !important;
-  box-shadow: 0 4px 15px var(--brand-cyan-glow) !important;
+  background: linear-gradient(135deg, #fae092 0%, #e8c84a 60%, #c8a02c 100%) !important;
+  color: #07080a !important;
+  box-shadow: 0 6px 22px rgba(212, 175, 55, 0.35) !important;
 }
 
 .btn-secondary {
@@ -3989,35 +4028,38 @@
 /* Sidebar logo */
 .logo-text,
 .logo-text-wrap .logo-text {
-  font-family: 'Cormorant Garamond', Georgia, serif !important;
-  font-size: 20px !important;
-  font-weight: 400 !important;
-  letter-spacing: -0.01em !important;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
   color: #ffffff !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 .logo-sub {
   font-family: 'JetBrains Mono', monospace !important;
-  font-size: 11.5px !important;
+  font-size: 10.5px !important;
   color: #d4af37 !important;
-  letter-spacing: 0.1em !important;
+  letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
 }
 
 /* Sidebar nav items */
 .nav-item {
-  font-family: 'Jost', sans-serif !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  color: #666666 !important;
-  border-radius: 8px !important;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: #94a3b8 !important;
+  border-radius: 10px !important;
   transition: all 0.22s ease !important;
 }
 
 .nav-item:hover {
-  background: rgba(212, 175, 55, 0.06) !important;
-  border-color: rgba(212, 175, 55, 0.15) !important;
-  color: #cccccc !important;
+  background: rgba(212, 175, 55, 0.07) !important;
+  border-color: rgba(212, 175, 55, 0.18) !important;
+  color: #ffffff !important;
 }
 
 .nav-item.active,
@@ -4064,8 +4106,8 @@
   font-size: 12px !important;
   letter-spacing: 0.1em !important;
   text-transform: uppercase !important;
-  color: #555555 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  color: #94a3b8 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
 .admin-table td {
@@ -4162,20 +4204,30 @@
   border-color: rgba(212, 175, 55, 0.3) !important;
 }
 
-/* Logout button */
+/* Logout & Sidebar Footer Actions */
+.admin-sidebar.focus-mode .btn-live-site,
+.admin-sidebar.focus-mode .btn-logout {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0 auto;
+}
+
 .btn-logout {
-  font-family: 'Jost', sans-serif !important;
-  font-size: 12px !important;
-  color: #666666 !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  border-radius: 8px !important;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: #f87171 !important;
+  background: rgba(239, 68, 68, 0.06) !important;
+  border: 1px solid rgba(239, 68, 68, 0.22) !important;
+  border-radius: 10px !important;
   transition: all 0.22s ease !important;
 }
 
 .btn-logout:hover {
-  border-color: rgba(239, 68, 68, 0.3) !important;
-  color: #ef4444 !important;
-  background: rgba(239, 68, 68, 0.06) !important;
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: #ffffff !important;
+  background: rgba(239, 68, 68, 0.16) !important;
 }
 
 /* Admin user info */
@@ -4217,14 +4269,6 @@ form button[type="submit"].admin-submit {
 form button[type="submit"].admin-submit:hover {
   background: #e8c84a !important;
   box-shadow: 0 6px 24px rgba(212, 175, 55, 0.35) !important;
-}
-
-/* Override any inline cyan submit buttons */
-button[style*="#d4af37"],
-button[style*="0891b2"],
-button[style*="38bdf8"] {
-  background: #d4af37 !important;
-  color: #000000 !important;
 }
 
 
@@ -4729,6 +4773,11 @@ select option.admin-select-option {
   }
   .admin-content-area button {
     touch-action: manipulation;
+    min-height: 36px;
+  }
+  .admin-content-area .filter-chip,
+  .admin-content-area .skill-row-item > button {
+    min-height: 38px !important;
   }
   .admin-content-area button:active {
     transform: scale(0.98);
@@ -5047,5 +5096,118 @@ body.admin-sidebar-open #adminFloatingActions {
     padding: 10px 14px !important;
   }
 }
+
+/* =========================================================================
+   SHARED ADMIN CONTEXT MENU & INLINE CARD EDITING SYSTEM
+   ========================================================================= */
+.admin-context-menu {
+  position: fixed !important;
+  z-index: 99999 !important;
+  min-width: 215px !important;
+  max-width: min(260px, calc(100vw - 24px)) !important;
+  background: rgba(10, 17, 32, 0.97) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  border: 1px solid rgba(212, 175, 55, 0.28) !important;
+  border-radius: 14px !important;
+  padding: 6px !important;
+  box-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(212, 175, 55, 0.08) !important;
+  animation: adminMenuPop 0.14s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes adminMenuPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.admin-context-menu-header {
+  padding: 6px 10px 7px !important;
+  margin-bottom: 4px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  color: #facc15 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.admin-context-item {
+  width: 100% !important;
+  padding: 7px 10px !important;
+  min-height: 34px !important;
+  border-radius: 9px !important;
+  border: none !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.admin-context-item:hover:not(:disabled) {
+  background: rgba(212, 175, 55, 0.12) !important;
+  color: #ffffff !important;
+}
+
+.admin-context-item:disabled {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+}
+
+.admin-context-item.danger {
+  color: #f87171 !important;
+}
+
+.admin-context-item.danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.14) !important;
+  color: #fecdd3 !important;
+}
+
+.admin-context-divider {
+  height: 1px !important;
+  margin: 5px 4px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.admin-inline-edit-box {
+  border-radius: 14px !important;
+  border: 1px solid rgba(250, 204, 21, 0.35) !important;
+  background: rgba(7, 12, 22, 0.94) !important;
+  padding: 12px !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 12px 28px -12px rgba(212, 175, 55, 0.18) !important;
+}
+
+.admin-inline-input,
+.admin-inline-select {
+  width: 100% !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: rgba(2, 6, 14, 0.85) !important;
+  color: #f8fafc !important;
+  font-size: 0.78rem !important;
+  padding: 7px 10px !important;
+  outline: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.admin-inline-input:focus,
+.admin-inline-select:focus {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.16) !important;
+}
+
 
 

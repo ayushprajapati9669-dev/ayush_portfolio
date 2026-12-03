@@ -3,25 +3,66 @@ import '../../styles/pages/contact.css';
 import gsap from 'gsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { validateContactForm } from '../../utils/validation';
-import { apiRequest } from '../../services/api';
+import { apiRequest, polishPublicInquiry } from '../../services/api';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { contactPageSchema } from '../../utils/seo';
 import { InteractiveGlobe3D } from '../../components/ui/InteractiveGlobe3D';
+import {
+  DEFAULT_CONTACT_REACH_BADGE,
+  DEFAULT_CONTACT_REACH_DESC
+} from '../../utils/editorialText';
 
 export function ContactPage() {
   const { appState, updateAppState, showToast } = usePortfolio();
   const p = appState.profile || {};
   const s = appState.settings || {};
-  const effectiveEmail = s.contactEmail || p.email || 'ayushprajapati9669@gmail.com';
-  const effectivePhone = s.contactPhone || p.phone || '(+91) 9669802554';
+  const ui = appState.uiLabels || {};
+  const displayName = p.displayName || p.name || 'Ayush Prajapati';
+  const effectiveEmail = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
+  const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
+  const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
 
   const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [polishingAi, setPolishingAi] = useState(false);
   const [success, setSuccess] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
+
+  const handlePolishWithAi = async () => {
+    const notes = formData.message.trim();
+    if (notes.length < 4) {
+      showToast('Write a brief rough note (4+ chars) in Message first for AI to polish.', 'error');
+      return;
+    }
+    if (polishingAi) return;
+    playTick();
+    setPolishingAi(true);
+    try {
+      const data = await polishPublicInquiry({
+        notes,
+        subject: formData.subject,
+        name: formData.name
+      });
+      if (data.polishedMessage) {
+        setFormData((prev) => ({
+          ...prev,
+          subject: prev.subject.trim() ? prev.subject : (data.polishedSubject || prev.subject),
+          message: data.polishedMessage
+        }));
+        showToast(
+          data.source === 'gemini' ? 'Draft polished with Gemini AI!' : 'Inquiry structured with AI draft assistant!',
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to polish draft right now.', 'error');
+    } finally {
+      setPolishingAi(false);
+    }
+  };
 
   const containerRef = useRef(null);
   const formCardRef = useRef(null);
@@ -190,8 +231,8 @@ export function ContactPage() {
   return (
     <main className="contact-page" ref={containerRef}>
       <SEO
-        title="Hire & Contact Ayush"
-        description="Connect with Ayush Prajapati for full-stack web development opportunities, engineering internships, software consulting, or collaborative projects."
+        title={`Hire & Contact ${displayName}`}
+        description={`Connect with ${displayName} for full-stack web development opportunities, engineering internships, software consulting, or collaborative projects.`}
         schema={contactPageSchema(p)}
       />
       {/* Page Header */}
@@ -204,8 +245,15 @@ export function ContactPage() {
           Get In *Touch*
         </ScrollWriteText>
         <p className="page-desc mt-4">
-          Reach out directly at <strong>{effectiveEmail}</strong> or{' '}
-          <strong>{effectivePhone}</strong> or send a message below.
+          Reach out directly at{' '}
+          <a href={`mailto:${effectiveEmail}`} className="text-amber-300 hover:text-amber-200 underline decoration-amber-400/35 underline-offset-4 transition-colors">
+            <strong>{effectiveEmail}</strong>
+          </a>{' '}
+          or{' '}
+          <a href={`tel:${telHref}`} className="text-white hover:text-amber-200 underline decoration-white/25 hover:decoration-amber-400/40 underline-offset-4 transition-colors whitespace-nowrap">
+            <strong>{effectivePhone}</strong>
+          </a>{' '}
+          or send a message below.
         </p>
       </div>
 
@@ -220,7 +268,7 @@ export function ContactPage() {
           >
             <h3 className="card-title">Send a Message</h3>
 
-            {s.contactNote && (
+            {s.contactNote && !/validated on the server|persisted directly to the portfolio database|review in the Admin CMS/i.test(s.contactNote) && (
               <div className="contact-note-box mb-4 p-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 text-xs text-yellow-200/90 font-mono flex items-start gap-2.5">
                 <i className="fa-solid fa-circle-info text-yellow-400 mt-0.5" />
                 <div className="leading-relaxed">{s.contactNote}</div>
@@ -235,7 +283,7 @@ export function ContactPage() {
                 </div>
                 <div className="banner-content">
                   <h4>Message Sent Successfully!</h4>
-                  <p>Thank you for reaching out. Ayush has received your message and will respond within 24 hours.</p>
+                  <p>Thank you for reaching out. {displayName} has received your message and will respond within 24 hours.</p>
                 </div>
               </div>
             )}
@@ -322,10 +370,22 @@ export function ContactPage() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="message" className="form-label">
-                  <span>Message</span>
-                  <span className="label-req">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label htmlFor="message" className="form-label !mb-0">
+                    <span>Message</span>
+                    <span className="label-req">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handlePolishWithAi}
+                    disabled={polishingAi}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/30 text-amber-300 font-mono text-[11px] font-semibold transition disabled:opacity-50"
+                    title="Turn rough bullet notes into a clear inquiry message"
+                  >
+                    <i className={`fa-solid ${polishingAi ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
+                    <span>{polishingAi ? 'Polishing...' : 'AI Polish Draft'}</span>
+                  </button>
+                </div>
                 <textarea
                   className={`form-control ${errors.message ? 'error' : ''}`}
                   id="message" name="message"
@@ -381,10 +441,12 @@ export function ContactPage() {
                 </span>
                 DIRECT REACH & PROFILES
               </h4>
-              <span className="text-emerald-400 font-mono text-[10px] uppercase font-semibold">Open to Work</span>
+              <span className="text-emerald-400 font-mono text-[10px] uppercase font-semibold">
+                {ui.contactReachBadge || DEFAULT_CONTACT_REACH_BADGE}
+              </span>
             </div>
             <p className="social-desc">
-              Available for full-stack engineering roles, SDE internships, and technical consulting. Typical turnaround within 24 hours:
+              {ui.contactReachDesc || DEFAULT_CONTACT_REACH_DESC}
             </p>
 
             <div className="social-links">
@@ -427,8 +489,8 @@ export function ContactPage() {
 
         {/* RIGHT COLUMN: 3D GLOBE & DIRECT CONTACT */}
         <div className="contact-col right-col space-y-6">
-          {/* Awwwards-Tier 3D Interactive Telemetry Globe */}
-          <InteractiveGlobe3D />
+          {/* Interactive 3D Location Globe */}
+          <InteractiveGlobe3D locationLabel={p.location || p.education?.location || ''} />
 
           <div
             className="glass-card"
@@ -472,7 +534,13 @@ export function ContactPage() {
                 <div className="info-text">
                   <span className="label">PHONE NUMBER</span>
                   <span className="value">
-                    {effectivePhone}
+                    <a
+                      href={`tel:${telHref}`}
+                      className="text-white hover:text-amber-300 transition-colors no-underline"
+                      onClick={() => playTick()}
+                    >
+                      {effectivePhone}
+                    </a>
                     <button
                       type="button"
                       className={`copy-btn ${copiedField === 'phone' ? 'copied' : ''}`}
@@ -515,7 +583,7 @@ export function ContactPage() {
                 <div className="info-text">
                   <span className="label">CURRENT LOCATION</span>
                   <span className="value">
-                    {p.education?.location || 'Bhopal, Madhya Pradesh, India'}
+                    {p.location || p.education?.location || 'Bhopal, Madhya Pradesh, India'}
                   </span>
                 </div>
               </div>

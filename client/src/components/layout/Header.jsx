@@ -3,10 +3,12 @@ import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import '../../styles/navbar.css';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { useAuth } from '../../app/providers/AuthProvider';
+import { apiRequest } from '../../services/api';
 import { playTick } from '../../utils/audio';
 import { useScrollLock } from '../../utils/scrollLock';
 import { useFocusTrap } from '../../utils/focusTrap';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
+import { extractHeroTagline } from '../../utils/editorialText';
 
 const CommandPalette = React.lazy(() =>
   import('../ui/CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -279,11 +281,26 @@ export function Header() {
 
   // Dynamic metrics for public mobile drawer badges (strictly from CMS state, zero hardcoding)
   const mobileDynamicCounts = {
-    '/skills': Array.isArray(appState.skills) ? appState.skills.length : 0,
-    '/projects': Array.isArray(appState.projects)
-      ? appState.projects.filter((pr) => pr && pr.status === 'published').length || appState.projects.length
+    '/skills': Array.isArray(appState.skills)
+      ? appState.skills.reduce(
+          (acc, cat) => acc + (Array.isArray(cat?.items) ? cat.items.filter((i) => i && i.isVisible !== false).length : 0),
+          0
+        )
       : 0,
-    '/certificates': Array.isArray(appState.certificates) ? appState.certificates.length : 0
+    '/projects': Array.isArray(appState.projects)
+      ? appState.projects.filter((pr) => pr && pr.status === 'published').length
+      : 0,
+    '/certificates': Array.isArray(appState.certificates)
+      ? appState.certificates.filter(
+          (c) =>
+            c &&
+            typeof c === 'object' &&
+            c.id &&
+            !/^cert[1-5]$/i.test(String(c.id)) &&
+            c.published === true &&
+            ['verified', 'accredited', 'published'].includes(String(c.status || '').toLowerCase())
+        ).length
+      : 0
   };
 
   // Outside click listener for tools popover
@@ -341,11 +358,11 @@ export function Header() {
       targetTab: 'certificates',
       badge: 'Credentials'
     },
-    // 4. System Storage Health
+    // 4. System Status
     {
       id: 'stat-system-active',
-      title: 'Backend Storage Connected',
-      desc: 'CSRF security guards & MongoDB store synchronized.',
+      title: 'Portfolio Status',
+      desc: 'All content and settings are synchronized.',
       time: 'System',
       icon: 'fa-server',
       iconBg: 'rgba(168, 85, 247, 0.12)',
@@ -377,11 +394,10 @@ export function Header() {
         )
       }));
 
-      // Persist read status in backend if running
-      fetch(`/api/admin/messages/${msgId}`, {
+      // Persist read status in backend with authenticated CSRF request
+      apiRequest(`/api/admin/messages/${encodeURIComponent(msgId)}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'read' })
+        body: { status: 'read' }
       }).catch(() => {});
     }
   };
@@ -832,15 +848,14 @@ export function Header() {
         messages: (prev.messages || []).map((m) => ({ ...m, status: 'read' }))
       }));
 
-      // Background patch any unread messages in database
+      // Persist unread messages as read in database
       (appState.messages || [])
         .filter((m) => m.status === 'unread')
         .forEach((m) => {
           const mId = m.id || m._id;
-          fetch(`/api/admin/messages/${mId}`, {
+          apiRequest(`/api/admin/messages/${encodeURIComponent(mId)}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'read' })
+            body: { status: 'read' }
           }).catch(() => {});
         });
     }
@@ -1163,7 +1178,7 @@ export function Header() {
                     title="Open Developer Terminal (Ctrl + ~)"
                   >
                     <i className="fa-solid fa-terminal text-yellow-400" style={{ fontSize: '10px' }} />
-                    <span className="hidden sm:inline">&gt;_ Terminal</span>
+                    <span className="hidden sm:inline">Terminal</span>
                     <span className="cmd-kbd hidden sm:inline-flex">Ctrl + ~</span>
                   </button>
                 </div>
@@ -1199,7 +1214,7 @@ export function Header() {
                     className="btn-primary nav-talk-btn"
                     onClick={() => playTick()}
                   >
-                    <span>{ui.hireConnect || "Let's talk"}</span>
+                    <span>{ui.hireConnect || ui.navCta || "Let's talk"}</span>
                     <span style={{ fontSize: '12px', marginLeft: '4px' }} aria-hidden="true">↗</span>
                   </Link>
                 </div>
@@ -1287,7 +1302,7 @@ export function Header() {
             }}
           >
             <span className="logo">{p.monogram || 'AP'}</span>
-            <span className="brand-name">{p.displayName || 'AYUSH PRAJAPATI'}</span>
+            <span className="brand-name">{p.displayName || p.name || 'Ayush Prajapati'}</span>
           </Link>
           <button
             type="button"
@@ -1351,7 +1366,7 @@ export function Header() {
             <div className="drawer-profile-strip" style={{ '--i': navItems.length + 0.5 }}>
               <div className="drawer-profile-info">
                 {(p.headline || p.role) && (
-                  <span className="drawer-profile-headline">{p.headline || p.role}</span>
+                  <span className="drawer-profile-headline">{extractHeroTagline(p.headline, p.role || '') || p.role}</span>
                 )}
                 {p.location && (
                   <span className="drawer-profile-sub">
@@ -1380,7 +1395,7 @@ export function Header() {
         <div className="drawer-foot mobile-drawer-footer" style={{ '--i': navItems.length + 1 }}>
           <div className="socials">
             <a
-              href={p.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
+              href={p.socialLinks?.github || p.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub"
@@ -1391,7 +1406,7 @@ export function Header() {
               </svg>
             </a>
             <a
-              href={p.linkedinUrl || 'https://linkedin.com/in/ayush-prajapati'}
+              href={p.socialLinks?.linkedin || p.linkedinUrl || 'https://linkedin.com/in/ayush-prajapati'}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="LinkedIn"

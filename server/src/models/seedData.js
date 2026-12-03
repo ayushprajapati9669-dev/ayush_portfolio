@@ -3,18 +3,24 @@ const INITIAL_SEED_DATA = {
     name: "Ayush Prajapati",
     displayName: "AYUSH PRAJAPATI",
     monogram: "AP",
+    email: "ayushprajapati9669@gmail.com",
+    phone: "(+91) 9669802554",
+    location: "Bhopal, Madhya Pradesh, India",
     eyebrow: "COMPUTER SCIENCE STUDENT · DEVELOPER · BUILDER",
     headline: "Hi, I'm Ayush.",
     supportingHeadline: "I build thoughtful web experiences.",
-    heroDescription: "I’m a Computer Science student exploring the intersection of web engineering, problem solving, and intelligent applications. I enjoy turning ideas into useful digital products and continuously improving how I build them.",
     availabilityLabel: "Open to learning opportunities & SWE internships",
     primaryCtaText: "Explore my work",
     secondaryCtaText: "Download Resume",
+    particleSlides: [
+      { line1: "AYUSH", line2: "PRAJAPATI" },
+      { line1: "FULL STACK", line2: "ENGINEER" },
+      { line1: "AI / ML", line2: "LEARNER" }
+    ],
     education: {
       degree: "B.Tech in Computer Science and Engineering",
       college: "SISTec (Sagar Institute of Science and Technology)",
-      location: "Bhopal, Madhya Pradesh, India",
-      stage: "Third-year undergraduate student"
+      location: "Bhopal, Madhya Pradesh, India"
     },
     aboutBio: [
       "I am a third-year B.Tech Computer Science and Engineering student at SISTec, Bhopal, focused on building full-stack web applications with the MERN stack and strengthening my core software engineering fundamentals.",
@@ -221,8 +227,27 @@ const INITIAL_SEED_DATA = {
     siteTitle: "Ayush Prajapati — Developer Portfolio",
     seoDescription: "Portfolio of Ayush Prajapati, third-year B.Tech Computer Science Engineering student at SISTec, Bhopal, building MERN-stack web experiences and exploring AI/ML.",
     particlesEnabled: true,
-    contactNote: "Feel free to send a message here or connect directly via email or LinkedIn. I usually respond within 24 hours.",
+    showLeetCodeCard: true,
+    contactNote: "",
     updatedAt: "2026-10-17T16:00:00.000Z"
+  },
+  uiLabels: {
+    homeIntroEyebrow: "01 · ABOUT & EDUCATION",
+    homeIntroHeading: "Technology is the starting point. *People are the point.*",
+    journeyEyebrow: "05 · TRACK RECORD & MILESTONES",
+    journeyHeading: "Milestones & *Achievements*",
+    journeyDescription: "Verified engineering milestones, hackathon track record, and algorithmic problem-solving progression across my undergraduate journey.",
+    homeSkillsEyebrow: "02 · TECHNICAL CAPABILITIES",
+    homeSkillsHeading: "Skills & *Tech Stack*",
+    skillsDescription: "A complete overview of my technical proficiencies across frontend, backend, databases, programming languages, and developer tools.",
+    homeProjectsEyebrow: "03 · FEATURED ENGINEERING WORK",
+    homeProjectsHeading: "Live Deployed *Projects*",
+    projectsDescription: "A collection of full-stack web applications, interactive dashboards, and AI-powered tools I've designed, built, and deployed.",
+    homeCertificatesEyebrow: "04 · VERIFIED ACCREDITATIONS",
+    homeCertificatesHeading: "Certifications & *Credentials*",
+    certificatesDescription: "Accredited certifications and professional credentials earned across software engineering, cloud computing, and full-stack web development.",
+    contactReachBadge: "Open to Work",
+    contactReachDesc: "Available for full-stack engineering roles, SDE internships, and technical consulting. Typical turnaround within 24 hours:"
   },
   users: []
 };

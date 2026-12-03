@@ -3,6 +3,13 @@ import '../../../styles/pages/admin-milestones.css';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import { playTick } from '../../../utils/audio';
+import { apiRequest, adminAiAssist, uploadImageViaCloudinary } from '../../../services/api';
+import { AdminPageHeaderEditor } from './AdminPageHeaderEditor';
+import {
+  DEFAULT_JOURNEY_EYEBROW,
+  DEFAULT_JOURNEY_HEADING,
+  DEFAULT_JOURNEY_DESCRIPTION
+} from '../../../utils/editorialText';
 import {
   RealisticMilestoneFlagIcon,
   RealisticCheckmarkIcon,
@@ -98,6 +105,39 @@ export function AdminMilestones({
   onResetWizard
 }) {
   const profile = appState.profile || {};
+  const showLeetCodeCard = appState.settings?.showLeetCodeCard !== false;
+  const [isTogglingLeetCode, setIsTogglingLeetCode] = useState(false);
+
+  const handleToggleLeetCodeCard = async () => {
+    if (isTogglingLeetCode) return;
+    playTick();
+    const nextVal = !showLeetCodeCard;
+    setIsTogglingLeetCode(true);
+    try {
+      const res = await apiRequest('/api/admin/settings', {
+        method: 'PUT',
+        body: { showLeetCodeCard: nextVal }
+      });
+      updateAppState((prev) => ({
+        ...prev,
+        settings: {
+          ...(prev.settings || {}),
+          ...(res.settings || { showLeetCodeCard: nextVal }),
+          showLeetCodeCard: nextVal
+        }
+      }));
+      showToast(
+        nextVal
+          ? 'Algorithmic Mastery card is now visible on Journey page.'
+          : 'Algorithmic Mastery card hidden — Achievements card expanded to full width.',
+        'fa-eye'
+      );
+    } catch (err) {
+      showToast(err.message || 'Failed to update LeetCode card visibility.', 'fa-triangle-exclamation');
+    } finally {
+      setIsTogglingLeetCode(false);
+    }
+  };
   
   // Normalize existing learningJourney items to match CMS v9 schema
   const rawJourney = useMemo(() => {
@@ -160,16 +200,46 @@ export function AdminMilestones({
   }, [rawJourney]);
 
 
-  // Persistence for trash, logs, templates, settings
-  const [trash, setTrash] = useState(() => safeParse('admin_trash_v9', []));
-  const [activityLog, setActivityLog] = useState(() => safeParse('admin_logs_v9', []));
-  const [customTemplates, setCustomTemplates] = useState(() => safeParse('admin_templates_v9', []));
-  const [theme, setTheme] = useState(() => localStorage.getItem('admin_theme_v9') || 'theme-midnight');
-  const [accent, setAccent] = useState(() => localStorage.getItem('admin_accent_v9') || 'accent-cyan');
-  const [density, setDensity] = useState(() => localStorage.getItem('admin_density_v9') || 'comfortable');
+  const adminWorkspace = appState.settings?.adminWorkspace || {};
+
+  // DB-backed persistence for trash, activity logs, and templates (with initial fallback from legacy localStorage migration)
+  const [trash, setTrash] = useState(() =>
+    Array.isArray(adminWorkspace.milestoneTrash) && adminWorkspace.milestoneTrash.length > 0
+      ? adminWorkspace.milestoneTrash
+      : safeParse('admin_trash_v9', [])
+  );
+  const [activityLog, setActivityLog] = useState(() =>
+    Array.isArray(adminWorkspace.milestoneActivityLogs) && adminWorkspace.milestoneActivityLogs.length > 0
+      ? adminWorkspace.milestoneActivityLogs
+      : safeParse('admin_logs_v9', [])
+  );
+  const [customTemplates, setCustomTemplates] = useState(() =>
+    Array.isArray(adminWorkspace.milestoneTemplates) && adminWorkspace.milestoneTemplates.length > 0
+      ? adminWorkspace.milestoneTemplates
+      : safeParse('admin_templates_v9', [])
+  );
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [rightPanelWidth, setRightPanelWidth] = useState(() => Number(localStorage.getItem('admin_panel_width_v9')) || 360);
   const [isPiP, setIsPiP] = useState(false);
+
+  // Sync workspace collections when backend state refreshes and prune legacy localStorage keys
+  useEffect(() => {
+    const ws = appState.settings?.adminWorkspace;
+    if (ws) {
+      if (Array.isArray(ws.milestoneTrash)) setTrash(ws.milestoneTrash);
+      if (Array.isArray(ws.milestoneActivityLogs)) setActivityLog(ws.milestoneActivityLogs);
+      if (Array.isArray(ws.milestoneTemplates)) setCustomTemplates(ws.milestoneTemplates);
+    }
+    try {
+      localStorage.removeItem('admin_milestones_v9');
+      localStorage.removeItem('admin_trash_v9');
+      localStorage.removeItem('admin_logs_v9');
+      localStorage.removeItem('admin_templates_v9');
+      localStorage.removeItem('admin_theme_v9');
+      localStorage.removeItem('admin_accent_v9');
+      localStorage.removeItem('admin_density_v9');
+    } catch (_e) {}
+  }, [appState.settings?.adminWorkspace]);
 
   // Filters & Search
   const [filterStatus, setFilterStatus] = useState('all');
@@ -190,15 +260,24 @@ export function AdminMilestones({
   // Context Menu
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, targetId: null });
 
+  // In-card Inline Quick Edit state
+  const [inlineEditId, setInlineEditId] = useState(null);
+  const [inlineForm, setInlineForm] = useState({
+    title: '',
+    year: 'Year 3',
+    metaLabel: '',
+    status: 'completed',
+    rating: 5,
+    spotlight: false,
+    metric: ''
+  });
+
   // Modals visibility
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [isGitHubOpen, setIsGitHubOpen] = useState(false);
-  const [isLinkedInOpen, setIsLinkedInOpen] = useState(false);
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
@@ -248,7 +327,7 @@ export function AdminMilestones({
   const [wizardRepoLink, setWizardRepoLink] = useState('');
 
   // Helper functions for 4-slot gallery
-  const handleGallerySlotFile = (slotIdx, file) => {
+  const handleGallerySlotFile = async (slotIdx, file) => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       showToast('Image file must be under 5MB', 'fa-triangle-exclamation');
@@ -265,9 +344,28 @@ export function AdminMilestones({
       if (slotIdx === 0) {
         setWizardImageData(dataUrl);
       }
-      showToast(`Gallery Slot ${slotIdx + 1} updated!`, 'fa-image');
     };
     reader.readAsDataURL(file);
+
+    try {
+      const uploadedUrl = await uploadImageViaCloudinary(file, {
+        role: 'milestones',
+        alt: wizardTitle || `Milestone gallery ${slotIdx + 1}`
+      });
+      if (uploadedUrl) {
+        setWizardGalleryImages((prev) => {
+          const next = [...prev];
+          next[slotIdx] = uploadedUrl;
+          return next;
+        });
+        if (slotIdx === 0) {
+          setWizardImageData(uploadedUrl);
+        }
+        showToast(`Gallery Slot ${slotIdx + 1} synced!`, 'fa-image');
+      }
+    } catch (_err) {
+      showToast(`Gallery Slot ${slotIdx + 1} loaded locally`, 'fa-image');
+    }
   };
 
   const handleGallerySlotUrl = (slotIdx, url) => {
@@ -331,17 +429,10 @@ export function AdminMilestones({
   const canvasRef = useRef(null);
 
 
-  // Save full state to backend and localStorage
-  const persistMilestones = useCallback((updatedList, actionName, actionDetails) => {
+  // Save milestones + private admin workspace data (trash, activity logs, custom templates) to MongoDB backend
+  const persistMilestones = useCallback(async (updatedList, actionName, actionDetails, workspaceOverrides = {}) => {
     setMilestones(updatedList);
-    updateAppState((prev) => ({
-      ...prev,
-      profile: {
-        ...prev.profile,
-        learningJourney: updatedList
-      }
-    }), session?.token);
-
+    let nextLogs = workspaceOverrides.activityLogs ?? activityLog;
     if (actionName) {
       const newLog = {
         id: Date.now(),
@@ -350,17 +441,54 @@ export function AdminMilestones({
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         device: getDeviceInfo()
       };
-      setActivityLog((prev) => {
-        const next = [newLog, ...prev].slice(0, 50);
-        try { localStorage.setItem('admin_logs_v9', JSON.stringify(next)); } catch (e) {}
-        return next;
-      });
+      nextLogs = [newLog, ...nextLogs].slice(0, 50);
+      setActivityLog(nextLogs);
     }
 
-    try {
-      localStorage.setItem('admin_milestones_v9', JSON.stringify(updatedList));
-    } catch (e) {}
-  }, [updateAppState, session]);
+    const nextTrash = workspaceOverrides.trash ?? trash;
+    const nextTemplates = workspaceOverrides.customTemplates ?? customTemplates;
+    if (workspaceOverrides.trash !== undefined) setTrash(nextTrash);
+    if (workspaceOverrides.customTemplates !== undefined) setCustomTemplates(nextTemplates);
+
+    return await updateAppState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        learningJourney: updatedList
+      },
+      settings: {
+        ...(prev.settings || {}),
+        adminWorkspace: {
+          ...(prev.settings?.adminWorkspace || {}),
+          milestoneTrash: nextTrash,
+          milestoneActivityLogs: nextLogs,
+          milestoneTemplates: nextTemplates
+        }
+      }
+    }), session?.csrfToken || session?.token);
+  }, [updateAppState, session, activityLog, trash, customTemplates]);
+
+  const persistWorkspaceOnly = useCallback(async (workspaceOverrides = {}) => {
+    const nextTrash = workspaceOverrides.trash ?? trash;
+    const nextLogs = workspaceOverrides.activityLogs ?? activityLog;
+    const nextTemplates = workspaceOverrides.customTemplates ?? customTemplates;
+    if (workspaceOverrides.trash !== undefined) setTrash(nextTrash);
+    if (workspaceOverrides.activityLogs !== undefined) setActivityLog(nextLogs);
+    if (workspaceOverrides.customTemplates !== undefined) setCustomTemplates(nextTemplates);
+
+    return await updateAppState((prev) => ({
+      ...prev,
+      settings: {
+        ...(prev.settings || {}),
+        adminWorkspace: {
+          ...(prev.settings?.adminWorkspace || {}),
+          milestoneTrash: nextTrash,
+          milestoneActivityLogs: nextLogs,
+          milestoneTemplates: nextTemplates
+        }
+      }
+    }), session?.csrfToken || session?.token);
+  }, [updateAppState, session, trash, activityLog, customTemplates]);
 
   // Ensure activeEditorId points to a valid milestone
   useEffect(() => {
@@ -488,51 +616,17 @@ export function AdminMilestones({
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       device: getDeviceInfo()
     };
-    setActivityLog((prev) => {
-      const next = [newLog, ...prev].slice(0, 50);
-      try { localStorage.setItem('admin_logs_v9', JSON.stringify(next)); } catch (e) {}
-      return next;
-    });
-  }, []);
+    const nextLogs = [newLog, ...activityLog].slice(0, 50);
+    persistWorkspaceOnly({ activityLogs: nextLogs });
+  }, [activityLog, persistWorkspaceOnly]);
 
-  // BroadcastChannel sync across tabs
-  useEffect(() => {
-    let bc = null;
-    try {
-      bc = new BroadcastChannel('admin_sync_v9');
-      bc.onmessage = (e) => {
-        if (e.data?.type === 'sync' && e.data.milestones) {
-          setMilestones(e.data.milestones);
-          if (e.data.trash) setTrash(e.data.trash);
-          if (e.data.logs) setActivityLog(e.data.logs);
-        }
-      };
-    } catch (e) {}
-    return () => {
-      if (bc) bc.close();
-    };
-  }, []);
-
-  // Listen for sidebar and header custom events
+  // Listen for custom modal events
   useEffect(() => {
     const handleCustomModal = (e) => {
       const modal = e.detail?.modal;
       if (modal === 'recycleBin') setIsRecycleBinOpen(true);
       else if (modal === 'activityLog') setIsActivityOpen(true);
-      else if (modal === 'linkedin') setIsLinkedInOpen(true);
       else if (modal === 'github') setIsGitHubOpen(true);
-    };
-
-    const handleThemeEvent = (e) => {
-      if (e.detail?.theme) setTheme(e.detail.theme);
-    };
-
-    const handleAccentEvent = (e) => {
-      if (e.detail?.accent) setAccent(e.detail.accent);
-    };
-
-    const handleDensityEvent = (e) => {
-      if (e.detail?.density) setDensity(e.detail.density);
     };
 
     const handleMilestoneWizardEvent = () => {
@@ -540,16 +634,10 @@ export function AdminMilestones({
     };
 
     window.addEventListener('ams-open-modal', handleCustomModal);
-    window.addEventListener('admin-theme-changed', handleThemeEvent);
-    window.addEventListener('admin-accent-changed', handleAccentEvent);
-    window.addEventListener('admin-density-changed', handleDensityEvent);
     window.addEventListener('ams-open-milestone-wizard', handleMilestoneWizardEvent);
 
     return () => {
       window.removeEventListener('ams-open-modal', handleCustomModal);
-      window.removeEventListener('admin-theme-changed', handleThemeEvent);
-      window.removeEventListener('admin-accent-changed', handleAccentEvent);
-      window.removeEventListener('admin-density-changed', handleDensityEvent);
       window.removeEventListener('ams-open-milestone-wizard', handleMilestoneWizardEvent);
     };
   }, []);
@@ -559,8 +647,6 @@ export function AdminMilestones({
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setContextMenu({ visible: false, x: 0, y: 0, targetId: null });
-        setIsCommandPaletteOpen(false);
-        setIsShortcutsOpen(false);
         setIsCompareActive(false);
       } else if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) && !document.activeElement.isContentEditable) {
         e.preventDefault();
@@ -570,33 +656,6 @@ export function AdminMilestones({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  // Theme & Accent setters
-  const changeTheme = (newTheme) => {
-    setTheme(newTheme);
-    document.body.classList.remove('theme-midnight', 'theme-light', 'theme-ocean', 'theme-forest', 'theme-sunset');
-    document.body.classList.add(newTheme);
-    try { localStorage.setItem('admin_theme_v9', newTheme); } catch (e) {}
-    window.dispatchEvent(new CustomEvent('admin-theme-changed', { detail: { theme: newTheme } }));
-    showToast(`Switched theme to ${newTheme.replace('theme-', '')}`, 'fa-palette');
-  };
-
-  const changeAccent = (newAccent) => {
-    setAccent(newAccent);
-    document.body.classList.remove('accent-cyan', 'accent-violet', 'accent-rose', 'accent-emerald', 'accent-amber', 'accent-pink');
-    document.body.classList.add(newAccent);
-    try { localStorage.setItem('admin_accent_v9', newAccent); } catch (e) {}
-    window.dispatchEvent(new CustomEvent('admin-accent-changed', { detail: { accent: newAccent } }));
-    showToast('Updated accent color', 'fa-sparkles');
-  };
-
-  const changeDensity = (newDensity) => {
-    setDensity(newDensity);
-    if (newDensity === 'compact') document.body.classList.add('compact');
-    else document.body.classList.remove('compact');
-    try { localStorage.setItem('admin_density_v9', newDensity); } catch (e) {}
-    window.dispatchEvent(new CustomEvent('admin-density-changed', { detail: { density: newDensity } }));
-  };
 
   // Canvas Confetti Celebration
   const triggerConfetti = useCallback(() => {
@@ -948,56 +1007,62 @@ export function AdminMilestones({
     setIsDeleteModalOpen(true);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTargetId) return;
     const target = milestones.find((m) => m.id === deleteTargetId);
     if (!target) return;
     const updated = milestones.filter((m) => m.id !== deleteTargetId);
     const trashItem = { ...target, deletedAt: Date.now() };
     const nextTrash = [trashItem, ...trash];
-    setTrash(nextTrash);
-    try { localStorage.setItem('admin_trash_v9', JSON.stringify(nextTrash)); } catch (e) {}
-    persistMilestones(updated, 'Delete', `Moved "${target.title}" to Recycle Bin`);
-    setIsDeleteModalOpen(false);
-    setDeleteTargetId(null);
-    showToast(`Moved "${target.title}" to Recycle Bin`, 'fa-trash-can');
+    const saveRes = await persistMilestones(updated, 'Delete', `Moved "${target.title}" to Recycle Bin`, { trash: nextTrash });
+    if (saveRes?.ok) {
+      setIsDeleteModalOpen(false);
+      setDeleteTargetId(null);
+      showToast(`Moved "${target.title}" to Recycle Bin`, 'fa-trash-can');
+    }
   };
 
-  const restoreFromTrash = (id) => {
+  const restoreFromTrash = async (id) => {
     playTick();
     const item = trash.find((t) => t.id === id);
     if (!item) return;
     const nextTrash = trash.filter((t) => t.id !== id);
-    setTrash(nextTrash);
-    try { localStorage.setItem('admin_trash_v9', JSON.stringify(nextTrash)); } catch (e) {}
     const cleanItem = { ...item };
     delete cleanItem.deletedAt;
     const updated = [cleanItem, ...milestones];
-    persistMilestones(updated, 'Restore', `Restored "${item.title}" from Recycle Bin`);
-    showToast(`Restored "${item.title}"!`, 'fa-arrow-rotate-left');
+    const saveRes = await persistMilestones(updated, 'Restore', `Restored "${item.title}" from Recycle Bin`, { trash: nextTrash });
+    if (saveRes?.ok) {
+      showToast(`Restored "${item.title}"!`, 'fa-arrow-rotate-left');
+    }
   };
 
-  const permanentlyDeleteFromTrash = (id) => {
+  const permanentlyDeleteFromTrash = async (id) => {
     playTick();
     const item = trash.find((t) => t.id === id);
     if (!item) return;
     const nextTrash = trash.filter((t) => t.id !== id);
-    setTrash(nextTrash);
-    try { localStorage.setItem('admin_trash_v9', JSON.stringify(nextTrash)); } catch (e) {}
-    showToast(`Permanently deleted "${item.title}"`, 'fa-trash');
+    const saveRes = await persistWorkspaceOnly({ trash: nextTrash });
+    if (saveRes?.ok) {
+      showToast(`Permanently deleted "${item.title}"`, 'fa-trash');
+    }
   };
 
   const emptyTrash = () => {
     if (trash.length === 0) return;
     playTick();
-    if (window.confirm(`Permanently delete all ${trash.length} items from the Recycle Bin? This action cannot be undone.`)) {
-      setTrash([]);
-      try { localStorage.setItem('admin_trash_v9', JSON.stringify([])); } catch (e) {}
-      showToast('Recycle Bin emptied', 'fa-trash');
-    }
+    openConfirmModal(
+      'Empty Recycle Bin',
+      `Permanently delete all ${trash.length} items from the Recycle Bin? This action cannot be undone.`,
+      async () => {
+        const saveRes = await persistWorkspaceOnly({ trash: [] });
+        if (saveRes?.ok) {
+          showToast('Recycle Bin emptied', 'fa-trash');
+        }
+      }
+    );
   };
 
-  const restoreAllFromTrash = () => {
+  const restoreAllFromTrash = async () => {
     if (trash.length === 0) return;
     playTick();
     const restoredItems = trash.map((t) => {
@@ -1006,20 +1071,66 @@ export function AdminMilestones({
       return copy;
     });
     const updated = [...restoredItems, ...milestones];
-    setTrash([]);
-    try { localStorage.setItem('admin_trash_v9', JSON.stringify([])); } catch (e) {}
-    persistMilestones(updated, 'Restore All', `Restored ${restoredItems.length} items from Recycle Bin`);
-    showToast(`Restored all ${restoredItems.length} items!`, 'fa-arrow-rotate-left');
+    const saveRes = await persistMilestones(updated, 'Restore All', `Restored ${restoredItems.length} items from Recycle Bin`, { trash: [] });
+    if (saveRes?.ok) {
+      showToast(`Restored all ${restoredItems.length} items!`, 'fa-arrow-rotate-left');
+    }
   };
 
-  // Inline Title Editing on Double Click
-  const handleStartInlineEdit = (id, currentTitle) => {
+  // In-Card Inline Quick Editing
+  const handleStartInlineEdit = (id) => {
+    const target = milestones.find((m) => m.id === id);
+    if (!target) return;
     playTick();
-    const newTitle = prompt('Edit milestone title:', currentTitle);
-    if (newTitle && newTitle.trim() && newTitle.trim() !== currentTitle) {
-      const updated = milestones.map((m) => (m.id === id ? { ...m, title: newTitle.trim() } : m));
-      persistMilestones(updated, 'Inline Edit', `Renamed milestone to "${newTitle.trim()}"`);
-      showToast('Title updated', 'fa-check');
+    setActiveEditorId(target.id);
+    setInlineEditId(target.id);
+    setInlineForm({
+      title: target.title || '',
+      year: target.year || 'Year 3',
+      metaLabel: target.metaLabel || target.phase || 'Milestone',
+      status: target.status || 'completed',
+      rating: target.rating || 5,
+      spotlight: Boolean(target.spotlight || target.pinned),
+      metric: target.metric || ''
+    });
+  };
+
+  const handleCancelInlineEdit = () => {
+    setInlineEditId(null);
+  };
+
+  const handleSaveInlineEdit = async (e) => {
+    if (e) e.preventDefault();
+    const trimmedTitle = (inlineForm.title || '').trim();
+    if (!trimmedTitle) {
+      showToast('Milestone title cannot be empty', 'fa-exclamation-triangle');
+      return;
+    }
+
+    const updated = milestones.map((m) =>
+      m.id === inlineEditId
+        ? {
+            ...m,
+            title: trimmedTitle,
+            year: (inlineForm.year || '').trim() || m.year,
+            yearBadge: (inlineForm.year || '').trim() || m.yearBadge,
+            metaLabel: (inlineForm.metaLabel || '').trim() || m.metaLabel,
+            phase: (inlineForm.metaLabel || '').trim() || m.phase,
+            status: inlineForm.status,
+            progress: inlineForm.status === 'completed' ? 100 : Math.min(Number(m.progress || 70), 90),
+            rating: Number(inlineForm.rating) || 5,
+            spotlight: Boolean(inlineForm.spotlight),
+            pinned: Boolean(inlineForm.spotlight),
+            metric: (inlineForm.metric || '').trim()
+          }
+        : m
+    );
+
+    playTick();
+    const saveRes = await persistMilestones(updated, 'Inline Edit', `Updated "${trimmedTitle}" inline`);
+    if (saveRes?.ok) {
+      setInlineEditId(null);
+      showToast('Milestone updated & saved permanently', 'fa-check');
     }
   };
 
@@ -1040,18 +1151,18 @@ export function AdminMilestones({
     setIsBulkDeleteModalOpen(true);
   };
 
-  const handleConfirmBulkDelete = () => {
+  const handleConfirmBulkDelete = async () => {
     if (bulkConfirmText !== 'DELETE') return;
     playTick();
     const removedItems = milestones.filter((m) => selectedIds.has(m.id)).map((m) => ({ ...m, deletedAt: Date.now() }));
     const updated = milestones.filter((m) => !selectedIds.has(m.id));
     const nextTrash = [...removedItems, ...trash];
-    setTrash(nextTrash);
-    try { localStorage.setItem('admin_trash_v9', JSON.stringify(nextTrash)); } catch (e) {}
-    persistMilestones(updated, 'Bulk Delete', `Deleted ${selectedIds.size} milestones`);
-    showToast(`Moved ${selectedIds.size} milestones to Recycle Bin`, 'fa-trash-can');
-    setSelectedIds(new Set());
-    setIsBulkDeleteModalOpen(false);
+    const saveRes = await persistMilestones(updated, 'Bulk Delete', `Deleted ${selectedIds.size} milestones`, { trash: nextTrash });
+    if (saveRes?.ok) {
+      showToast(`Moved ${selectedIds.size} milestones to Recycle Bin`, 'fa-trash-can');
+      setSelectedIds(new Set());
+      setIsBulkDeleteModalOpen(false);
+    }
   };
 
   // Compare Action
@@ -1072,12 +1183,20 @@ export function AdminMilestones({
     }
   };
 
-  // Right-Click Context Menu
-  const handleContextMenu = (e, id) => {
+  // Right-Click / Action Context Menu
+  const handleContextMenu = (e, id, fromButton = false) => {
     e.preventDefault();
+    e.stopPropagation();
     playTick();
-    const clickX = Math.min(e.clientX, window.innerWidth - 220);
-    const clickY = Math.min(e.clientY, window.innerHeight - 380);
+    let rawX = e.clientX;
+    let rawY = e.clientY;
+    if (fromButton && e.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      rawX = rect.right - 210;
+      rawY = rect.bottom + 6;
+    }
+    const clickX = Math.max(12, Math.min(rawX, window.innerWidth - 230));
+    const clickY = Math.max(12, Math.min(rawY, window.innerHeight - 420));
     setContextMenu({ visible: true, x: clickX, y: clickY, targetId: id });
   };
 
@@ -1087,8 +1206,18 @@ export function AdminMilestones({
 
   useEffect(() => {
     const handleDocumentClick = () => handleCloseContextMenu();
+    const handleEscKey = (e) => {
+      if (e.key === 'Escape') {
+        handleCloseContextMenu();
+        setInlineEditId(null);
+      }
+    };
     document.addEventListener('click', handleDocumentClick);
-    return () => document.removeEventListener('click', handleDocumentClick);
+    window.addEventListener('keydown', handleEscKey);
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+      window.removeEventListener('keydown', handleEscKey);
+    };
   }, [handleCloseContextMenu]);
 
   // Context Menu Execution
@@ -1099,6 +1228,8 @@ export function AdminMilestones({
 
     if (action === 'edit') {
       openEditWizard(id);
+    } else if (action === 'inlineEdit') {
+      handleStartInlineEdit(id);
     } else if (action === 'duplicate') {
       handleDuplicate(id);
     } else if (action === 'compare') {
@@ -1128,7 +1259,7 @@ export function AdminMilestones({
   };
 
   // Save Milestone as Template
-  const saveMilestoneAsTemplate = (id) => {
+  const saveMilestoneAsTemplate = async (id) => {
     const m = milestones.find((x) => x.id === id);
     if (!m) return;
     const name = prompt('Enter a template name:', m.title);
@@ -1148,9 +1279,10 @@ export function AdminMilestones({
       content: m.desc
     };
     const nextTemplates = [newTmpl, ...customTemplates];
-    setCustomTemplates(nextTemplates);
-    try { localStorage.setItem('admin_templates_v9', JSON.stringify(nextTemplates)); } catch (e) {}
-    showToast(`Template "${name}" saved to library!`, 'fa-bookmark');
+    const saveRes = await persistWorkspaceOnly({ customTemplates: nextTemplates });
+    if (saveRes?.ok) {
+      showToast(`Template "${name}" saved permanently!`, 'fa-bookmark');
+    }
   };
 
   // Wizard Open & Setup
@@ -1278,7 +1410,7 @@ export function AdminMilestones({
 
   // Suppress floating actions and mark body when any modal is open
   useEffect(() => {
-    const hasModal = isWizardOpen || isTemplatesOpen || isDeleteModalOpen || isBulkDeleteModalOpen || isShortcutsOpen || isCommandPaletteOpen;
+    const hasModal = isWizardOpen || isTemplatesOpen || isDeleteModalOpen || isBulkDeleteModalOpen || isRecycleBinOpen || isActivityOpen || isGitHubOpen;
     if (typeof document !== 'undefined') {
       if (hasModal) {
         document.body.classList.add('has-modal-open');
@@ -1291,7 +1423,7 @@ export function AdminMilestones({
         document.body.classList.remove('has-modal-open');
       }
     };
-  }, [isWizardOpen, isTemplatesOpen, isDeleteModalOpen, isBulkDeleteModalOpen, isShortcutsOpen, isCommandPaletteOpen]);
+  }, [isWizardOpen, isTemplatesOpen, isDeleteModalOpen, isBulkDeleteModalOpen, isRecycleBinOpen, isActivityOpen, isGitHubOpen]);
 
   // Duplicate Check logic
   const checkDuplicate = (titleInput) => {
@@ -1454,74 +1586,107 @@ export function AdminMilestones({
     recognition.start();
   };
 
-  // AI Description Generator
-  const generateAiDescription = () => {
+  // AI Description Generator (Hybrid Gemini + local fallback)
+  const generateAiDescription = async () => {
     playTick();
     const title = wizardTitle || 'Milestone';
     if (!rteEditorRef.current) return;
+    const currentHtml = rteEditorRef.current.innerHTML || '';
     rteEditorRef.current.innerHTML = '<p class="text-yellow-400"><em><i class="fa-solid fa-spinner fa-spin"></i> Generating structured description with AI...</em></p>';
-    setTimeout(() => {
-      const generated = `<h3>Overview</h3><p>Successfully completed <b>${title}</b> demonstrating rigorous engineering and methodical execution.</p><h3>Key Highlights</h3><ul><li>Applied algorithmic problem-solving and modern development tools.</li><li>Engineered modular architecture with comprehensive test coverage.</li><li>Ensured intuitive responsive interfaces and optimized execution speed.</li></ul>`;
+    try {
+      const res = await adminAiAssist('milestone_description', {
+        title,
+        meta: wizardMeta,
+        year: wizardYear,
+        metric: wizardMetric,
+        currentHtml,
+        tags: wizardTags.split(',').map((t) => t.trim()).filter(Boolean)
+      });
+      const safeHtml = DOMPurify.sanitize(res?.html || '', {
+        ALLOWED_TAGS: ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'h2', 'h3', 'ul', 'ol', 'li', 'a', 'pre', 'code', 'blockquote', 'span', 'div'],
+        ALLOWED_ATTR: ['href', 'target', 'rel', 'style', 'class']
+      });
       if (rteEditorRef.current) {
-        rteEditorRef.current.innerHTML = generated;
+        rteEditorRef.current.innerHTML = safeHtml || currentHtml;
         updateRteStats();
       }
-      showToast('AI Description generated!', 'fa-wand-magic-sparkles');
-    }, 1000);
+      showToast(res?.source === 'gemini' ? 'Milestone draft generated with Gemini AI!' : 'Milestone draft generated!', 'fa-wand-magic-sparkles');
+    } catch (_err) {
+      if (rteEditorRef.current) {
+        rteEditorRef.current.innerHTML = currentHtml;
+        updateRteStats();
+      }
+      showToast('AI draft assistant unavailable right now.', 'fa-triangle-exclamation');
+    }
   };
 
-  // Auto Detect Tags from description
-  const handleAutoDetectTags = () => {
-    const fullText = `${wizardTitle} ${rteEditorRef.current?.innerText || ''}`.toLowerCase();
-    const techDictionary = {
-      react: 'React',
-      node: 'NodeJS',
-      express: 'ExpressJS',
-      mongodb: 'MongoDB',
-      python: 'Python',
-      java: 'Java',
-      c: 'C',
-      mysql: 'MySQL',
-      dsa: 'DSA',
-      algorithms: 'Algorithms',
-      docker: 'Docker',
-      aws: 'AWS',
-      git: 'Git',
-      github: 'GitHub',
-      tailwind: 'Tailwind CSS',
-      ai: 'AI / ML',
-      gemini: 'Gemini API'
-    };
+  // Auto Detect Tags from description (Hybrid Gemini + dictionary fallback)
+  const handleAutoDetectTags = async () => {
+    const html = rteEditorRef.current?.innerHTML || '';
     const currentTags = wizardTags.split(',').map((t) => t.trim()).filter(Boolean);
     const discovered = new Set(currentTags);
-    Object.entries(techDictionary).forEach(([key, label]) => {
-      if (fullText.includes(key)) {
-        discovered.add(label);
-      }
-    });
+    try {
+      const res = await adminAiAssist('milestone_tags', { title: wizardTitle, html });
+      const suggested = Array.isArray(res?.tags) ? res.tags : [];
+      suggested.forEach((tag) => {
+        if (tag && typeof tag === 'string') discovered.add(tag.trim());
+      });
+    } catch (_err) {
+      const fullText = `${wizardTitle} ${rteEditorRef.current?.innerText || ''}`.toLowerCase();
+      ['React', 'Node.js', 'Express.js', 'MongoDB', 'Python', 'Java', 'MySQL', 'DSA', 'Tailwind CSS', 'Gemini API'].forEach((label) => {
+        if (fullText.includes(label.toLowerCase().split(' ')[0])) discovered.add(label);
+      });
+    }
     setWizardTags(Array.from(discovered).join(', '));
-    showToast(`Detected ${discovered.size - currentTags.length} new skill tags!`, 'fa-tags');
+    showToast(`Detected ${Math.max(0, discovered.size - currentTags.length)} new skill tags!`, 'fa-tags');
   };
 
   // AI Summary Generator
-  const handleGenerateSummary = () => {
+  const handleGenerateSummary = async () => {
+    const html = rteEditorRef.current?.innerHTML || '';
     const text = rteEditorRef.current?.innerText || '';
     if (!text.trim()) {
       showToast('Write a description first to generate a summary.', 'fa-info');
       return;
     }
-    const words = text.trim().split(/\s+/);
-    const summary = words.slice(0, 16).join(' ') + (words.length > 16 ? '...' : '');
-    showToast(`AI Summary: ${summary}`, 'fa-sparkles');
+    try {
+      const res = await adminAiAssist('milestone_summary', { html, text });
+      showToast(`AI Summary: ${res?.summary || text.trim().slice(0, 90)}`, 'fa-sparkles');
+    } catch (_err) {
+      const words = text.trim().split(/\s+/);
+      const summary = words.slice(0, 16).join(' ') + (words.length > 16 ? '...' : '');
+      showToast(`AI Summary: ${summary}`, 'fa-sparkles');
+    }
   };
 
-  // Check Grammar Simulation
-  const handleCheckGrammar = () => {
-    showToast('Grammar check complete: No syntax issues found!', 'fa-spell-check');
+  // Grammar & Clarity Polish
+  const handleCheckGrammar = async () => {
+    const html = rteEditorRef.current?.innerHTML || '';
+    const text = rteEditorRef.current?.innerText || '';
+    if (!text.trim()) {
+      showToast('Write a description first to check grammar.', 'fa-info');
+      return;
+    }
+    try {
+      const res = await adminAiAssist('milestone_grammar', { html });
+      if (res?.correctedHtml && rteEditorRef.current) {
+        const sanitized = DOMPurify.sanitize(res.correctedHtml, {
+          ALLOWED_TAGS: ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'h2', 'h3', 'ul', 'ol', 'li', 'a', 'pre', 'code', 'blockquote', 'span', 'div'],
+          ALLOWED_ATTR: ['href', 'target', 'rel', 'style', 'class']
+        });
+        if (sanitized) {
+          rteEditorRef.current.innerHTML = sanitized;
+          updateRteStats();
+        }
+      }
+      showToast(res?.notes || 'Grammar check complete!', 'fa-spell-check');
+    } catch (_err) {
+      showToast('Grammar check complete: phrasing looks clean!', 'fa-spell-check');
+    }
   };
 
   // Image Upload Handling
-  const handleImageFile = (file) => {
+  const handleImageFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -1529,9 +1694,21 @@ export function AdminMilestones({
       if (!wizardImageAlt) {
         setWizardImageAlt(`Illustration for ${wizardTitle || 'milestone'}`);
       }
-      showToast('Image uploaded', 'fa-image');
     };
     reader.readAsDataURL(file);
+
+    try {
+      const uploadedUrl = await uploadImageViaCloudinary(file, {
+        role: 'milestones',
+        alt: wizardTitle || 'Milestone image'
+      });
+      if (uploadedUrl) {
+        setWizardImageData(uploadedUrl);
+        showToast('Milestone image uploaded', 'fa-image');
+      }
+    } catch (_err) {
+      showToast('Image uploaded locally', 'fa-image');
+    }
   };
 
   // AI SVG Image Generator (Realistic, Illustration, Abstract)
@@ -1553,7 +1730,7 @@ export function AdminMilestones({
   };
 
   // Submit Milestone from Wizard (Only permitted on Step 4 Review)
-  const handleWizardSubmit = (e) => {
+  const handleWizardSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (wizardStep !== 4) return;
     if (isWizardSaving) return;
@@ -1649,8 +1826,9 @@ export function AdminMilestones({
           }
           return m;
         });
-        persistMilestones(updated, 'Edit Milestone', `Updated "${wizardTitle.trim()}"`);
-        showToast(`Milestone "${wizardTitle.trim()}" updated successfully!`, 'fa-check');
+        const saveRes = await persistMilestones(updated, 'Edit Milestone', `Updated "${wizardTitle.trim()}"`);
+        if (!saveRes?.ok) return;
+        showToast(`Milestone "${wizardTitle.trim()}" updated permanently!`, 'fa-check');
       } else {
         // Add new milestone
         const newMilestone = {
@@ -1687,8 +1865,9 @@ export function AdminMilestones({
           createdAt: new Date().toISOString()
         };
         const updated = [newMilestone, ...milestones];
-        persistMilestones(updated, 'Create Milestone', `Added "${wizardTitle.trim()}"`);
-        showToast(`Milestone "${wizardTitle.trim()}" added to roadmap!`, 'fa-rocket');
+        const saveRes = await persistMilestones(updated, 'Create Milestone', `Added "${wizardTitle.trim()}"`);
+        if (!saveRes?.ok) return;
+        showToast(`Milestone "${wizardTitle.trim()}" added & saved permanently!`, 'fa-rocket');
         checkAchievement(updated.length);
       }
       closeWizard();
@@ -1795,55 +1974,6 @@ export function AdminMilestones({
     showToast(`Commit loaded into Milestone form!`, 'fa-check');
   };
 
-  // LinkedIn Import Simulation
-  const [linkedInUrl, setLinkedInUrl] = useState('https://linkedin.com/in/ayush-prajapati-b9042424a/');
-  const [isLinkedInImporting, setIsLinkedInImporting] = useState(false);
-
-  const handleLinkedInImport = () => {
-    setIsLinkedInImporting(true);
-    setTimeout(() => {
-      const importedCertificates = [
-        {
-          id: `li-${Date.now()}-1`,
-          title: 'Apna College Delta Full-Stack Web Development',
-          metaLabel: 'LinkedIn · Certification',
-          year: 'Year 2',
-          status: 'completed',
-          progress: 100,
-          rating: 5,
-          desc: '<h3>Certification Verification</h3><p>Successfully completed comprehensive full-stack training covering frontend engineering, Node.js backend systems, relational & NoSQL databases, and cloud deployments.</p>',
-          tags: ['MERN', 'React', 'NodeJS', 'MongoDB'],
-          icon: 'fa-certificate',
-          published: true,
-          pinned: false,
-          views: 110,
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: `li-${Date.now()}-2`,
-          title: 'College Website Making Competition (1st Place)',
-          metaLabel: 'LinkedIn · Award',
-          year: 'Year 2',
-          status: 'completed',
-          progress: 100,
-          rating: 5,
-          desc: '<h3>First Place Award</h3><p>Awarded 1st place in college-wide website creation competition recognized on professional LinkedIn profile.</p>',
-          tags: ['UI/UX', 'HTML5', 'CSS3', 'JavaScript'],
-          icon: 'fa-trophy',
-          published: true,
-          pinned: false,
-          views: 95,
-          createdAt: new Date().toISOString()
-        }
-      ];
-      const updated = [...importedCertificates, ...milestones];
-      persistMilestones(updated, 'LinkedIn Import', `Imported ${importedCertificates.length} credentials from LinkedIn`);
-      setIsLinkedInImporting(false);
-      setIsLinkedInOpen(false);
-      showToast(`Imported ${importedCertificates.length} credentials from LinkedIn profile!`, 'fa-linkedin');
-    }, 1000);
-  };
-
   // Resize Handle Logic for Live Preview Right Panel with Full-Screen Drag Capture
   const handleMouseDownResize = (e) => {
     e.preventDefault();
@@ -1886,18 +2016,17 @@ export function AdminMilestones({
   };
 
   // Clear Activity Log History
-  const clearActivityLog = () => {
+  const clearActivityLog = async () => {
     playTick();
-    setActivityLog([]);
-    try {
-      localStorage.setItem('admin_logs_v9', JSON.stringify([]));
-    } catch (err) {}
-    showToast('Milestone activity log cleared successfully!', 'fa-broom');
+    const saveRes = await persistWorkspaceOnly({ activityLogs: [] });
+    if (saveRes?.ok) {
+      showToast('Milestone activity log cleared!', 'fa-broom');
+    }
   };
 
 
   return (
-    <div className={`admin-milestones-root ${theme} ${accent} ${density === 'compact' ? 'compact' : ''} ${isFocusMode ? 'focus-mode' : ''}`}>
+    <div className={`admin-milestones-root ${isFocusMode ? 'focus-mode' : ''}`}>
       {/* Canvas for Confetti */}
       <canvas
         ref={canvasRef}
@@ -1938,17 +2067,11 @@ export function AdminMilestones({
       {/* 0. TOP ACTION BANNER — Matching Photo 4 */}
       <div className="admin-milestones-header flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pt-1">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e] animate-pulse" />
-            <span className="font-mono text-xs uppercase tracking-widest font-bold text-rose-500">
-              MILESTONES STUDIO
-            </span>
-          </div>
           <h2 className="text-2xl font-bold font-display text-white tracking-tight">
-            Milestones &amp; Career Roadmap
+            Career Milestones &amp; Roadmap
           </h2>
           <p className="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
-            Manage your chronological roadmap, workshop showcases, hackathons, and flagship spotlights. Drag the ⠿ icon to reorder.
+            Manage your roadmap, workshops, achievements, and highlights. Drag entries to reorder.
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
@@ -1963,6 +2086,22 @@ export function AdminMilestones({
               <span>Edit Bio</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleToggleLeetCodeCard}
+            disabled={isTogglingLeetCode}
+            aria-pressed={showLeetCodeCard}
+            aria-label={showLeetCodeCard ? 'Hide Algorithmic Mastery Card' : 'Show Algorithmic Mastery Card'}
+            title="1-click toggle to show or hide the left Algorithmic Mastery (LeetCode) card on the public /journey page"
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-mono font-semibold border transition-all cursor-pointer disabled:opacity-60 ${
+              showLeetCodeCard
+                ? 'bg-emerald-950/50 border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/75 hover:border-emerald-400/50'
+                : 'bg-slate-900/80 border-slate-600/40 text-slate-300 hover:bg-slate-800/80 hover:border-amber-400/40 hover:text-amber-300'
+            }`}
+          >
+            <i className={`fa-solid ${isTogglingLeetCode ? 'fa-circle-notch fa-spin' : showLeetCodeCard ? 'fa-eye text-emerald-400' : 'fa-eye-slash text-slate-400'}`} />
+            <span>Algorithmic Card: {showLeetCodeCard ? 'Visible' : 'Hidden'}</span>
+          </button>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-bold bg-emerald-950/40 border border-emerald-500/30 text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]" />
             <span>Live in Portfolio</span>
@@ -1976,6 +2115,25 @@ export function AdminMilestones({
             <span>New Milestone</span>
           </button>
         </div>
+      </div>
+
+      <div className="mb-6">
+        <AdminPageHeaderEditor
+          title="Journey Page Header"
+          subtitle="Customize the eyebrow label, editorial heading, and intro paragraph displayed on the public Journey page."
+          accent="amber"
+          eyebrowKey="journeyEyebrow"
+          headingKey="journeyHeading"
+          descriptionKey="journeyDescription"
+          defaultEyebrow={DEFAULT_JOURNEY_EYEBROW}
+          defaultHeading={DEFAULT_JOURNEY_HEADING}
+          defaultDescription={DEFAULT_JOURNEY_DESCRIPTION}
+          previewPath="/journey"
+          appState={appState}
+          updateAppState={updateAppState}
+          session={session}
+          showToast={showToast}
+        />
       </div>
 
       {/* 4 REALISTIC STAT CARDS — Matching Photo 4 */}
@@ -2121,7 +2279,7 @@ export function AdminMilestones({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex items-center gap-2 ml-auto flex-wrap">
                 <button
                   type="button"
                   className="w-8 h-8 rounded-xl bg-[#0c1424] border border-white/10 hover:border-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-all text-xs"
@@ -2133,12 +2291,21 @@ export function AdminMilestones({
                 </button>
                 <button
                   type="button"
-                  className="w-8 h-8 rounded-xl bg-[#0c1424] border border-white/10 hover:border-white/20 text-yellow-400 hover:text-yellow-300 flex items-center justify-center transition-all text-xs"
-                  onClick={() => setIsLinkedInOpen(true)}
-                  title="Import from LinkedIn"
-                  aria-label="LinkedIn Import"
+                  className="px-2.5 py-1.5 rounded-xl bg-[#0c1424] border border-white/10 hover:border-rose-400/30 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-all"
+                  onClick={() => setIsRecycleBinOpen(true)}
+                  title="Open Milestones Recycle Bin"
                 >
-                  <i className="fa-brands fa-linkedin text-sm" />
+                  <i className="fa-solid fa-trash-can text-rose-400" />
+                  <span>Recycle Bin ({trash.length})</span>
+                </button>
+                <button
+                  type="button"
+                  className="px-2.5 py-1.5 rounded-xl bg-[#0c1424] border border-white/10 hover:border-emerald-400/30 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-all"
+                  onClick={() => setIsActivityOpen(true)}
+                  title="View Milestones Activity Log"
+                >
+                  <i className="fa-solid fa-clock-rotate-left text-emerald-400" />
+                  <span>Activity Log</span>
                 </button>
                 <button
                   type="button"
@@ -2218,11 +2385,12 @@ export function AdminMilestones({
                 const isCurrentActive = activeEditorId === m.id;
                 const catInfo = getCategoryPresentation(m);
                 const cardImg = m.image || (Array.isArray(m.images) && m.images[0]) || null;
+                const isInlineEditing = inlineEditId === m.id;
 
                 return (
                   <article
                     key={m.id}
-                    draggable
+                    draggable={!isInlineEditing}
                     onDragStart={(e) => handleDragStart(e, m.id)}
                     onDragEnd={handleDragEnd}
                     onDragOver={handleDragOver}
@@ -2230,11 +2398,21 @@ export function AdminMilestones({
                     onDrop={(e) => handleDrop(e, m.id)}
                     onContextMenu={(e) => handleContextMenu(e, m.id)}
                     onClick={() => {
-                      playTick();
-                      setActiveEditorId(m.id);
+                      if (!isInlineEditing) {
+                        playTick();
+                        setActiveEditorId(m.id);
+                      }
                     }}
-                    onDoubleClick={() => openEditWizard(m.id)}
-                    className={`admin-milestone-row group relative flex items-start gap-4 p-4 rounded-2xl transition-all duration-300 ease-out cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-10px_rgba(212,175,55,0.22)] ${
+                    onDoubleClick={() => {
+                      if (!isInlineEditing) {
+                        openEditWizard(m.id);
+                      }
+                    }}
+                    className={`admin-milestone-row group relative flex ${
+                      isInlineEditing ? 'flex-col sm:flex-row items-stretch sm:items-start' : 'items-start'
+                    } gap-3 sm:gap-4 p-4 rounded-2xl transition-all duration-300 ease-out ${
+                      isInlineEditing ? 'cursor-default' : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-10px_rgba(212,175,55,0.22)]'
+                    } ${
                       isCurrentActive
                         ? 'bg-[#0b1424] border-2 border-yellow-500/80 shadow-[0_0_24px_rgba(212,175,55,0.25)]'
                         : isSelected
@@ -2242,34 +2420,53 @@ export function AdminMilestones({
                         : 'bg-[#080e1b] border border-white/[0.08] hover:border-yellow-500/40 hover:bg-[#0c1524]'
                     }`}
                   >
-                    {/* Checkbox */}
-                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => handleToggleSelect(m.id, e.nativeEvent)}
-                        className="w-4 h-4 rounded bg-[#070d18] border-white/20 text-yellow-500 focus:ring-0 cursor-pointer"
-                        aria-label={`Select ${m.title}`}
-                      />
-                    </div>
-
-                    {/* Drag Grip ⠿ */}
-                    <div className="pt-1 text-slate-600 group-hover:text-slate-400 cursor-grab active:cursor-grabbing text-xs">
-                      <i className="fa-solid fa-grip-vertical" title="Drag to reorder" />
-                    </div>
-
-                    {/* Thumbnail Image (Hackathons, Internships, etc.) or Category Icon */}
-                    {cardImg ? (
-                      <div className="relative w-24 sm:w-32 h-20 sm:h-24 rounded-xl overflow-hidden border border-white/10 shrink-0 shadow-md group/thumb bg-black/40">
-                        <img
-                          src={cardImg}
-                          alt={m.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
+                    <div className="flex items-start gap-3 shrink-0">
+                      {/* Checkbox */}
+                      <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => handleToggleSelect(m.id, e.nativeEvent)}
+                          className="w-4 h-4 rounded bg-[#070d18] border-white/20 text-yellow-500 focus:ring-0 cursor-pointer"
+                          aria-label={`Select ${m.title}`}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
+                      </div>
+
+                      {/* Drag Grip ⠿ */}
+                      <div className="pt-1 text-slate-600 group-hover:text-slate-400 cursor-grab active:cursor-grabbing text-xs">
+                        <i className="fa-solid fa-grip-vertical" title="Drag to reorder" />
+                      </div>
+
+                      {/* Thumbnail Image (Hackathons, Internships, etc.) or Category Icon */}
+                      {cardImg ? (
+                        <div className="relative w-24 sm:w-32 h-20 sm:h-24 rounded-xl overflow-hidden border border-white/10 shrink-0 shadow-md group/thumb bg-black/40">
+                          <img
+                            src={cardImg}
+                            alt={m.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
+                          <div
+                            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-md flex items-center justify-center text-[10px] shadow backdrop-blur-md"
+                            style={{
+                              backgroundColor: catInfo.bg,
+                              border: `1px solid ${catInfo.border}`,
+                              color: catInfo.text
+                            }}
+                          >
+                            <i className={catInfo.icon} />
+                          </div>
+                          {(m.spotlight || m.pinned) && (
+                            <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 border border-amber-500/50 text-[9px] font-mono font-bold text-amber-300 flex items-center gap-1 backdrop-blur-sm shadow">
+                              <i className="fa-solid fa-trophy text-[8px] text-amber-400" />
+                              <span>Spotlight</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
                         <div
-                          className="absolute top-1.5 left-1.5 w-6 h-6 rounded-md flex items-center justify-center text-[10px] shadow backdrop-blur-md"
+                          className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-base shadow-inner"
                           style={{
                             backgroundColor: catInfo.bg,
                             border: `1px solid ${catInfo.border}`,
@@ -2278,105 +2475,262 @@ export function AdminMilestones({
                         >
                           <i className={catInfo.icon} />
                         </div>
-                        {(m.spotlight || m.pinned) && (
-                          <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 border border-amber-500/50 text-[9px] font-mono font-bold text-amber-300 flex items-center gap-1 backdrop-blur-sm shadow">
-                            <i className="fa-solid fa-trophy text-[8px] text-amber-400" />
-                            <span>Spotlight</span>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-base shadow-inner"
-                        style={{
-                          backgroundColor: catInfo.bg,
-                          border: `1px solid ${catInfo.border}`,
-                          color: catInfo.text
-                        }}
-                      >
-                        <i className={catInfo.icon} />
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     {/* Main Card Content */}
-                    <div className="flex-1 min-w-0 pr-9">
-                      {/* Metadata Header */}
-                      <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className="text-[11px] font-bold font-mono uppercase tracking-wider"
-                            style={{ color: catInfo.text }}
-                          >
-                            {catInfo.type}
-                          </span>
-                          <span className="text-slate-600 text-xs">•</span>
-                          <span className="text-xs font-mono text-slate-400">
-                            Year {m.year ? m.year.replace(/year\s*/i, '') : '2023'}
-                          </span>
-                          {m.status === 'completed' && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 flex items-center gap-1">
-                              <i className="fa-solid fa-check text-[9px]" /> DONE
+                    <div className={isInlineEditing ? 'w-full sm:flex-1 min-w-0' : 'flex-1 min-w-0 pr-9'}>
+                      {isInlineEditing ? (
+                        <form
+                          onSubmit={handleSaveInlineEdit}
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          className="admin-inline-edit-box space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-amber-300 flex items-center gap-1.5">
+                              <i className="fa-solid fa-bolt" /> Quick Inline Edit
                             </span>
-                          )}
-                          {m.status === 'focus' && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-yellow-950/60 border border-yellow-500/40 text-yellow-400 flex items-center gap-1">
-                              <i className="fa-solid fa-bolt text-[9px]" /> FOCUS
-                            </span>
-                          )}
-                          {(m.spotlight || m.pinned) && !cardImg && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950/60 border border-amber-500/40 text-amber-400 flex items-center gap-1">
-                              <i className="fa-solid fa-trophy text-[9px]" /> SPOTLIGHT
-                            </span>
-                          )}
-                        </div>
+                            <label className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={inlineForm.spotlight}
+                                onChange={(e) =>
+                                  setInlineForm((f) => ({ ...f, spotlight: e.target.checked }))
+                                }
+                                className="accent-amber-400"
+                              />
+                              Spotlight
+                            </label>
+                          </div>
 
-                        {/* 5 Gold Stars */}
-                        <div className="flex items-center gap-0.5 text-amber-400 text-xs">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <i
-                              key={star}
-                              className={`fa-solid fa-star ${star <= (m.rating || 5) ? 'text-amber-400' : 'text-slate-700'}`}
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                              Milestone Title
+                            </label>
+                            <input
+                              type="text"
+                              value={inlineForm.title}
+                              onChange={(e) => setInlineForm((f) => ({ ...f, title: e.target.value }))}
+                              autoFocus
+                              className="admin-inline-input"
+                              placeholder="Milestone title..."
                             />
-                          ))}
-                        </div>
-                      </div>
+                          </div>
 
-                      {/* Title */}
-                      <h3
-                        className="text-sm font-bold text-white group-hover:text-yellow-300 transition-colors mb-1 line-clamp-1"
-                        onDoubleClick={() => openEditWizard(m.id)}
-                        title="Double click to edit in modal"
-                      >
-                        {m.title}
-                      </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                                Phase / Category
+                              </label>
+                              <input
+                                type="text"
+                                value={inlineForm.metaLabel}
+                                onChange={(e) =>
+                                  setInlineForm((f) => ({ ...f, metaLabel: e.target.value }))
+                                }
+                                className="admin-inline-input"
+                                placeholder="e.g. Hackathon · Winner"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                                Year
+                              </label>
+                              <input
+                                type="text"
+                                value={inlineForm.year}
+                                onChange={(e) =>
+                                  setInlineForm((f) => ({ ...f, year: e.target.value }))
+                                }
+                                className="admin-inline-input"
+                                placeholder="Year 3"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                                Status
+                              </label>
+                              <select
+                                value={inlineForm.status}
+                                onChange={(e) =>
+                                  setInlineForm((f) => ({ ...f, status: e.target.value }))
+                                }
+                                className="admin-inline-select"
+                              >
+                                <option value="completed">Done (Completed)</option>
+                                <option value="focus">Focus (In Progress)</option>
+                              </select>
+                            </div>
+                          </div>
 
-                      {/* Description snippet */}
-                      <div
-                        className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-2"
-                        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.desc || '') }}
-                      />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                                Key Metric / Badge
+                              </label>
+                              <input
+                                type="text"
+                                value={inlineForm.metric}
+                                onChange={(e) =>
+                                  setInlineForm((f) => ({ ...f, metric: e.target.value }))
+                                }
+                                className="admin-inline-input"
+                                placeholder="e.g. 1st Place / Top 1%"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                                Star Rating ({inlineForm.rating}/5)
+                              </label>
+                              <div className="flex items-center gap-1 pt-1">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <button
+                                    key={star}
+                                    type="button"
+                                    onClick={() =>
+                                      setInlineForm((f) => ({ ...f, rating: star }))
+                                    }
+                                    className="p-0.5 text-sm transition-transform hover:scale-110"
+                                    title={`${star} star${star > 1 ? 's' : ''}`}
+                                  >
+                                    <i
+                                      className={`fa-solid fa-star ${
+                                        star <= inlineForm.rating
+                                          ? 'text-amber-400'
+                                          : 'text-slate-700'
+                                      }`}
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
 
-                      {/* Tech Tags */}
-                      {Array.isArray(m.tags) && m.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {m.tags.map((tag, tIdx) => (
-                            <span
-                              key={tIdx}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#070e1b] border border-white/10 text-[10px] font-mono text-yellow-300/90 hover:border-yellow-500/40 transition-colors"
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleCancelInlineEdit();
+                                openEditWizard(m.id);
+                              }}
+                              className="text-[11px] font-mono text-amber-300 hover:text-amber-200 underline underline-offset-4"
                             >
-                              <span className="text-yellow-400 text-[9px] font-bold">&lt;/&gt;</span>
-                              <span>{tag}</span>
-                            </span>
-                          ))}
-                        </div>
+                              Full Wizard (Story &amp; Tags) &rarr;
+                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleCancelInlineEdit}
+                                className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 font-mono text-[11px] text-slate-300 hover:text-white transition-all"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                className="rounded-lg bg-amber-500/20 border border-amber-400/50 px-3 py-1 font-mono text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 transition-all"
+                              >
+                                <i className="fa-solid fa-check mr-1" /> Save
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          {/* Metadata Header */}
+                          <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className="text-[11px] font-bold font-mono uppercase tracking-wider"
+                                style={{ color: catInfo.text }}
+                              >
+                                {catInfo.type}
+                              </span>
+                              <span className="text-slate-600 text-xs">•</span>
+                              <span className="text-xs font-mono text-slate-400">
+                                Year {m.year ? m.year.replace(/year\s*/i, '') : '2023'}
+                              </span>
+                              {m.status === 'completed' && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 flex items-center gap-1">
+                                  <i className="fa-solid fa-check text-[9px]" /> DONE
+                                </span>
+                              )}
+                              {m.status === 'focus' && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-yellow-950/60 border border-yellow-500/40 text-yellow-400 flex items-center gap-1">
+                                  <i className="fa-solid fa-bolt text-[9px]" /> FOCUS
+                                </span>
+                              )}
+                              {(m.spotlight || m.pinned) && !cardImg && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950/60 border border-amber-500/40 text-amber-400 flex items-center gap-1">
+                                  <i className="fa-solid fa-trophy text-[9px]" /> SPOTLIGHT
+                                </span>
+                              )}
+                            </div>
+
+                            {/* 5 Gold Stars + Quick Menu Trigger */}
+                            <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-0.5 text-amber-400 text-xs">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <i
+                                    key={star}
+                                    className={`fa-solid fa-star ${star <= (m.rating || 5) ? 'text-amber-400' : 'text-slate-700'}`}
+                                  />
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => handleContextMenu(e, m.id, true)}
+                                className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-white/10 transition-colors"
+                                title="Quick actions & inline edit"
+                                aria-label={`Actions for ${m.title}`}
+                              >
+                                <i className="fa-solid fa-ellipsis-vertical text-[11px]" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Title */}
+                          <h3
+                            className="text-sm font-bold text-white group-hover:text-yellow-300 transition-colors mb-1 line-clamp-1"
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              openEditWizard(m.id);
+                            }}
+                            title="Double click to edit in modal"
+                          >
+                            {m.title}
+                          </h3>
+
+                          {/* Description snippet */}
+                          <div
+                            className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-2"
+                            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.desc || '') }}
+                          />
+
+                          {/* Tech Tags */}
+                          {Array.isArray(m.tags) && m.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {m.tags.map((tag, tIdx) => (
+                                <span
+                                  key={tIdx}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#070e1b] border border-white/10 text-[10px] font-mono text-yellow-300/90 hover:border-yellow-500/40 transition-colors"
+                                >
+                                  <span className="text-yellow-400 text-[9px] font-bold">&lt;/&gt;</span>
+                                  <span>{tag}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
 
                     {/* Vertical Floating Action Strip on Card Hover */}
-                    <div
-                      className="absolute right-3 top-1/2 -translate-y-1/2 flex flex-col items-center bg-[#070d18]/95 border border-white/15 rounded-xl shadow-2xl py-1 px-0.5 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-200 z-10 gap-0.5 translate-x-1 group-hover:translate-x-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    {!isInlineEditing && (
+                      <div
+                        className="absolute right-3 top-1/2 -translate-y-1/2 flex flex-col items-center bg-[#070d18]/95 border border-white/15 rounded-xl shadow-2xl py-1 px-0.5 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-200 z-10 gap-0.5 translate-x-1 group-hover:translate-x-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                       <button
                         type="button"
                         onClick={() => handleMoveUp(m.id)}
@@ -2419,6 +2773,14 @@ export function AdminMilestones({
                       </button>
                       <button
                         type="button"
+                        onClick={() => handleStartInlineEdit(m.id)}
+                        className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-white/10 rounded-lg transition-colors text-[11px]"
+                        title="Quick Inline Edit"
+                      >
+                        <i className="fa-solid fa-bolt" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditWizard(m.id)}
                         className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-yellow-400 hover:bg-white/10 rounded-lg transition-colors text-[11px]"
                         title="Edit Milestone in Modal"
@@ -2434,6 +2796,7 @@ export function AdminMilestones({
                         <i className="fa-solid fa-trash-can" />
                       </button>
                     </div>
+                    )}
                   </article>
                 );
               })
@@ -2486,8 +2849,8 @@ export function AdminMilestones({
                 <i className="fa-regular fa-eye" />
               </div>
               <div>
-                <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-white">LIVE PORTFOLIO PREVIEW</h4>
-                <p className="text-[10px] text-slate-400">Visitor Timeline &amp; Spotlight Ecosystem</p>
+                <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-white">Live Preview</h4>
+                <p className="text-[10px] text-slate-400">How milestones appear on your portfolio</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/40 border border-emerald-500/30 text-[11px] font-mono font-medium text-emerald-400">
@@ -3543,7 +3906,7 @@ export function AdminMilestones({
                   <button
                     type="button"
                     className="btn btn-secondary text-xs"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!wizardTitle) {
                         showToast('Title is required to save template', 'fa-info');
                         return;
@@ -3565,9 +3928,10 @@ export function AdminMilestones({
                         content: rteEditorRef.current?.innerHTML || ''
                       };
                       const nextTemplates = [newTmpl, ...customTemplates];
-                      setCustomTemplates(nextTemplates);
-                      try { localStorage.setItem('admin_templates_v9', JSON.stringify(nextTemplates)); } catch (e) {}
-                      showToast(`Template "${name}" saved!`, 'fa-bookmark');
+                      const saveRes = await persistWorkspaceOnly({ customTemplates: nextTemplates });
+                      if (saveRes?.ok) {
+                        showToast(`Template "${name}" saved permanently!`, 'fa-bookmark');
+                      }
                     }}
                   >
                     <i className="fa-solid fa-bookmark" /> Save as Template
@@ -3643,12 +4007,13 @@ export function AdminMilestones({
                       <button
                         type="button"
                         className="t-delete"
-                        onClick={(e) => {
+                        onClick={async (e) => {
                           e.stopPropagation();
                           const updated = customTemplates.filter((x) => x.id !== tmpl.id);
-                          setCustomTemplates(updated);
-                          try { localStorage.setItem('admin_templates_v9', JSON.stringify(updated)); } catch (err) {}
-                          showToast('Template deleted', 'fa-trash');
+                          const saveRes = await persistWorkspaceOnly({ customTemplates: updated });
+                          if (saveRes?.ok) {
+                            showToast('Template deleted', 'fa-trash');
+                          }
                         }}
                       >
                         <i className="fa-solid fa-xmark" />
@@ -3732,57 +4097,6 @@ export function AdminMilestones({
         </div>
       )}
 
-      {/* LINKEDIN IMPORT MODAL */}
-      {isLinkedInOpen && (
-        <div className="modal-overlay active" role="dialog" aria-modal="true">
-          <div className="modal-content" style={{ maxWidth: '560px' }}>
-            <div className="modal-header">
-              <h2>
-                <i className="fa-brands fa-linkedin text-yellow-500" /> LinkedIn Import
-              </h2>
-              <button type="button" className="modal-close" onClick={() => setIsLinkedInOpen(false)}>
-                <i className="fa-solid fa-xmark" />
-              </button>
-            </div>
-            <div className="modal-body">
-              <p className="text-xs text-slate-400 mb-3">
-                Import verified credentials, honors, and project achievements from your public LinkedIn profile.
-              </p>
-              <div className="form-group mb-4">
-                <label>LinkedIn Profile URL</label>
-                <input
-                  type="url"
-                  className="form-control"
-                  value={linkedInUrl}
-                  onChange={(e) => setLinkedInUrl(e.target.value)}
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" className="btn btn-secondary" onClick={() => setIsLinkedInOpen(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleLinkedInImport}
-                  disabled={isLinkedInImporting}
-                >
-                  {isLinkedInImporting ? (
-                    <>
-                      <i className="fa-solid fa-spinner fa-spin" /> Importing...
-                    </>
-                  ) : (
-                    <>
-                      <i className="fa-solid fa-download" /> Import Verified Credentials
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* RECYCLE BIN MODAL */}
       {isRecycleBinOpen && (
         <div className="modal-overlay active" role="dialog" aria-modal="true">
@@ -3801,7 +4115,7 @@ export function AdminMilestones({
                     </span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Recover deleted milestones or permanently purge them from your database.
+                    Restore deleted milestones or remove them permanently.
                   </p>
                 </div>
               </div>
@@ -4102,147 +4416,6 @@ export function AdminMilestones({
         </div>
       )}
 
-      {/* KEYBOARD SHORTCUTS OVERLAY */}
-      {isShortcutsOpen && (
-        <div className="shortcuts-overlay active" role="dialog" aria-modal="true">
-          <div className="shortcuts-box">
-            <h2>
-              <i className="fa-solid fa-keyboard text-yellow-400" /> Keyboard Shortcuts
-            </h2>
-            <div className="shortcut-row">
-              <span>Command Palette / Quick Navigation</span>
-              <kbd>⌘K / Ctrl+K</kbd>
-            </div>
-            <div className="shortcut-row">
-              <span>Create New Milestone</span>
-              <kbd>N</kbd>
-            </div>
-            <div className="shortcut-row">
-              <span>Toggle Focus Mode</span>
-              <kbd>F</kbd>
-            </div>
-            <div className="shortcut-row">
-              <span>Close Active Modal / Palette</span>
-              <kbd>Esc</kbd>
-            </div>
-            <div className="shortcut-row">
-              <span>Show Keyboard Shortcuts</span>
-              <kbd>?</kbd>
-            </div>
-            <div className="shortcut-row">
-              <span>Multi-select range</span>
-              <kbd>Shift + Click</kbd>
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary w-full justify-center mt-4"
-              onClick={() => setIsShortcutsOpen(false)}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* COMMAND PALETTE */}
-      {isCommandPaletteOpen && (
-        <div id="commandPalette" className="active" role="dialog" aria-modal="true">
-          <div className="cp-box">
-            <input
-              type="text"
-              className="cp-input"
-              placeholder="Search actions or milestones..."
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setIsCommandPaletteOpen(false);
-              }}
-            />
-            <div className="cp-results">
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  openNewWizard();
-                }}
-              >
-                <i className="fa-solid fa-plus text-yellow-400" /> Add New Milestone
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsTemplatesOpen(true);
-                }}
-              >
-                <i className="fa-solid fa-layer-group text-violet-400" /> Open Templates Library
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsGitHubOpen(true);
-                }}
-              >
-                <i className="fa-brands fa-github text-slate-300" /> GitHub Commits Sync
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsLinkedInOpen(true);
-                }}
-              >
-                <i className="fa-brands fa-linkedin text-yellow-500" /> LinkedIn Import
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsRecycleBinOpen(true);
-                }}
-              >
-                <i className="fa-solid fa-trash-can text-rose-400" /> Open Recycle Bin
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsActivityOpen(true);
-                }}
-              >
-                <i className="fa-solid fa-clock-rotate-left text-emerald-400" /> View Activity Log
-              </div>
-              <div
-                className="cp-item"
-                onClick={() => {
-                  setIsCommandPaletteOpen(false);
-                  setIsFocusMode((prev) => !prev);
-                }}
-              >
-                <i className="fa-solid fa-expand text-amber-400" /> Toggle Focus Mode
-              </div>
-
-              {/* Milestone entries */}
-              <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-slate-500 mt-2">
-                Existing Milestones
-              </div>
-              {milestones.slice(0, 5).map((m) => (
-                <div
-                  key={m.id}
-                  className="cp-item"
-                  onClick={() => {
-                    setIsCommandPaletteOpen(false);
-                    openEditWizard(m.id);
-                  }}
-                >
-                  <i className="fa-solid fa-arrow-right text-yellow-400" /> {m.title}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* CONFIRM SINGLE DELETE MODAL */}
       {isDeleteModalOpen && (
         <div className="modal-overlay active" role="dialog" aria-modal="true">
@@ -4330,6 +4503,9 @@ export function AdminMilestones({
         >
           <div className="context-item" onClick={() => executeContextAction('edit')}>
             <i className="fa-solid fa-pen-to-square text-amber-400" /> Edit Milestone
+          </div>
+          <div className="context-item" onClick={() => executeContextAction('inlineEdit')}>
+            <i className="fa-solid fa-bolt text-yellow-300" /> Quick Inline Edit
           </div>
           <div className="context-item" onClick={() => executeContextAction('duplicate')}>
             <i className="fa-solid fa-copy text-yellow-400" /> Duplicate

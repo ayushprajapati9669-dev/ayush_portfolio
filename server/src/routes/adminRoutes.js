@@ -22,6 +22,11 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
   const session = requireAdminAuth(req, res, config, true);
   if (!session) return true;
 
+  if (req.method === 'GET' && pathname === '/api/admin/bootstrap') {
+    adminController.getBootstrap(req, res);
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/admin/summary') {
     adminController.getSummary(req, res);
     return true;
@@ -30,8 +35,20 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     adminController.getAnalytics(req, res);
     return true;
   }
+  if (req.method === 'POST' && pathname === '/api/admin/analytics/reset') {
+    await adminController.resetAnalytics(req, res);
+    return true;
+  }
   if (req.method === 'POST' && pathname === '/api/admin/generate-case-study') {
     await adminController.generateAiCaseStudy(req, res);
+    return true;
+  }
+  if (req.method === 'GET' && pathname === '/api/admin/ai/status') {
+    adminController.getAiStatus(req, res);
+    return true;
+  }
+  if (req.method === 'POST' && pathname === '/api/admin/ai/assist') {
+    await adminController.postAdminAiAssist(req, res);
     return true;
   }
   if (req.method === 'PUT' && pathname === '/api/admin/profile') {
@@ -55,7 +72,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     return true;
   }
   if (req.method === 'DELETE' && pathname.startsWith('/api/admin/projects/')) {
-    adminController.deleteProject(req, res, pathname);
+    await adminController.deleteProject(req, res, pathname);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/certificates') {
@@ -67,7 +84,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     return true;
   }
   if (req.method === 'DELETE' && pathname.startsWith('/api/admin/certificates/')) {
-    adminController.deleteCertificate(req, res, pathname);
+    await adminController.deleteCertificate(req, res, pathname);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/skills') {
@@ -79,7 +96,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     return true;
   }
   if (req.method === 'DELETE' && pathname.startsWith('/api/admin/skills/')) {
-    adminController.deleteSkillCategory(req, res, pathname);
+    await adminController.deleteSkillCategory(req, res, pathname);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/media') {
@@ -99,7 +116,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     return true;
   }
   if (req.method === 'DELETE' && pathname.startsWith('/api/admin/messages/')) {
-    adminController.deleteMessage(req, res, pathname);
+    await adminController.deleteMessage(req, res, pathname);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/settings') {

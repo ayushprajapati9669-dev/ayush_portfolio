@@ -13,6 +13,10 @@ export function AboutPage() {
   const { appState } = usePortfolio();
   const navigate = useNavigate();
   const p = appState.profile || {};
+  const s = appState.settings || {};
+  const effectiveEmail = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
+  const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
+  const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
   const containerRef = useRef(null);
 
   // 3D Card Tilt Physics
@@ -201,8 +205,8 @@ export function AboutPage() {
   return (
     <main className="about-page" ref={containerRef}>
       <SEO
-        title="About & Academic Profile | Ayush Prajapati"
-        description="Learn about Ayush Prajapati's background, education at SISTec Bhopal (CGPA 8.42), engineering philosophy, and full-stack software expertise."
+        title={`About & Academic Profile | ${fullName}`}
+        description={`Learn about ${fullName}'s background, education at ${p.education?.college || 'SISTec Bhopal'}, engineering philosophy, and full-stack software expertise.`}
         schema={personSchema(p)}
       />
 
@@ -226,23 +230,23 @@ export function AboutPage() {
         </h1>
         <div className="page-contact-info">
           <a
-            href={`mailto:${p.email || 'ayushprajapati9669@gmail.com'}`}
+            href={`mailto:${effectiveEmail}`}
             className="contact-item magnetic"
             onMouseMove={handleMagneticMouseMove}
             onMouseLeave={handleMagneticMouseLeave}
             onClick={() => playTick()}
           >
-            <i className="fa-regular fa-envelope" /> {p.email || 'ayushprajapati9669@gmail.com'}
+            <i className="fa-regular fa-envelope" /> {effectiveEmail}
           </a>
 
           <a
-            href={`tel:${p.phone?.replace(/[^0-9+]/g, '') || '+919669802554'}`}
+            href={`tel:${telHref}`}
             className="contact-item magnetic"
             onMouseMove={handleMagneticMouseMove}
             onMouseLeave={handleMagneticMouseLeave}
             onClick={() => playTick()}
           >
-            <i className="fa-solid fa-phone" /> {p.phone || '(+91) 9669802554'}
+            <i className="fa-solid fa-phone" /> {effectivePhone}
           </a>
 
           <button
@@ -287,16 +291,12 @@ export function AboutPage() {
           ) : (
             <>
               <p>
-                I am Ayush Prajapati, a Computer Science &amp; Engineering (CSE) undergraduate at
-                SISTec, Bhopal (2024–2028 batch) maintaining a CGPA of 8.42.
+                I am {fullName}, a {p.education?.degree || 'B.Tech Computer Science & Engineering'} student at{' '}
+                {p.education?.college || 'SISTec, Bhopal'} maintaining {p.education?.cgpa || '8.42 CGPA'}.
               </p>
               <p>
                 My core technical stack spans programming in C, Java, JavaScript, and Python alongside
                 full-stack web engineering with React.js, Node.js, Express.js, MySQL, MongoDB, and modern APIs.
-              </p>
-              <p>
-                I have built and deployed real-world full-stack applications—including a live Airbnb Clone on Render,
-                an AI Agentic Workspace, and a Stock Trading simulation platform—and won a website-making competition at college.
               </p>
             </>
           )}
@@ -308,18 +308,24 @@ export function AboutPage() {
           onMouseMove={handleCardMouseMove}
           onMouseLeave={handleCardMouseLeave}
         >
-          <div className="avatar-ring about-emblem-ring" aria-label={`Monogram logo of ${p.name || 'Ayush Prajapati'}`}>
+          <div className="avatar-ring about-emblem-ring" aria-label={`Monogram logo of ${fullName}`}>
             <div className="profile-img-wrap about-monogram-wrap">
               <span className="about-monogram-text">{p.monogram || 'AP'}</span>
             </div>
           </div>
 
           <div className="profile-details">
-            <h2>{p.name || 'Ayush Prajapati'}</h2>
+            <h2>{fullName}</h2>
             <p>
               {p.education?.degree || 'B.Tech CSE'} | {p.education?.college || 'SISTec'} (
               {p.education?.cgpa || '8.42 CGPA'})
             </p>
+            {p.location && (
+              <p className="text-xs text-slate-400 mt-1 flex items-center justify-center gap-1.5">
+                <i className="fa-solid fa-location-dot text-yellow-400" />
+                <span>{p.location}</span>
+              </p>
+            )}
 
             <div className="social-links">
               <a

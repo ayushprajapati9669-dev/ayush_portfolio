@@ -1,6 +1,17 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import { playTick } from '../../../utils/audio';
+import AdminContextMenu, {
+  computeContextMenuPosition,
+  getButtonMenuCoordinates
+} from './AdminContextMenu';
+import { AdminPageHeaderEditor } from './AdminPageHeaderEditor';
+import {
+  DEFAULT_SKILLS_EYEBROW,
+  DEFAULT_SKILLS_HEADING,
+  DEFAULT_SKILLS_DESCRIPTION,
+  resolveSkillsHeading
+} from '../../../utils/editorialText';
 
 // Curated Devicon database mapping popular technologies to Devicon classes
 const DEVICON_DB = [
@@ -166,6 +177,16 @@ export function AdminSkills({
   const [draggedSkillId, setDraggedSkillId] = useState(null);
   const [dragOverSkillId, setDragOverSkillId] = useState(null);
 
+  // Inline editing & context menu state (skills + categories)
+  const [inlineSkillId, setInlineSkillId] = useState(null);
+  const [inlineSkillForm, setInlineSkillForm] = useState({ name: '', categoryId: '', isVisible: true });
+  const [inlineSkillError, setInlineSkillError] = useState('');
+  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, skillId: null });
+
+  const [inlineCatId, setInlineCatId] = useState(null);
+  const [inlineCatForm, setInlineCatForm] = useState({ name: '', color: '#00D4FF' });
+  const [inlineCatError, setInlineCatError] = useState('');
+
   // Refs
   const skillsListRef = useRef(null);
   const suggestionsBoxRef = useRef(null);
@@ -245,6 +266,23 @@ export function AdminSkills({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
+  // Close inline editors on Escape
+  useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        if (inlineSkillId) {
+          setInlineSkillId(null);
+          setInlineSkillError('');
+        } else if (inlineCatId) {
+          setInlineCatId(null);
+          setInlineCatError('');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [inlineSkillId, inlineCatId]);
+
   // Filter and sort skills
   const filteredSkills = useMemo(() => {
     let list = allSkills.filter((skill) => {
@@ -288,8 +326,8 @@ export function AdminSkills({
   }, [categories, selectedFormCategory]);
 
   // Helper to commit state changes back to appState.skills
-  const syncCategories = (updatedCategories) => {
-    updateAppState(
+  const syncCategories = async (updatedCategories) => {
+    return await updateAppState(
       (prev) => ({
         ...prev,
         skills: updatedCategories.map((cat) => ({
@@ -310,8 +348,172 @@ export function AdminSkills({
           }))
         }))
       }),
-      session.token
+      session?.csrfToken || session?.token
     );
+  };
+
+  // Inline Skill Editing & Context Menu Handlers
+  const handleStartInlineSkill = (skill) => {
+    playTick();
+    setInlineSkillId(skill.id);
+    setInlineSkillForm({
+      name: skill.name || '',
+      categoryId: skill.category || categories[0]?.id || '',
+      isVisible: skill.isVisible !== false
+    });
+    setInlineSkillError('');
+    setContextMenu((prev) => ({ ...prev, visible: false }));
+  };
+
+  const handleCancelInlineSkill = () => {
+    setInlineSkillId(null);
+    setInlineSkillError('');
+  };
+
+  const handleSaveInlineSkill = async (origSkill, e) => {
+    if (e) e.preventDefault();
+    const trimmedName = inlineSkillForm.name.trim();
+    if (!trimmedName) {
+      setInlineSkillError('Skill name cannot be empty.');
+      return;
+    }
+
+    const dup = allSkills.some(
+      (s) => s.id !== origSkill.id && s.name.toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (dup) {
+      setInlineSkillError(`"${trimmedName}" already exists in your stack.`);
+      return;
+    }
+
+    const targetCatId = inlineSkillForm.categoryId || origSkill.category;
+    const newLogoKey = trimmedName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const resolvedIcon =
+      trimmedName.toLowerCase() === origSkill.name.toLowerCase() && origSkill.icon
+        ? origSkill.icon
+        : lookupDevicon(trimmedName, newLogoKey);
+
+    const updatedItem = {
+      id: origSkill.id,
+      name: trimmedName,
+      logoKey: newLogoKey,
+      icon: resolvedIcon,
+      isVisible: inlineSkillForm.isVisible,
+      createdAt: origSkill.createdAt || Date.now()
+    };
+
+    const updatedCategories =
+      targetCatId === origSkill.category
+        ? categories.map((cat) =>
+            cat.id === origSkill.category
+              ? {
+                  ...cat,
+                  items: cat.items.map((item) => (item.id === origSkill.id ? updatedItem : item))
+                }
+              : cat
+          )
+        : categories.map((cat) => {
+            if (cat.id === origSkill.category) {
+              return { ...cat, items: cat.items.filter((item) => item.id !== origSkill.id) };
+            }
+            if (cat.id === targetCatId) {
+              return { ...cat, items: [...cat.items, updatedItem] };
+            }
+            return cat;
+          });
+
+    playTick();
+    const res = await syncCategories(updatedCategories);
+    if (res?.ok) {
+      setInlineSkillId(null);
+      setInlineSkillError('');
+      if (showToast) showToast(`Updated "${trimmedName}"`, 'fa-check');
+    }
+  };
+
+  const handleDuplicateSkill = async (origSkill) => {
+    const baseName = origSkill.name.trim();
+    let copyName = `${baseName} Copy`;
+    let suffix = 2;
+    while (allSkills.some((s) => s.name.toLowerCase() === copyName.toLowerCase())) {
+      copyName = `${baseName} (${suffix})`;
+      suffix += 1;
+    }
+    const newLogoKey = copyName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const clonedItem = {
+      id: `skill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: copyName,
+      logoKey: newLogoKey,
+      icon: origSkill.icon || lookupDevicon(copyName, newLogoKey),
+      isVisible: origSkill.isVisible !== false,
+      createdAt: Date.now()
+    };
+
+    const updatedCategories = categories.map((cat) => {
+      if (cat.id !== origSkill.category) return cat;
+      const idx = cat.items.findIndex((i) => i.id === origSkill.id);
+      const nextItems = [...cat.items];
+      nextItems.splice(idx >= 0 ? idx + 1 : nextItems.length, 0, clonedItem);
+      return { ...cat, items: nextItems };
+    });
+
+    playTick();
+    const res = await syncCategories(updatedCategories);
+    if (res?.ok && showToast) showToast(`Duplicated "${origSkill.name}"`, 'fa-copy');
+  };
+
+  const handleStartInlineCategory = (cat) => {
+    playTick();
+    setInlineCatId(cat.id);
+    setInlineCatForm({ name: cat.name || '', color: cat.color || '#00D4FF' });
+    setInlineCatError('');
+  };
+
+  const handleCancelInlineCategory = () => {
+    setInlineCatId(null);
+    setInlineCatError('');
+  };
+
+  const handleSaveInlineCategory = async (catId, e) => {
+    if (e) e.preventDefault();
+    const trimmedName = inlineCatForm.name.trim();
+    if (!trimmedName) {
+      setInlineCatError('Category name cannot be empty.');
+      return;
+    }
+    const dupCat = categories.some(
+      (c) => c.id !== catId && c.name.toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (dupCat) {
+      setInlineCatError(`Category "${trimmedName}" already exists.`);
+      return;
+    }
+
+    const updatedCategories = categories.map((cat) =>
+      cat.id === catId ? { ...cat, name: trimmedName, color: inlineCatForm.color } : cat
+    );
+    playTick();
+    const res = await syncCategories(updatedCategories);
+    if (res?.ok) {
+      setInlineCatId(null);
+      setInlineCatError('');
+      if (showToast) showToast(`Category updated to "${trimmedName}"`, 'fa-check');
+    }
+  };
+
+  const openSkillContextMenu = (e, skillId, fromButton = false) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTick();
+    const coords = fromButton
+      ? getButtonMenuCoordinates(e)
+      : computeContextMenuPosition(e.clientX, e.clientY);
+    setContextMenu({
+      visible: true,
+      x: coords.x,
+      y: coords.y,
+      skillId
+    });
   };
 
   // --- ACTIONS ---
@@ -339,7 +541,7 @@ export function AdminSkills({
   };
 
   // Add new skill
-  const handleAddSkill = (e) => {
+  const handleAddSkill = async (e) => {
     e.preventDefault();
     const clean = skillNameInput.trim();
     if (!clean) return;
@@ -359,7 +561,7 @@ export function AdminSkills({
     playTick();
     setIsAdding(true);
 
-    setTimeout(() => {
+    try {
       const detectedIcon = lookupDevicon(clean);
       const newSkillItem = {
         id: 'skill_' + Date.now(),
@@ -381,16 +583,19 @@ export function AdminSkills({
         return cat;
       });
 
-      syncCategories(updated);
-      setSkillNameInput('');
-      setDuplicateError('');
+      const res = await syncCategories(updated);
+      if (res?.ok) {
+        setSkillNameInput('');
+        setDuplicateError('');
+        showToast(`Added "${clean}" to ${previewCategory.name}!`, 'fa-circle-check');
+      }
+    } finally {
       setIsAdding(false);
-      showToast(`Added "${clean}" to ${previewCategory.name}!`, 'fa-circle-check');
-    }, 300);
+    }
   };
 
   // Toggle Visibility switch
-  const handleToggleVisibility = (skillId) => {
+  const handleToggleVisibility = async (skillId) => {
     playTick();
     const updated = categories.map((cat) => ({
       ...cat,
@@ -398,11 +603,11 @@ export function AdminSkills({
         item.id === skillId ? { ...item, isVisible: !item.isVisible } : item
       )
     }));
-    syncCategories(updated);
+    await syncCategories(updated);
   };
 
   // Delete Skill
-  const handleDeleteSkill = (skill) => {
+  const handleDeleteSkill = async (skill) => {
     playTick();
     const updated = categories.map((cat) =>
       cat.id === skill.category
@@ -410,15 +615,15 @@ export function AdminSkills({
         : cat
     );
 
-    // Remove from selected Set
-    setSelectedSkills((prev) => {
-      const next = new Set(prev);
-      next.delete(skill.id);
-      return next;
-    });
-
-    syncCategories(updated);
-    showToast(`Removed "${skill.name}".`, 'fa-trash-can');
+    const res = await syncCategories(updated);
+    if (res?.ok) {
+      setSelectedSkills((prev) => {
+        const next = new Set(prev);
+        next.delete(skill.id);
+        return next;
+      });
+      showToast(`Removed "${skill.name}".`, 'fa-trash-can');
+    }
   };
 
   // Checkbox multi-select
@@ -443,7 +648,7 @@ export function AdminSkills({
   };
 
   // Bulk Delete Selected
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     if (selectedSkills.size === 0) return;
     playTick();
     const count = selectedSkills.size;
@@ -453,9 +658,11 @@ export function AdminSkills({
       items: cat.items.filter((item) => !selectedSkills.has(item.id))
     }));
 
-    syncCategories(updated);
-    setSelectedSkills(new Set());
-    showToast(`Deleted ${count} selected skill(s).`, 'fa-trash-can');
+    const res = await syncCategories(updated);
+    if (res?.ok) {
+      setSelectedSkills(new Set());
+      showToast(`Deleted ${count} selected skill(s).`, 'fa-trash-can');
+    }
   };
 
   // Drag and drop reordering handlers
@@ -478,7 +685,7 @@ export function AdminSkills({
     }
   };
 
-  const handleDrop = (e, targetSkillId) => {
+  const handleDrop = async (e, targetSkillId) => {
     e.preventDefault();
     if (!draggedSkillId || draggedSkillId === targetSkillId) {
       setDraggedSkillId(null);
@@ -524,15 +731,15 @@ export function AdminSkills({
       return cat;
     });
 
-    syncCategories(updated);
+    const res = await syncCategories(updated);
     setDraggedSkillId(null);
     setDragOverSkillId(null);
-    showToast(`Reordered "${sourceSkill.name}".`, 'fa-arrows-up-down');
+    if (res?.ok) showToast(`Reordered "${sourceSkill.name}".`, 'fa-arrows-up-down');
   };
 
   // --- CATEGORY MODAL LOGIC ---
 
-  const handleCreateCategory = (e) => {
+  const handleCreateCategory = async (e) => {
     e?.preventDefault();
     const cleanName = newCatName.trim();
     if (!cleanName) {
@@ -558,14 +765,15 @@ export function AdminSkills({
     };
 
     const updated = [...categories, newCategory];
-    syncCategories(updated);
-
-    setNewCatName('');
-    setSelectedFormCategory(newCatId);
-    showToast(`Created category "${cleanName}"!`, 'fa-folder-plus');
+    const res = await syncCategories(updated);
+    if (res?.ok) {
+      setNewCatName('');
+      setSelectedFormCategory(newCatId);
+      showToast(`Created category "${cleanName}"!`, 'fa-folder-plus');
+    }
   };
 
-  const handleDeleteCategory = (catId, catName, skillCount) => {
+  const handleDeleteCategory = async (catId, catName, skillCount) => {
     playTick();
     if (skillCount > 0) {
       showToast(
@@ -576,15 +784,16 @@ export function AdminSkills({
     }
 
     const updated = categories.filter((c) => c.id !== catId);
-    if (activeCategory === catId) {
-      setActiveCategory('all');
+    const res = await syncCategories(updated);
+    if (res?.ok) {
+      if (activeCategory === catId) {
+        setActiveCategory('all');
+      }
+      if (selectedFormCategory === catId) {
+        setSelectedFormCategory(updated[0]?.id || '');
+      }
+      showToast(`Category "${catName}" removed.`, 'fa-check-circle');
     }
-    if (selectedFormCategory === catId) {
-      setSelectedFormCategory(updated[0]?.id || '');
-    }
-
-    syncCategories(updated);
-    showToast(`Category "${catName}" removed.`, 'fa-check-circle');
   };
 
   const totalActiveCount = allSkills.filter((s) => s.isVisible).length;
@@ -597,12 +806,9 @@ export function AdminSkills({
          ======================================================== */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-code" /> TECHNICAL CAPABILITIES · SKILLS STACK CMS
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">Technical Skills & Categories</h2>
+          <h2 className="text-xl font-bold text-white">Skills &amp; Tech Stack</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Organize your full-stack capabilities, toggle public visibility, reorder via drag-and-drop, and manage category groups.
+            Organize your technical skills, categories, display order, and visibility.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -718,6 +924,28 @@ export function AdminSkills({
           </div>
         </div>
       </div>
+
+      {/* Section Header Customizer */}
+      <AdminPageHeaderEditor
+        title="Skills Page Header"
+        subtitle="Customize the eyebrow label, editorial heading, and intro paragraph displayed on the public Skills page."
+        accent="cyan"
+        eyebrowKey="homeSkillsEyebrow"
+        headingKey="homeSkillsHeading"
+        descriptionKey="skillsDescription"
+        defaultEyebrow={DEFAULT_SKILLS_EYEBROW}
+        defaultHeading={DEFAULT_SKILLS_HEADING}
+        defaultDescription={DEFAULT_SKILLS_DESCRIPTION}
+        resolveEyebrow={(raw) =>
+          typeof raw === 'string' && raw.trim() ? raw.trim().replace(/^03\b/, '02') : DEFAULT_SKILLS_EYEBROW
+        }
+        resolveHeading={resolveSkillsHeading}
+        previewPath="/skills"
+        appState={appState}
+        updateAppState={updateAppState}
+        session={session}
+        showToast={showToast}
+      />
 
       {/* ========================================================
           2. UNIFIED CONTROLS TOOLBAR (Matching Image 3)
@@ -1024,6 +1252,93 @@ export function AdminSkills({
                 const isSelected = selectedSkills.has(skill.id);
                 const isDragging = draggedSkillId === skill.id;
                 const isDragOver = dragOverSkillId === skill.id;
+                const isInlineEditing = inlineSkillId === skill.id;
+
+                if (isInlineEditing) {
+                  return (
+                    <form
+                      key={skill.id}
+                      onSubmit={(e) => handleSaveInlineSkill(skill, e)}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      className="admin-inline-edit-box space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-amber-300 flex items-center gap-1.5">
+                          <i className="fa-solid fa-pen-to-square" /> Inline Skill Edit
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={inlineSkillForm.isVisible}
+                            onChange={(e) =>
+                              setInlineSkillForm((f) => ({ ...f, isVisible: e.target.checked }))
+                            }
+                            className="accent-amber-400"
+                          />
+                          Visible
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                            Skill Name
+                          </label>
+                          <input
+                            type="text"
+                            value={inlineSkillForm.name}
+                            onChange={(e) => {
+                              setInlineSkillForm((f) => ({ ...f, name: e.target.value }));
+                              setInlineSkillError('');
+                            }}
+                            autoFocus
+                            className="admin-inline-input"
+                            placeholder="Skill name..."
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[10px] uppercase text-slate-400 mb-1">
+                            Category
+                          </label>
+                          <select
+                            value={inlineSkillForm.categoryId}
+                            onChange={(e) =>
+                              setInlineSkillForm((f) => ({ ...f, categoryId: e.target.value }))
+                            }
+                            className="admin-inline-select"
+                          >
+                            {categories.map((cat) => (
+                              <option key={cat.id} value={cat.id}>
+                                {cat.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {inlineSkillError && (
+                        <div className="text-[11px] text-rose-400 font-mono">{inlineSkillError}</div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleCancelInlineSkill}
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 font-mono text-[11px] text-slate-300 hover:text-white transition-all"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-amber-500/20 border border-amber-400/50 px-3 py-1 font-mono text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 transition-all"
+                        >
+                          <i className="fa-solid fa-check mr-1" /> Save
+                        </button>
+                      </div>
+                    </form>
+                  );
+                }
 
                 return (
                   <div
@@ -1036,6 +1351,7 @@ export function AdminSkills({
                       setDraggedSkillId(null);
                       setDragOverSkillId(null);
                     }}
+                    onContextMenu={(e) => openSkillContextMenu(e, skill.id)}
                     className={`skill-row-item ${isSelected ? 'selected' : ''} ${
                       isDragOver ? 'border-2 border-yellow-400 bg-yellow-500/20' : ''
                     } ${isDragging ? 'opacity-40 scale-95 border-dashed border-yellow-400' : ''}`}
@@ -1071,13 +1387,20 @@ export function AdminSkills({
                       )}
                     </div>
 
-                    {/* Skill Details */}
-                    <div className="ml-3 flex-1 min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">
+                    {/* Skill Details (double-click to inline edit) */}
+                    <div
+                      className="ml-2.5 sm:ml-3 flex-1 min-w-0 cursor-pointer"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        handleStartInlineSkill(skill);
+                      }}
+                      title="Double-click to inline edit skill name & category"
+                    >
+                      <div className="text-sm font-semibold text-white truncate hover:text-amber-300 transition-colors">
                         {skill.name}
                       </div>
                       <div
-                        className="font-mono text-[10px] uppercase tracking-wider font-semibold"
+                        className="font-mono text-[10px] uppercase tracking-wider font-semibold truncate"
                         style={{ color: skill.categoryColor }}
                       >
                         {skill.categoryName}
@@ -1085,7 +1408,7 @@ export function AdminSkills({
                     </div>
 
                     {/* Visibility Toggle Switch */}
-                    <label className="skill-toggle-switch" title="Toggle visibility on public site">
+                    <label className="skill-toggle-switch shrink-0 !mx-1.5 sm:!mx-2.5" title="Toggle visibility on public site">
                       <input
                         type="checkbox"
                         checked={skill.isVisible}
@@ -1094,15 +1417,41 @@ export function AdminSkills({
                       <span className="skill-slider" />
                     </label>
 
-                    {/* Delete Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSkill(skill)}
-                      className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
-                      title={`Delete "${skill.name}"`}
-                    >
-                      <i className="fa-solid fa-trash-can text-xs" />
-                    </button>
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                      {/* Quick Inline Edit Button (desktop quick access; mobile via ⋮ menu) */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartInlineSkill(skill);
+                        }}
+                        className="hidden sm:inline-flex p-1.5 text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-lg transition-all"
+                        title={`Inline edit "${skill.name}"`}
+                      >
+                        <i className="fa-solid fa-pen text-[11px]" />
+                      </button>
+
+                      {/* Quick Actions Context Menu Trigger */}
+                      <button
+                        type="button"
+                        onClick={(e) => openSkillContextMenu(e, skill.id, true)}
+                        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-slate-400 hover:text-yellow-300 hover:bg-white/10 rounded-lg transition-all"
+                        title={`More actions for "${skill.name}"`}
+                        aria-label={`Actions for ${skill.name}`}
+                      >
+                        <i className="fa-solid fa-ellipsis-vertical text-xs" />
+                      </button>
+
+                      {/* Delete Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSkill(skill)}
+                        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+                        title={`Delete "${skill.name}"`}
+                      >
+                        <i className="fa-solid fa-trash-can text-xs" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -1215,17 +1564,86 @@ export function AdminSkills({
                 ) : (
                   categories.map((cat) => {
                     const skillCount = cat.items.length;
+                    const isCatEditing = inlineCatId === cat.id;
+
+                    if (isCatEditing) {
+                      return (
+                        <form
+                          key={cat.id}
+                          onSubmit={(e) => handleSaveInlineCategory(cat.id, e)}
+                          className="admin-inline-edit-box space-y-2.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={inlineCatForm.name}
+                              onChange={(e) => {
+                                setInlineCatForm((f) => ({ ...f, name: e.target.value }));
+                                setInlineCatError('');
+                              }}
+                              autoFocus
+                              className="admin-inline-input flex-1"
+                              placeholder="Category name..."
+                            />
+                            <span className="rounded-full bg-white/5 border border-white/10 px-2 py-1 font-mono text-[10px] text-slate-400 shrink-0">
+                              {skillCount}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {CATEGORY_COLORS.map((c) => (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  onClick={() => setInlineCatForm((f) => ({ ...f, color: c }))}
+                                  className={`h-4 w-4 rounded-full border transition-transform ${
+                                    inlineCatForm.color === c
+                                      ? 'border-white scale-125'
+                                      : 'border-white/20 opacity-75 hover:opacity-100'
+                                  }`}
+                                  style={{ background: c }}
+                                  title={`Select color ${c}`}
+                                />
+                              ))}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={handleCancelInlineCategory}
+                                className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-300 hover:text-white transition-all"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                className="rounded-lg bg-amber-500/20 border border-amber-400/50 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 hover:bg-amber-500/30 transition-all"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                          {inlineCatError && (
+                            <div className="text-[11px] font-mono text-rose-400">{inlineCatError}</div>
+                          )}
+                        </form>
+                      );
+                    }
+
                     return (
                       <div
                         key={cat.id}
                         className="flex items-center justify-between rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+                          onDoubleClick={() => handleStartInlineCategory(cat)}
+                          title="Double-click to inline rename category"
+                        >
                           <div
                             className="h-3 w-3 rounded-full shrink-0"
                             style={{ background: cat.color }}
                           />
-                          <span className="text-xs font-semibold text-white truncate">
+                          <span className="text-xs font-semibold text-white truncate hover:text-amber-300 transition-colors">
                             {cat.name}
                           </span>
                           <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-400">
@@ -1233,14 +1651,24 @@ export function AdminSkills({
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(cat.id, cat.name, skillCount)}
-                          className="text-slate-400 hover:text-red-400 p-1.5 transition-colors"
-                          title={`Delete "${cat.name}" category`}
-                        >
-                          <i className="fa-solid fa-trash-can text-xs" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleStartInlineCategory(cat)}
+                            className="text-slate-400 hover:text-amber-300 p-1.5 transition-colors"
+                            title={`Rename "${cat.name}"`}
+                          >
+                            <i className="fa-solid fa-pen text-[11px]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategory(cat.id, cat.name, skillCount)}
+                            className="text-slate-400 hover:text-red-400 p-1.5 transition-colors"
+                            title={`Delete "${cat.name}" category`}
+                          >
+                            <i className="fa-solid fa-trash-can text-xs" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -1261,6 +1689,62 @@ export function AdminSkills({
           </div>
         </div>
       )}
+
+      {/* Skill Quick Actions Context Menu */}
+      {(() => {
+        const ctxSkill = allSkills.find((s) => s.id === contextMenu.skillId) || null;
+        return (
+          <AdminContextMenu
+            visible={contextMenu.visible && Boolean(ctxSkill)}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            title={ctxSkill ? ctxSkill.name : ''}
+            onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
+            items={
+              ctxSkill
+                ? [
+                    {
+                      id: 'inline-edit',
+                      label: 'Quick Inline Edit',
+                      icon: 'fa-solid fa-pen-to-square',
+                      iconClass: 'text-amber-400',
+                      onClick: () => handleStartInlineSkill(ctxSkill)
+                    },
+                    {
+                      id: 'duplicate',
+                      label: 'Duplicate Skill',
+                      icon: 'fa-solid fa-copy',
+                      iconClass: 'text-yellow-400',
+                      onClick: () => handleDuplicateSkill(ctxSkill)
+                    },
+                    {
+                      id: 'toggle-visible',
+                      label: ctxSkill.isVisible ? 'Hide from Public Site' : 'Show on Public Site',
+                      icon: ctxSkill.isVisible ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye',
+                      iconClass: 'text-emerald-400',
+                      onClick: () => handleToggleVisibility(ctxSkill.id)
+                    },
+                    {
+                      id: 'manage-cats',
+                      label: 'Rename Categories',
+                      icon: 'fa-solid fa-layer-group',
+                      iconClass: 'text-amber-300',
+                      dividerAfter: true,
+                      onClick: () => setCatModalVisible(true)
+                    },
+                    {
+                      id: 'delete',
+                      label: 'Delete Skill',
+                      icon: 'fa-solid fa-trash-can',
+                      danger: true,
+                      onClick: () => handleDeleteSkill(ctxSkill)
+                    }
+                  ]
+                : []
+            }
+          />
+        );
+      })()}
     </div>
   );
 }

@@ -16,9 +16,13 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { createPortfolioServer } = require('../src/app');
+const analyticsService = require('../src/services/analyticsService');
 const { hashPassword, verifyPassword } = require('../src/services/cryptoService');
+const { extractJsonObject } = require('../src/services/geminiClient');
+const { isCloudinaryConfigured, resolveCloudinaryFolder } = require('../src/config/cloudinary');
 
 const TEST_DB_PATH = path.join(__dirname, '../data/portfolio.test.runtime.json');
+const TEST_UPLOADS_DIR = path.join(__dirname, '../uploads.test.runtime');
 
 async function requestJson(baseUrl, pathname, options = {}) {
   const res = await fetch(`${baseUrl}${pathname}`, {
@@ -36,15 +40,25 @@ async function requestJson(baseUrl, pathname, options = {}) {
 
 async function runTests() {
   if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
+  if (fs.existsSync(TEST_UPLOADS_DIR)) fs.rmSync(TEST_UPLOADS_DIR, { recursive: true, force: true });
 
   const { server, store, loginLimiter } = createPortfolioServer({
     port: 0,
-    dataFilePath: TEST_DB_PATH
+    dataFilePath: TEST_DB_PATH,
+    uploadsDir: TEST_UPLOADS_DIR,
+    geminiApiKey: '',
+    cloudinaryCloudName: '',
+    cloudinaryApiKey: '',
+    cloudinaryApiSecret: ''
   });
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const initialAnalyticsSnapshot = analyticsService.getSnapshot();
+  const analyticsFilePath = path.join(__dirname, '../data/analytics.json');
+  const hadAnalyticsFile = fs.existsSync(analyticsFilePath);
+  const initialAnalyticsFileRaw = hadAnalyticsFile ? fs.readFileSync(analyticsFilePath, 'utf8') : null;
   let passed = 0;
 
   try {
@@ -582,13 +596,853 @@ async function runTests() {
     });
     assert.strictEqual(invalidCsrfRes.status, 403, 'Invalid CSRF header must return 403');
 
-    console.log('✓ [20/20] Backend settings validation & security guards verified (API-VAL-03)');
+    console.log('✓ [20/23] Backend settings validation & security guards verified (API-VAL-03)');
     passed++;
 
-    console.log(`\nALL ${passed}/20 BACKEND & SECURITY TESTS PASSED.`);
+    // Test 21: Public Ask Ayush AI (question + message + projectSlug + CGPA/skills live RAG fallback)
+    const askProjRes = await requestJson(baseUrl, '/api/public/ask-ai', {
+      method: 'POST',
+      body: { question: 'Explain its database architecture', projectSlug: 'airbnb-clone' }
+    });
+    assert.strictEqual(askProjRes.status, 200);
+    assert.strictEqual(askProjRes.data.success, true);
+    assert.ok(askProjRes.data.answer && askProjRes.data.reply, 'Must return both answer and reply');
+    assert.strictEqual(askProjRes.data.source, 'fallback');
+
+    const askLegacyFieldRes = await requestJson(baseUrl, '/api/public/ask-ai', {
+      method: 'POST',
+      body: { message: 'What is his academic CGPA and college?' }
+    });
+    assert.strictEqual(askLegacyFieldRes.status, 200);
+    assert.ok(/8\.42|SISTec/i.test(askLegacyFieldRes.data.answer), 'Must answer academic/CGPA queries from profile context');
+    assert.strictEqual(askLegacyFieldRes.data.answer.includes('undefined'), false, 'Academic answer must never include undefined');
+    console.log('✓ [21/23] Public Ask Ayush AI hybrid RAG & compatibility verified');
+    passed++;
+
+    // Test 22: Public Contact AI Polish validation & draft generation
+    const badPolishRes = await requestJson(baseUrl, '/api/public/ai/contact-polish', {
+      method: 'POST',
+      body: { notes: 'hi' }
+    });
+    assert.strictEqual(badPolishRes.status, 400, 'Short notes must return 400');
+
+    const goodPolishRes = await requestJson(baseUrl, '/api/public/ai/contact-polish', {
+      method: 'POST',
+      body: { notes: 'need full stack mern intern remote 3 months', name: 'Recruiter' }
+    });
+    assert.strictEqual(goodPolishRes.status, 200);
+    assert.ok(goodPolishRes.data.polishedSubject && goodPolishRes.data.polishedMessage.includes('Ayush'));
+    console.log('✓ [22/23] Public Contact AI draft polish & validation verified');
+    passed++;
+
+    // Test 23: Admin AI Studio status, auth/CSRF guards, action validation & Gemini JSON parser
+    const unauthAiRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      body: { action: 'seo_generate', payload: {} }
+    });
+    assert.strictEqual(unauthAiRes.status, 401, 'Unauthenticated admin AI call must return 401');
+
+    const csrfAiRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': 'bad_csrf' },
+      body: { action: 'seo_generate', payload: {} }
+    });
+    assert.strictEqual(csrfAiRes.status, 403, 'Forged CSRF on admin AI must return 403');
+
+    const aiStatusRes = await requestJson(baseUrl, '/api/admin/ai/status', {
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(aiStatusRes.status, 200);
+    assert.strictEqual(aiStatusRes.data.aiConfigured, false);
+    assert.strictEqual(aiStatusRes.data.mode, 'local-fallback');
+
+    const badActionRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { action: 'unknown_ai_op', payload: {} }
+    });
+    assert.strictEqual(badActionRes.status, 400, 'Unsupported AI action must return 400');
+
+    const bioPolishRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        action: 'profile_bio_polish',
+        payload: { text: 'Word '.repeat(120), tone: 'executive' }
+      }
+    });
+    assert.strictEqual(bioPolishRes.status, 200);
+    assert.ok(bioPolishRes.data.polishedText.length <= 300, 'Bio polish must strictly obey 300 char limit');
+
+    const actionsToVerify = [
+      ['milestone_categorize', { title: 'Won College Hackathon' }],
+      ['milestone_description', { title: 'Built Distributed Cache', tags: ['React', 'Node.js'] }],
+      ['milestone_summary', { html: '<p>Built scalable REST API platform cleanly.</p>' }],
+      ['milestone_grammar', { html: '<p>i built app cleanly .</p>' }],
+      ['milestone_tags', { title: 'React MongoDB App', html: '<p>Built REST API</p>' }],
+      ['project_autofill', { title: 'Realtime Chat', category: 'Full-Stack Web App' }],
+      ['hero_copy', {}],
+      ['message_assist', { name: 'HR Team', subject: 'MERN Intern Opening', message: 'Are you available for interview?' }],
+      ['seo_generate', {}],
+      ['certificate_extract', { title: 'Delta Full Stack Web Development', issuer: 'Apna College' }],
+      ['voice_intent', { transcript: 'open seo settings' }],
+      ['analytics_insights', { metrics: { totalPageViews: 42, totalChatQueries: 5, topPages: [] } }]
+    ];
+    for (const [actionName, payload] of actionsToVerify) {
+      const actionRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+        method: 'POST',
+        headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+        body: { action: actionName, payload }
+      });
+      assert.strictEqual(actionRes.status, 200, `AI action ${actionName} failed with status ${actionRes.status}`);
+      assert.strictEqual(actionRes.data.success, true);
+    }
+
+    const parsedFenced = extractJsonObject('```json\n{"answer":"OK","followUps":[]}\n```');
+    assert.strictEqual(parsedFenced?.answer, 'OK', 'extractJsonObject must strip markdown fences');
+
+    console.log('✓ [23/24] Admin AI Studio endpoints, security guards, all 13 actions & parser verified');
+    passed++;
+
+    // Test 24: Cloudinary folder routing (argon-portfolio/profile & projects), placeholder guard & PDF media validation
+    assert.strictEqual(resolveCloudinaryFolder('profile'), 'argon-portfolio/profile');
+    assert.strictEqual(resolveCloudinaryFolder('hero_portrait'), 'argon-portfolio/profile');
+    assert.strictEqual(resolveCloudinaryFolder('resume'), 'argon-portfolio/profile');
+    assert.strictEqual(resolveCloudinaryFolder('projects'), 'argon-portfolio/projects');
+    assert.strictEqual(resolveCloudinaryFolder('project_thumb'), 'argon-portfolio/projects');
+    assert.strictEqual(resolveCloudinaryFolder('certificates'), 'argon-portfolio/certificates');
+    assert.strictEqual(resolveCloudinaryFolder('milestones'), 'argon-portfolio/milestones');
+    assert.strictEqual(resolveCloudinaryFolder('unknown'), 'argon-portfolio');
+    assert.strictEqual(isCloudinaryConfigured({ cloudinaryCloudName: 'your_cloud_name', cloudinaryApiKey: 'k', cloudinaryApiSecret: 's' }), false);
+    assert.strictEqual(isCloudinaryConfigured({ cloudinaryCloudName: 'drbehqnnv', cloudinaryApiKey: 'k', cloudinaryApiSecret: 's' }), true);
+
+    const fakePdfRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'spoof.pdf',
+        mimeType: 'application/pdf',
+        role: 'resume',
+        base64Data: 'data:application/pdf;base64,' + Buffer.from('not-a-real-pdf').toString('base64')
+      }
+    });
+    assert.strictEqual(fakePdfRes.status, 400, 'Spoofed non-PDF payload must be rejected');
+
+    const validPdfRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'Ayush_Resume.pdf',
+        mimeType: 'application/pdf',
+        role: 'resume',
+        base64Data: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n').toString('base64')
+      }
+    });
+    assert.strictEqual(validPdfRes.status, 201, 'Valid PDF upload must succeed');
+    assert.strictEqual(validPdfRes.data.cloudinaryAssetFolder, 'argon-portfolio/profile');
+    assert.ok(validPdfRes.data.media?.url?.endsWith('.pdf'));
+
+    const tinyPngBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const projectPngRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'cover.png',
+        mimeType: 'image/png',
+        role: 'projects',
+        base64Data: tinyPngBase64
+      }
+    });
+    assert.strictEqual(projectPngRes.status, 201, 'Valid PNG project upload must succeed');
+    assert.strictEqual(projectPngRes.data.cloudinaryAssetFolder, 'argon-portfolio/projects');
+
+    console.log('✓ [24/24] Cloudinary folder routing, placeholder guard & PDF/image media upload verified');
+    passed++;
+
+    // Test 25: Admin bootstrap isolation, uiLabels sync, resume->resumes sync & non-destructive base64 persistence
+    const unauthAdminBoot = await requestJson(baseUrl, '/api/admin/bootstrap');
+    assert.strictEqual(unauthAdminBoot.status, 401, 'Unauthenticated /api/admin/bootstrap must return 401');
+
+    const authAdminBoot = await requestJson(baseUrl, '/api/admin/bootstrap', {
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(authAdminBoot.status, 200);
+    assert.ok(Array.isArray(authAdminBoot.data.projects), 'Admin bootstrap must return full projects array');
+    assert.ok(Array.isArray(authAdminBoot.data.messages), 'Admin bootstrap must return messages array');
+
+    const syncRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        uiLabels: {
+          homeProjectsHeading: 'Custom Engineered Systems',
+          homeCertificatesHeading: 'Accredited Honours'
+        },
+        projects: [
+          ...store.getAllProjectsAdmin(),
+          {
+            id: 'proj-base64-test',
+            title: 'Base64 Thumbnail Persist Test',
+            slug: 'base64-thumb-persist-test',
+            category: 'Full-Stack Web App',
+            shortDescription: 'Testing non-destructive base64 upload saving',
+            technologies: ['React', 'Node.js'],
+            thumbnailUrl: tinyPngBase64,
+            githubUrl: 'https://github.com/ayushprajapati9669-dev',
+            liveDemoUrl: '',
+            status: 'published',
+            displayOrder: 99
+          }
+        ]
+      }
+    });
+    assert.strictEqual(syncRes.status, 200);
+    const savedBase64Proj = syncRes.data.state?.projects?.find((p) => p.id === 'proj-base64-test');
+    assert.ok(savedBase64Proj && savedBase64Proj.thumbnailUrl.startsWith('/uploads/project_thumb_'), 'Base64 thumbnailUrl must persist to /uploads/');
+    assert.notStrictEqual(savedBase64Proj.thumbnailUrl, '/images/airbnb-clone-preview.jpg');
+
+    const resumeSyncRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { resumeUrl: 'https://cdn.example.com/updated-resume-v2.pdf' }
+    });
+    assert.strictEqual(resumeSyncRes.status, 200);
+
+    const publicBootAfter = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(publicBootAfter.status, 200);
+    assert.strictEqual(publicBootAfter.data.uiLabels?.homeProjectsHeading, 'Custom Engineered Systems');
+    assert.strictEqual(publicBootAfter.data.uiLabels?.homeCertificatesHeading, 'Accredited Honours');
+    assert.strictEqual(publicBootAfter.data.profile?.resumeUrl, 'https://cdn.example.com/updated-resume-v2.pdf');
+    assert.strictEqual(publicBootAfter.data.resumes?.[0]?.fileUrl, 'https://cdn.example.com/updated-resume-v2.pdf');
+
+    // Verify store constructor reload never overwrites base64 thumbnails with stock images
+    const StoreCtor = store.constructor;
+    const rawSaved = JSON.parse(fs.readFileSync(TEST_DB_PATH, 'utf8'));
+    rawSaved.projects[0].thumbnailUrl = tinyPngBase64;
+    fs.writeFileSync(TEST_DB_PATH, JSON.stringify(rawSaved, null, 2));
+    const reloadedStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.ok(reloadedStore.state.projects[0].thumbnailUrl.startsWith('/uploads/project_thumb_'), 'Store reload must save base64 thumbnail to /uploads/ instead of overwriting with stock URL');
+
+    console.log('✓ [25/25] Admin bootstrap, uiLabels sync, resume array sync & base64 non-overwrite verified');
+    passed++;
+
+    // Test 26: Private adminWorkspace persistence & isolation + profile email/phone synchronization
+    const wsPayload = {
+      adminWorkspace: {
+        milestoneTrash: [{ id: 'm-trash-1', title: 'Archived Milestone', deletedAt: 1700000000000 }],
+        milestoneActivityLogs: [{ id: 101, action: 'Delete', details: 'Moved item', time: '10:00', device: 'Test' }],
+        milestoneTemplates: [{ id: 'tmpl-1', isCustom: true, name: 'Hackathon Template', title: 'Hackathon Win' }],
+        heroMediaLibrary: ['/uploads/custom-portrait.png']
+      }
+    };
+    const saveWsRes = await requestJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: wsPayload
+    });
+    assert.strictEqual(saveWsRes.status, 200);
+    assert.strictEqual(saveWsRes.data.settings?.adminWorkspace?.milestoneTrash?.[0]?.id, 'm-trash-1');
+
+    const adminBootWs = await requestJson(baseUrl, '/api/admin/bootstrap', {
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(adminBootWs.status, 200);
+    assert.strictEqual(adminBootWs.data.settings?.adminWorkspace?.milestoneTrash?.length, 1);
+    assert.strictEqual(adminBootWs.data.settings?.adminWorkspace?.milestoneActivityLogs?.length, 1);
+    assert.strictEqual(adminBootWs.data.settings?.adminWorkspace?.milestoneTemplates?.length, 1);
+    assert.strictEqual(adminBootWs.data.settings?.adminWorkspace?.heroMediaLibrary?.[0], '/uploads/custom-portrait.png');
+
+    const pubBootIsolation = await requestJson(baseUrl, '/api/public/bootstrap');
+    const pubSettingsIsolation = await requestJson(baseUrl, '/api/public/settings');
+    assert.strictEqual(pubBootIsolation.status, 200);
+    assert.strictEqual(pubSettingsIsolation.status, 200);
+    assert.strictEqual(pubBootIsolation.data.settings?.adminWorkspace, undefined, 'Public bootstrap must NOT leak adminWorkspace');
+    assert.strictEqual(pubSettingsIsolation.data.settings?.adminWorkspace, undefined, 'Public settings must NOT leak adminWorkspace');
+
+    const profileContactRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { email: 'consolidated@example.dev', phone: '(+91) 9000011111' }
+    });
+    assert.strictEqual(profileContactRes.status, 200);
+
+    const pubAfterContact = await requestJson(baseUrl, '/api/public/settings');
+    assert.strictEqual(pubAfterContact.data.settings?.contactEmail, 'consolidated@example.dev');
+    assert.strictEqual(pubAfterContact.data.settings?.contactPhone, '(+91) 9000011111');
+
+    console.log('✓ [26/27] Private adminWorkspace DB persistence/isolation & canonical contact sync verified');
+    passed++;
+
+    // Test 27: Display Name & Phone synchronization, obsolete field stripping & non-overwrite safety
+    store.state.profile.footerTagline = 'Legacy Tagline';
+    store.state.profile.headerSubtitle = 'Legacy Subtitle';
+    store.state.profile.heroDescription = 'Legacy Intro';
+    store.state.profile.headline = 'From blank screen to live product. That’s Ayush Prajapat';
+    store.state.profile.supportingHeadline = 'From blank screen to live product. That’s Ayush Prajapat';
+    store.state.profile.education = {
+      degree: 'B.Tech in Computer Science & Engineering (CSE)',
+      college: 'SISTec, Bhopal',
+      cgpa: '8.42',
+      stage: 'Legacy Stage'
+    };
+    store.state.settings.siteName = 'Ayush Prajapati';
+    store.state.settings.contactNote = 'Messages submitted through the contact form are validated on the server and persisted directly to the portfolio database for review in the Admin CMS.';
+    store.state.settings.copyrightText = '© 2026 Ayush Prajapati. All rights reserved.';
+    store.state.uiLabels = { ...(store.state.uiLabels || {}), homeBannerSubtext: 'Available for custom legacy roles.' };
+    store._persist();
+
+    // Verify reload safely strips obsolete fields without deleting valid profile data
+    const reloadedCleanStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedCleanStore.state.profile.footerTagline, undefined, 'Obsolete footerTagline must be stripped on load');
+    assert.strictEqual(reloadedCleanStore.state.profile.headerSubtitle, undefined, 'Obsolete headerSubtitle must be stripped on load');
+    assert.strictEqual(reloadedCleanStore.state.profile.heroDescription, undefined, 'Obsolete heroDescription must be stripped on load');
+    assert.strictEqual(reloadedCleanStore.state.profile.education.stage, undefined, 'Obsolete education.stage must be stripped on load');
+    assert.strictEqual(reloadedCleanStore.state.profile.headline, 'From blank screen to live product.', 'Legacy trailing That’s <name> must be stripped from headline');
+    assert.strictEqual(reloadedCleanStore.state.profile.supportingHeadline, 'From blank screen to live product.', 'Legacy trailing That’s <name> must be stripped from supportingHeadline');
+    assert.strictEqual(reloadedCleanStore.state.uiLabels.homeBannerSubtext, undefined, 'Obsolete homeBannerSubtext must be stripped unconditionally on load');
+    assert.strictEqual(reloadedCleanStore.state.settings.contactNote, '', 'Obsolete internal contactNote must be stripped on load');
+    assert.strictEqual(reloadedCleanStore.state.profile.education.degree, 'B.Tech in Computer Science & Engineering (CSE)', 'Valid education fields must be preserved');
+
+    // Update displayName & phone via PUT /api/admin/profile (with obsolete keys injected -> must ignore/strip)
+    const putProfileRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        displayName: 'Test Sync Name',
+        phone: '+91 9876543210',
+        footerTagline: 'Should Be Stripped',
+        headerSubtitle: 'Should Be Stripped',
+        heroDescription: 'Should Be Stripped',
+        education: { cgpa: '9.10', stage: 'Should Be Stripped' }
+      }
+    });
+    assert.strictEqual(putProfileRes.status, 200);
+    assert.strictEqual(putProfileRes.data.profile.displayName, 'Test Sync Name');
+    assert.strictEqual(putProfileRes.data.profile.name, 'Test Sync Name');
+    assert.strictEqual(putProfileRes.data.profile.phone, '+91 9876543210');
+    assert.strictEqual(putProfileRes.data.profile.education.cgpa, '9.10');
+    assert.strictEqual(putProfileRes.data.profile.education.degree, 'B.Tech in Computer Science & Engineering (CSE)', 'Partial education update must preserve degree');
+    assert.strictEqual(putProfileRes.data.profile.footerTagline, undefined);
+    assert.strictEqual(putProfileRes.data.profile.headerSubtitle, undefined);
+    assert.strictEqual(putProfileRes.data.profile.heroDescription, undefined);
+    assert.strictEqual(putProfileRes.data.profile.education.stage, undefined);
+
+    const bootAfterPut = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(bootAfterPut.status, 200);
+    assert.strictEqual(bootAfterPut.data.profile.displayName, 'Test Sync Name');
+    assert.strictEqual(bootAfterPut.data.profile.name, 'Test Sync Name');
+    assert.strictEqual(bootAfterPut.data.profile.phone, '+91 9876543210');
+    assert.strictEqual(bootAfterPut.data.settings.siteName, 'Test Sync Name');
+    assert.strictEqual(bootAfterPut.data.settings.contactPhone, '+91 9876543210');
+    assert.strictEqual(bootAfterPut.data.settings.copyrightText, '© 2026 Test Sync Name. All rights reserved.');
+
+    // Sync with stale settings phone & untrimmed displayName + obsolete uiLabels -> profile update must win cleanly
+    const syncOverrideCheck = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        profile: {
+          ...bootAfterPut.data.profile,
+          displayName: '  Synced Name Two  ',
+          name: 'Test Sync Name',
+          phone: '  (+91) 9111222333  '
+        },
+        settings: {
+          ...bootAfterPut.data.settings
+        },
+        uiLabels: {
+          ...bootAfterPut.data.uiLabels,
+          homeBannerSubtext: 'Should also be stripped'
+        }
+      }
+    });
+    assert.strictEqual(syncOverrideCheck.status, 200);
+    assert.strictEqual(syncOverrideCheck.data.state.profile.displayName, 'Synced Name Two');
+    assert.strictEqual(syncOverrideCheck.data.state.profile.name, 'Synced Name Two');
+    assert.strictEqual(syncOverrideCheck.data.state.settings.siteName, 'Synced Name Two');
+    assert.strictEqual(syncOverrideCheck.data.state.settings.copyrightText, '© 2026 Synced Name Two. All rights reserved.');
+    assert.strictEqual(syncOverrideCheck.data.state.settings.contactPhone, '(+91) 9111222333');
+    assert.strictEqual(syncOverrideCheck.data.state.uiLabels.homeBannerSubtext, undefined);
+    assert.strictEqual(syncOverrideCheck.data.state.profile.education.degree, 'B.Tech in Computer Science & Engineering (CSE)');
+
+    // Second sequential rename via PUT /api/admin/profile verifies chained copyright & siteName sync
+    const secondPutRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { displayName: 'Third Sync Name' }
+    });
+    assert.strictEqual(secondPutRes.status, 200);
+    const bootAfterSecondPut = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(bootAfterSecondPut.data.profile.displayName, 'Third Sync Name');
+    assert.strictEqual(bootAfterSecondPut.data.profile.name, 'Third Sync Name');
+    assert.strictEqual(bootAfterSecondPut.data.settings.siteName, 'Third Sync Name');
+    assert.strictEqual(bootAfterSecondPut.data.settings.copyrightText, '© 2026 Third Sync Name. All rights reserved.');
+    assert.strictEqual(bootAfterSecondPut.data.profile.phone, '(+91) 9111222333', 'Phone must remain intact when only displayName is updated');
+
+    console.log('✓ [27/27] Display Name & Phone sync, obsolete field stripping & non-overwrite safety verified');
+    passed++;
+
+    // Test 28: Authentic Visitor Telemetry, isolation, parsing & CSRF-protected reset
+    const unauthResetRes = await requestJson(baseUrl, '/api/admin/analytics/reset', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(unauthResetRes.status, 403, 'Analytics reset without CSRF token must be rejected');
+
+    const resetAnalyticsRes = await requestJson(baseUrl, '/api/admin/analytics/reset', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken }
+    });
+    assert.strictEqual(resetAnalyticsRes.status, 200);
+    assert.strictEqual(resetAnalyticsRes.data.analytics.totalPageViews, 0);
+    assert.strictEqual(resetAnalyticsRes.data.analytics.uniqueVisitors, 0);
+    assert.strictEqual(resetAnalyticsRes.data.analytics.resumeDownloads, 0);
+    assert.strictEqual(resetAnalyticsRes.data.analytics.cliLaunches, 0);
+    assert.strictEqual(resetAnalyticsRes.data.analytics.visitorHashes, undefined);
+
+    // Admin & login routes must never be tracked
+    const ignoredAdminEv = await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: { type: 'page_view', path: '/admin', title: 'Admin CMS', visitorId: 'v-admin-route-1234' }
+    });
+    assert.strictEqual(ignoredAdminEv.status, 200);
+    assert.strictEqual(ignoredAdminEv.data.event.ignored, true);
+
+    const ignoredLoginEv = await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: { type: 'page_view', path: '/login', title: 'Login', visitorId: 'v-login-route-1234' }
+    });
+    assert.strictEqual(ignoredLoginEv.data.event.ignored, true);
+
+    // Mobile Safari visitor from LinkedIn with CDN country/city headers
+    const mobilePageRes = await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+        'cf-ipcountry': 'IN',
+        'x-vercel-ip-city': 'Bhopal'
+      },
+      body: {
+        type: 'page_view',
+        path: '/',
+        title: 'Home',
+        referrer: 'https://www.linkedin.com/in/recruiter',
+        visitorId: 'visitor-alpha-123456'
+      }
+    });
+    assert.strictEqual(mobilePageRes.status, 200);
+    assert.strictEqual(mobilePageRes.data.event.country, 'India');
+    assert.strictEqual(mobilePageRes.data.event.city, 'Bhopal');
+
+    // Second internal navigation by same visitor must not add duplicate uniqueVisitor or Direct referrer
+    await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+      },
+      body: {
+        type: 'page_view',
+        path: '/about',
+        title: 'About',
+        referrer: '',
+        visitorId: 'visitor-alpha-123456'
+      }
+    });
+
+    // Action events (resume download + cli launch) must NOT inflate totalPageViews
+    await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: {
+        type: 'resume_download',
+        path: '/resume',
+        title: 'Resume PDF',
+        visitorId: 'visitor-alpha-123456'
+      }
+    });
+    await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: {
+        type: 'cli_launch',
+        path: '/',
+        title: 'Terminal CLI Opened',
+        visitorId: 'visitor-alpha-123456'
+      }
+    });
+
+    // Project view validates slug against published catalog and ignores nonexistent 404 slugs
+    const publicProjects = store.getPublicProjects();
+    const firstSlug = publicProjects[0]?.slug;
+    assert.ok(firstSlug, 'Expected at least one published project for telemetry validation');
+
+    await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: {
+        type: 'project_view',
+        path: `/projects/${firstSlug}`,
+        title: 'Stale Client Title',
+        visitorId: 'visitor-beta-987654'
+      }
+    });
+    const fakeProjEv = await requestJson(baseUrl, '/api/public/telemetry', {
+      method: 'POST',
+      body: {
+        type: 'project_view',
+        path: '/projects/non-existent-project-slug',
+        title: 'Not Found',
+        visitorId: 'visitor-beta-987654'
+      }
+    });
+    assert.strictEqual(fakeProjEv.data.event.ignored, true);
+
+    const liveAnalyticsRes = await requestJson(baseUrl, '/api/admin/analytics', {
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(liveAnalyticsRes.status, 200);
+    const live = liveAnalyticsRes.data.analytics;
+    assert.strictEqual(live.totalPageViews, 3, 'Expected 2 public pageviews + 1 valid project view (actions excluded)');
+    assert.strictEqual(live.uniqueVisitors, 2, 'Expected 2 deduplicated unique visitors');
+    assert.strictEqual(live.resumeDownloads, 1);
+    assert.strictEqual(live.cliLaunches, 1);
+    assert.strictEqual(live.devices.mobile, 2);
+    assert.strictEqual(live.browsers.Safari, 2);
+    assert.strictEqual(live.referrers.LinkedIn, 1);
+    assert.strictEqual(live.referrers['Direct / URL'], undefined);
+    assert.ok(live.topProjects[firstSlug], 'Published project must appear in topProjects');
+    assert.strictEqual(live.topProjects[firstSlug].title, publicProjects[0].title, 'Project title must come from server store');
+    assert.strictEqual(live.topProjects['non-existent-project-slug'], undefined);
+    assert.strictEqual(live.visitorHashes, undefined, 'visitorHashes must never be exposed in API summary');
+
+    console.log('✓ [28/28] Authentic Visitor Telemetry, route exclusion, UA/geo parsing & reset verified');
+    passed++;
+
+    // Test 29: Case Study end-to-end persistence, galleryImages validation, AI Case Study draft & Ask AI RAG fallback
+    const badGalleryProjRes = await requestJson(baseUrl, '/api/admin/projects', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        title: 'Invalid Gallery Limit Test',
+        slug: 'invalid-gallery-limit-test',
+        category: 'Full-Stack Web App',
+        shortDescription: 'Testing gallery images upper limit validation cleanly.',
+        technologies: ['React', 'Node.js'],
+        galleryImages: ['/images/1.png', '/images/2.png', '/images/3.png', '/images/4.png', '/images/5.png', '/images/6.png'],
+        status: 'published'
+      }
+    });
+    assert.strictEqual(badGalleryProjRes.status, 400, 'More than 5 gallery images must fail validation');
+
+    const csAiRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        action: 'project_case_study',
+        payload: {
+          title: 'Realtime Telemetry Bus',
+          category: 'Backend & APIs',
+          tags: ['Node.js', 'Express.js', 'MongoDB'],
+          shortDescription: 'Low-latency ingestion pipeline for real-time portfolio events.'
+        }
+      }
+    });
+    assert.strictEqual(csAiRes.status, 200);
+    assert.ok(csAiRes.data.problemStatement && csAiRes.data.strategy && csAiRes.data.tradeoffs);
+    assert.ok(Array.isArray(csAiRes.data.implementedFeatures) && csAiRes.data.implementedFeatures.length > 0);
+    assert.ok(csAiRes.data.learnings && csAiRes.data.impactSummary);
+
+    const createCsProjRes = await requestJson(baseUrl, '/api/admin/projects', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        title: 'Distributed Ledger Studio',
+        slug: 'distributed-ledger-studio',
+        category: 'Full-Stack Web App',
+        shortDescription: 'Audit-friendly transaction journal built with React, Node.js, and MongoDB.',
+        implementedFeatures: ['Double-entry ledger checks', 'Audit trail export'],
+        galleryImages: ['/images/airbnb-clone-preview.jpg'],
+        disclaimer: 'Sandbox demo data only.',
+        technologies: ['React JS', 'Node.js', 'MongoDB'],
+        liveDemoUrl: 'https://example.com/ledger',
+        githubUrl: 'https://github.com/example/ledger',
+        caseStudy: {
+          problem: 'Eliminates manual spreadsheet reconciliation errors.',
+          approach: 'Event-sourced Express APIs backed by atomic MongoDB writes.',
+          techDecisions: 'Chose optimistic concurrency versioning over pessimistic locks.',
+          learnings: 'Idempotency keys prevent duplicate ledger postings under retries.',
+          architectureDiagramUrl: '/images/airbnb-clone-preview.jpg',
+          beforeScreenshots: [],
+          afterScreenshots: ['/images/airbnb-clone-preview.jpg'],
+          result: {
+            summary: 'Reduced reconciliation time during testing.',
+            metrics: [{ label: 'Idempotency', value: '100%' }]
+          }
+        },
+        status: 'published'
+      }
+    });
+    assert.strictEqual(createCsProjRes.status, 201);
+    const createdCsId = createCsProjRes.data.project.id;
+
+    const publicCsRes = await requestJson(baseUrl, '/api/public/projects/distributed-ledger-studio');
+    assert.strictEqual(publicCsRes.status, 200);
+    assert.strictEqual(publicCsRes.data.project.caseStudy.techDecisions, 'Chose optimistic concurrency versioning over pessimistic locks.');
+    assert.deepStrictEqual(publicCsRes.data.project.galleryImages, ['/images/airbnb-clone-preview.jpg']);
+    assert.strictEqual(publicCsRes.data.project.caseStudy.result.metrics[0].label, 'Idempotency');
+
+    const askCsAiRes = await requestJson(baseUrl, '/api/public/ask-ai', {
+      method: 'POST',
+      body: {
+        question: 'What were the technical decisions and learnings?',
+        projectSlug: 'distributed-ledger-studio'
+      }
+    });
+    assert.strictEqual(askCsAiRes.status, 200);
+    assert.ok(askCsAiRes.data.answer.includes('optimistic concurrency versioning'));
+    assert.ok(askCsAiRes.data.answer.includes('Idempotency keys prevent duplicate'));
+
+    const cleanupCsRes = await requestJson(baseUrl, `/api/admin/projects/${createdCsId}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken }
+    });
+    assert.strictEqual(cleanupCsRes.status, 200);
+    console.log('✓ [29/29] Case Study validation, persistence, AI draft & Ask AI wiring verified');
+    passed++;
+
+    // Test 30: Particle Card Slides validation, uppercase normalization, persistence & fallback defaults
+    const badEmptySlidesRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { particleSlides: [] }
+    });
+    assert.strictEqual(badEmptySlidesRes.status, 400, 'Empty particleSlides array must be rejected');
+
+    const tooManySlidesRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        particleSlides: Array.from({ length: 9 }, (_, i) => ({ line1: `Slide ${i + 1}`, line2: 'Role' }))
+      }
+    });
+    assert.strictEqual(tooManySlidesRes.status, 400, 'Exceeding 8 particle slides must be rejected');
+
+    const saveSlidesRes = await requestJson(baseUrl, '/api/admin/profile', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        particleSlides: [
+          { line1: 'ayush dev', line2: 'portfolio' },
+          { line1: '  cloud & ', line2: 'devops ' },
+          { line1: '', line2: 'single line promo' },
+          { line1: 'system', line2: 'architect' }
+        ]
+      }
+    });
+    assert.strictEqual(saveSlidesRes.status, 200);
+    assert.deepStrictEqual(saveSlidesRes.data.profile.particleSlides, [
+      { line1: 'AYUSH DEV', line2: 'PORTFOLIO' },
+      { line1: 'CLOUD &', line2: 'DEVOPS' },
+      { line1: 'SINGLE LINE PROMO', line2: '' },
+      { line1: 'SYSTEM', line2: 'ARCHITECT' }
+    ]);
+
+    const pubSlidesBootstrap = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(pubSlidesBootstrap.status, 200);
+    assert.strictEqual(pubSlidesBootstrap.data.profile.particleSlides.length, 4);
+    assert.strictEqual(pubSlidesBootstrap.data.profile.particleSlides[0].line1, 'AYUSH DEV');
+
+    // Verify Store reload preserves persisted particleSlides cleanly
+    const reloadedSlidesStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedSlidesStore.state.profile.particleSlides.length, 4);
+    assert.strictEqual(reloadedSlidesStore.state.profile.particleSlides[3].line2, 'ARCHITECT');
+
+    // Verify /api/portfolio/sync also enforces uppercase sanitization and fallback if invalid
+    const syncSlidesRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        profile: {
+          ...pubSlidesBootstrap.data.profile,
+          particleSlides: [{ line1: 'custom hero', line2: 'card text' }]
+        }
+      }
+    });
+    assert.strictEqual(syncSlidesRes.status, 200);
+    assert.deepStrictEqual(syncSlidesRes.data.state.profile.particleSlides, [
+      { line1: 'CUSTOM HERO', line2: 'CARD TEXT' }
+    ]);
+
+    console.log('✓ [30/30] Particle Card Slides validation, uppercase normalization & DB persistence verified');
+    passed++;
+
+    // Test 31: Section 01 Bio Intro heading migration, sanitization & persistent sync
+    store.state.uiLabels = {
+      ...(store.state.uiLabels || {}),
+      homeIntroEyebrow: '01 · ABOUT & EDUCATION',
+      homeIntroHeading: 'Full-Stack MERN Developer & B.Tech CSE Undergraduate at SISTec, Bhopal.'
+    };
+    store._persist();
+    const migratedIntroStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(
+      migratedIntroStore.state.uiLabels.homeIntroHeading,
+      'Technology is the starting point. *People are the point.*',
+      'Legacy static Section 01 intro heading must auto-migrate to default editorial heading on load'
+    );
+
+    const syncIntroRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        uiLabels: {
+          homeIntroEyebrow: '01 · PHILOSOPHY<script>alert(1)</script>',
+          homeIntroHeading: 'Engineering systems. *Human impact first.*<script>bad()</script>'
+        }
+      }
+    });
+    assert.strictEqual(syncIntroRes.status, 200);
+    assert.strictEqual(syncIntroRes.data.state.uiLabels.homeIntroEyebrow, '01 · PHILOSOPHY');
+    assert.strictEqual(syncIntroRes.data.state.uiLabels.homeIntroHeading, 'Engineering systems. *Human impact first.*');
+
+    const pubIntroBoot = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(pubIntroBoot.status, 200);
+    assert.strictEqual(pubIntroBoot.data.uiLabels.homeIntroEyebrow, '01 · PHILOSOPHY');
+    assert.strictEqual(pubIntroBoot.data.uiLabels.homeIntroHeading, 'Engineering systems. *Human impact first.*');
+
+    const reloadedIntroStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedIntroStore.state.uiLabels.homeIntroHeading, 'Engineering systems. *Human impact first.*');
+
+    console.log('✓ [31/31] Section 01 Bio Intro migration, script sanitization & DB persistence verified');
+    passed++;
+
+    // Test 32: Page Headers (Journey, Skills, Projects, Certificates) migration, 600-char description sanitization & persistence
+    store.state.uiLabels = {
+      ...(store.state.uiLabels || {}),
+      homeSkillsHeading: 'Interactive Skills & Tech Stack'
+    };
+    store._persist();
+    const migratedSkillsStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(
+      migratedSkillsStore.state.uiLabels.homeSkillsHeading,
+      'Skills & *Tech Stack*',
+      'Legacy Interactive Skills & Tech Stack must auto-migrate to editorial default on load'
+    );
+
+    const longDesc = `${'Validated end-to-end technical proficiency overview. '.repeat(8)}<script>alert(1)</script>`;
+    const expectedCleanDesc = 'Validated end-to-end technical proficiency overview. '.repeat(8).trim();
+    const syncHeadersRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        uiLabels: {
+          journeyEyebrow: '05 · VERIFIED TIMELINE',
+          journeyHeading: 'Engineering *Milestones*',
+          journeyDescription: longDesc,
+          homeSkillsEyebrow: '02 · STACK OVERVIEW',
+          homeSkillsHeading: 'Core *Technologies*',
+          skillsDescription: 'Full-stack capabilities description synced from Admin.<script>x()</script>',
+          homeProjectsEyebrow: '03 · PRODUCTION SYSTEMS',
+          homeProjectsHeading: 'Deployed *Applications*',
+          projectsDescription: 'Production MERN and AI engineering showcase.',
+          homeCertificatesEyebrow: '04 · CREDENTIALS',
+          homeCertificatesHeading: 'Verified *Certifications*',
+          certificatesDescription: 'Industry credentials across web systems and cloud engineering.'
+        }
+      }
+    });
+    assert.strictEqual(syncHeadersRes.status, 200);
+    assert.strictEqual(syncHeadersRes.data.state.uiLabels.journeyDescription, expectedCleanDesc);
+    assert.ok(expectedCleanDesc.length > 240, 'Description test string must exceed 240 chars to prove 600-char limit');
+
+    const pubHeadersBoot = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(pubHeadersBoot.status, 200);
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.journeyEyebrow, '05 · VERIFIED TIMELINE');
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.journeyHeading, 'Engineering *Milestones*');
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.journeyDescription, expectedCleanDesc);
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.skillsDescription, 'Full-stack capabilities description synced from Admin.');
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.projectsDescription, 'Production MERN and AI engineering showcase.');
+    assert.strictEqual(pubHeadersBoot.data.uiLabels.certificatesDescription, 'Industry credentials across web systems and cloud engineering.');
+
+    console.log('✓ [32/32] All 4 Page Header Eyebrow/Heading/Description validation & DB persistence verified');
+    passed++;
+
+    // Test 33: Algorithmic Mastery (LeetCode Card) visibility toggle persistence & preservation
+    const hideLeetRes = await requestJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { showLeetCodeCard: false }
+    });
+    assert.strictEqual(hideLeetRes.status, 200);
+    assert.strictEqual(hideLeetRes.data.settings.showLeetCodeCard, false);
+
+    // Updating unrelated settings must preserve showLeetCodeCard: false
+    const unrelatedSettingsRes = await requestJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { siteTitle: 'Ayush Prajapati Portfolio' }
+    });
+    assert.strictEqual(unrelatedSettingsRes.status, 200);
+    assert.strictEqual(unrelatedSettingsRes.data.settings.showLeetCodeCard, false);
+
+    const pubHiddenSettings = await requestJson(baseUrl, '/api/public/settings');
+    assert.strictEqual(pubHiddenSettings.status, 200);
+    assert.strictEqual(pubHiddenSettings.data.settings.showLeetCodeCard, false);
+
+    const pubHiddenBoot = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(pubHiddenBoot.status, 200);
+    assert.strictEqual(pubHiddenBoot.data.settings.showLeetCodeCard, false);
+
+    const reloadedToggleStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedToggleStore.state.settings.showLeetCodeCard, false);
+
+    const showLeetRes = await requestJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { showLeetCodeCard: true }
+    });
+    assert.strictEqual(showLeetRes.status, 200);
+    assert.strictEqual(showLeetRes.data.settings.showLeetCodeCard, true);
+
+    console.log('✓ [33/33] Algorithmic Mastery card showLeetCodeCard toggle, public allowlist & DB persistence verified');
+    passed++;
+
+    // Test 34: Contact Direct Reach status badge & description sync, sanitization & persistence
+    const reachLongDesc = 'Actively seeking Machine Learning & Full-Stack Software Engineering internships. '.repeat(4).trim();
+    const syncReachRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        uiLabels: {
+          contactReachBadge: 'Open to ML Internships<script>alert(1)</script>',
+          contactReachDesc: `${reachLongDesc}<script>bad()</script>`
+        }
+      }
+    });
+    assert.strictEqual(syncReachRes.status, 200);
+    assert.strictEqual(syncReachRes.data.state.uiLabels.contactReachBadge, 'Open to ML Internships');
+    assert.strictEqual(syncReachRes.data.state.uiLabels.contactReachDesc, reachLongDesc);
+
+    const pubReachBoot = await requestJson(baseUrl, '/api/public/bootstrap');
+    assert.strictEqual(pubReachBoot.status, 200);
+    assert.strictEqual(pubReachBoot.data.uiLabels.contactReachBadge, 'Open to ML Internships');
+    assert.strictEqual(pubReachBoot.data.uiLabels.contactReachDesc, reachLongDesc);
+
+    const reloadedReachStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedReachStore.state.uiLabels.contactReachBadge, 'Open to ML Internships');
+
+    console.log('✓ [34/34] Contact Direct Reach status badge, >240-char description & DB persistence verified');
+    passed++;
+
+    console.log(`\nALL ${passed}/34 BACKEND & SECURITY TESTS PASSED.`);
   } finally {
+    analyticsService.restoreSnapshot(initialAnalyticsSnapshot);
+    if (hadAnalyticsFile && initialAnalyticsFileRaw !== null) {
+      fs.writeFileSync(analyticsFilePath, initialAnalyticsFileRaw, 'utf8');
+    } else if (!hadAnalyticsFile && fs.existsSync(analyticsFilePath)) {
+      fs.unlinkSync(analyticsFilePath);
+    }
     server.close();
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
+    if (fs.existsSync(TEST_UPLOADS_DIR)) fs.rmSync(TEST_UPLOADS_DIR, { recursive: true, force: true });
   }
 }
 

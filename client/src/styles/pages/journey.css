@@ -249,6 +249,18 @@
     width: calc(100% - var(--split-ratio, 48%) - 16px) !important;
     max-width: calc(100% - var(--split-ratio, 48%) - 16px) !important;
   }
+
+  .journey-split-wrapper.journey-single-pane .journey-split-pane-right {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .journey-split-wrapper.journey-single-pane .timeline-list {
+    max-height: none !important;
+    overflow: visible !important;
+    padding-right: 0 !important;
+  }
 }
 
 /* Container query for responsive LeetCode inside pane */

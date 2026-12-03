@@ -160,6 +160,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
   const [activeEndpoint, setActiveEndpoint] = useState('auth-login');
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('all');
+  const apiBaseUrl = (typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev').replace(/\/+$/, '');
 
   const scrollToEndpoint = (id) => {
     playTick();
@@ -181,7 +182,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public (Rate Limited)',
       description: 'Authenticates administrator credentials with rate limiting (max 5 attempts/15m). Sets HttpOnly session cookie and returns a CSRF token for subsequent admin state mutations.',
       headers: ['Content-Type: application/json'],
-      curl: `curl -X POST http://localhost:6000/api/auth/login \\
+      curl: `curl -X POST ${apiBaseUrl}/api/auth/login \\
   -H "Content-Type: application/json" \\
   -d '{"username":"admin","password":"your_secure_password"}'`,
       responseTitle: 'JSON Response (200 OK)',
@@ -202,7 +203,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Session / Bearer',
       description: 'Checks current session status via cookie or Bearer header. Returns authentication state, admin bootstrap flag, and CSRF token.',
       headers: ['Cookie: argon_session=<signed_cookie>', 'Authorization: Bearer <token> (optional)'],
-      curl: `curl -X GET http://localhost:6000/api/auth/session \\
+      curl: `curl -X GET ${apiBaseUrl}/api/auth/session \\
   -H "Cookie: argon_session=s%3AeyJzdWIiOiJhZG1pbiJ9..."`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
@@ -223,7 +224,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public / Admin',
       description: 'Invalidates the current session by clearing the HttpOnly cookie.',
       headers: ['Content-Type: application/json'],
-      curl: `curl -X POST http://localhost:6000/api/auth/logout`,
+      curl: `curl -X POST ${apiBaseUrl}/api/auth/logout`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "authenticated": false,
@@ -240,7 +241,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Healthcheck endpoint reporting server operational status, storage engine (MongoDB or JSON file), admin bootstrap flag, and UTC timestamp.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/health`,
+      curl: `curl -X GET ${apiBaseUrl}/api/health`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "status": "ok",
@@ -257,13 +258,12 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Master bootstrap bundle fetched during client initialization. Supplies profile, published projects, skills, certificates, resumes, and global site configuration in a single round-trip.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/public/bootstrap`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/bootstrap`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "profile": {
     "displayName": "Ayush Prajapati",
     "monogram": "AP",
-    "headerSubtitle": "Full-Stack Developer · SISTec, Bhopal",
     "email": "ayushprajapati9669@gmail.com",
     "location": "Bhopal, Madhya Pradesh, India",
     "education": {
@@ -297,7 +297,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Returns public profile identity, education, social links, and biographical paragraphs.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/public/profile`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/profile`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "profile": {
@@ -323,7 +323,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Returns published portfolio projects. Supports optional category filtering via query parameter ?category=Full-Stack.',
       headers: [],
-      curl: `curl -X GET "http://localhost:6000/api/public/projects?category=Full-Stack"`,
+      curl: `curl -X GET "${apiBaseUrl}/api/public/projects?category=Full-Stack"`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "projects": [
@@ -350,7 +350,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Fetches full technical details for a single published project by its unique URL slug.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/public/projects/real-time-collaborative-code-studio`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/projects/real-time-collaborative-code-studio`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "project": {
@@ -375,7 +375,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Retrieves all categorized technical skills and their official devicon identifiers.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/public/skills`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/skills`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "skills": [
@@ -399,7 +399,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Retrieves all verified credentials, certificates, issuers, and verification links.',
       headers: [],
-      curl: `curl -X GET http://localhost:6000/api/public/certificates`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/certificates`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "certificates": [
@@ -423,7 +423,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public (Rate-Limited)',
       description: 'Handles recruiter and visitor message inquiries from /contact. Validates name, email, subject, and message body with spam rate-limiting.',
       headers: ['Content-Type: application/json'],
-      curl: `curl -X POST http://localhost:6000/api/public/contact \\
+      curl: `curl -X POST ${apiBaseUrl}/api/public/contact \\
   -H "Content-Type: application/json" \\
   -d '{"name":"Alex Mercer","email":"recruiter@techcorp.io","subject":"Senior Full-Stack Role","message":"Hi Ayush, impressed by your portfolio projects. Are you open to discussing opportunities?"}'`,
       responseTitle: 'JSON Response (201 Created)',
@@ -446,7 +446,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Admin Bearer / Session',
       description: 'Retrieves administrative dashboard metrics: total projects, published projects, certificates, total skills, unread messages, and server uptime.',
       headers: ['Authorization: Bearer <admin_token>'],
-      curl: `curl -X GET http://localhost:6000/api/admin/summary \\
+      curl: `curl -X GET ${apiBaseUrl}/api/admin/summary \\
   -H "Authorization: Bearer <admin_token>"`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
@@ -472,7 +472,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X POST http://localhost:6000/api/portfolio/sync \\
+      curl: `curl -X POST ${apiBaseUrl}/api/portfolio/sync \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>" \\
@@ -498,7 +498,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X PUT http://localhost:6000/api/admin/profile \\
+      curl: `curl -X PUT ${apiBaseUrl}/api/admin/profile \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>" \\
@@ -520,7 +520,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Admin Bearer',
       description: 'Lists all projects including unpublished drafts and private WIP projects with admin metadata.',
       headers: ['Authorization: Bearer <admin_token>'],
-      curl: `curl -X GET http://localhost:6000/api/admin/projects \\
+      curl: `curl -X GET ${apiBaseUrl}/api/admin/projects \\
   -H "Authorization: Bearer <admin_token>"`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
@@ -547,7 +547,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X POST http://localhost:6000/api/admin/projects \\
+      curl: `curl -X POST ${apiBaseUrl}/api/admin/projects \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>" \\
@@ -577,7 +577,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X PUT http://localhost:6000/api/admin/projects/proj-1 \\
+      curl: `curl -X PUT ${apiBaseUrl}/api/admin/projects/proj-1 \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>" \\
@@ -603,7 +603,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X DELETE http://localhost:6000/api/admin/projects/proj-1 \\
+      curl: `curl -X DELETE ${apiBaseUrl}/api/admin/projects/proj-1 \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>"`,
       responseTitle: 'JSON Response (200 OK)',
@@ -620,7 +620,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Admin Bearer',
       description: 'Lists all contact messages received with sender IP, email, status, and full text.',
       headers: ['Authorization: Bearer <admin_token>'],
-      curl: `curl -X GET http://localhost:6000/api/admin/messages \\
+      curl: `curl -X GET ${apiBaseUrl}/api/admin/messages \\
   -H "Authorization: Bearer <admin_token>"`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
@@ -648,7 +648,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
         'Authorization: Bearer <admin_token>',
         'X-CSRF-Token: <csrf_token>'
       ],
-      curl: `curl -X PATCH http://localhost:6000/api/admin/messages/msg-1 \\
+      curl: `curl -X PATCH ${apiBaseUrl}/api/admin/messages/msg-1 \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer <admin_token>" \\
   -H "X-CSRF-Token: <csrf_token>" \\
@@ -667,9 +667,9 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       method: 'GET',
       path: '/api/admin/settings',
       auth: 'Admin Bearer',
-      description: 'Returns global site settings including SEO tags, particle canvas config, and Cloudinary upload credentials.',
+      description: 'Returns global site settings including SEO tags, particle canvas config, and theme preferences. (Media uploads use backend .env Cloudinary credentials.)',
       headers: ['Authorization: Bearer <admin_token>'],
-      curl: `curl -X GET http://localhost:6000/api/admin/settings \\
+      curl: `curl -X GET ${apiBaseUrl}/api/admin/settings \\
   -H "Authorization: Bearer <admin_token>"`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
@@ -677,7 +677,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
     "siteTitle": "Ayush Prajapati — Full-Stack Developer",
     "seoDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec Bhopal.",
     "particlesEnabled": true,
-    "cloudinaryCloudName": "ayush-portfolio-cdn"
+    "accentColor": "#dfb740"
   }
 }`
     }
@@ -697,12 +697,9 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <span className="font-mono text-xs uppercase tracking-widest font-bold flex items-center gap-2" style={{ color: 'var(--brand-color, #d4af37)' }}>
-            <i className="fa-solid fa-terminal" /> API PROTOCOLS & INTEGRATION SCHEMA
-          </span>
-          <h2 className="text-xl font-bold text-white mt-1">API Reference & Developer Docs</h2>
+          <h2 className="text-xl font-bold text-white">API Reference</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Complete documentation for public endpoints, authentication headers, administrative mutations, and status codes.
+            Documentation for endpoints, authentication headers, and response formats.
           </p>
         </div>
 

@@ -10,6 +10,9 @@ const {
   Analytics,
   PortfolioState
 } = require('../models');
+const { stripObsoleteProfileFields, stripObsoleteUiLabels, stripObsoleteSettingsCopy } = require('../repositories/portfolioRepository');
+const { sanitizeParticleSlides } = require('../validators/portfolioValidators');
+const analyticsService = require('../services/analyticsService');
 
 let mongoose = null;
 try {
@@ -75,25 +78,35 @@ async function syncStoreToMongoCollections(state) {
 
     // 6. Profiles singleton
     if (state.profile) {
-      const copy = { ...state.profile };
+      const copy = JSON.parse(JSON.stringify(state.profile));
       delete copy._id;
       delete copy.__v;
+      stripObsoleteProfileFields(copy);
       await Profile.findOneAndUpdate(
         {},
-        { $set: copy },
+        {
+          $set: copy,
+          $unset: {
+            footerTagline: '',
+            headerSubtitle: '',
+            heroDescription: ''
+          }
+        },
         { upsert: true, new: true }
       );
     }
 
     // 7. Settings singleton (includes theme, trash, mediaLibrary, templates, logs)
-    if (state.settings) {
-      const copy = { ...state.settings };
+    if (state.settings || state.uiLabels) {
+      const copy = { ...(state.settings || {}), uiLabels: { ...(state.uiLabels || {}) } };
       delete copy._id;
       delete copy.__v;
+      stripObsoleteSettingsCopy(copy);
+      stripObsoleteUiLabels(copy.uiLabels);
       await Setting.findOneAndUpdate(
         {},
         { $set: copy },
-        { upsert: true, new: true }
+        { upsert: true, new: true, strict: false }
       );
     }
 
@@ -110,6 +123,7 @@ async function syncStoreToMongoCollections(state) {
             resumes: state.resumes || [],
             messages: state.messages || [],
             settings: state.settings || {},
+            uiLabels: state.uiLabels || {},
             adminConfig: {
               username: state.users?.[0]?.username || 'ayushprajapati9669@gmail.com',
               passwordHash: state.users?.[0]?.passwordHash || ''
@@ -146,6 +160,7 @@ async function connectMongoDB(mongoUri, store) {
     });
 
     console.log('[Argon Portfolio Server] [MongoDB] Successfully connected to database.');
+    await analyticsService.initMongoSync();
     if (store) {
       store.mode = 'mongodb-connected';
 
@@ -214,7 +229,18 @@ async function connectMongoDB(mongoUri, store) {
           const copy = { ...existingSettings };
           delete copy._id;
           delete copy.__v;
+          if (copy.uiLabels && typeof copy.uiLabels === 'object') {
+            store.state.uiLabels = { ...(store.state.uiLabels || {}), ...copy.uiLabels };
+            delete copy.uiLabels;
+          }
           store.state.settings = { ...(store.state.settings || {}), ...copy };
+        }
+
+        if (PortfolioState) {
+          const legacySingleton = await PortfolioState.findOne({ singletonKey: 'main_portfolio' }).lean();
+          if (legacySingleton?.uiLabels && typeof legacySingleton.uiLabels === 'object') {
+            store.state.uiLabels = { ...(store.state.uiLabels || {}), ...legacySingleton.uiLabels };
+          }
         }
 
         const existingUsers = await User.find({}).lean();
@@ -228,20 +254,20 @@ async function connectMongoDB(mongoUri, store) {
         }
 
         let needSync = false;
-        // Purge base64 strings from MongoDB projects
+        // Convert any inline base64 strings from MongoDB projects into /uploads/ assets instead of overwriting user uploads
         if (Array.isArray(store.state.projects)) {
           store.state.projects.forEach(p => {
             if (p.thumbnailUrl && p.thumbnailUrl.startsWith('data:image')) {
-              p.thumbnailUrl = '/images/airbnb-clone-preview.jpg';
+              p.thumbnailUrl = store._saveBase64ToUploads(p.thumbnailUrl, 'project_thumb');
               needSync = true;
             }
           });
         }
-        // Purge base64 strings from MongoDB certificates
+        // Convert any inline base64 strings from MongoDB certificates into /uploads/ assets
         if (Array.isArray(store.state.certificates)) {
           store.state.certificates.forEach(c => {
             if (c.imageUrl && c.imageUrl.startsWith('data:image')) {
-              c.imageUrl = '/images/apna-college-delta-certificate.jpg';
+              c.imageUrl = store._saveBase64ToUploads(c.imageUrl, 'cert_img');
               needSync = true;
             }
           });
@@ -249,6 +275,9 @@ async function connectMongoDB(mongoUri, store) {
         // Ensure legacy stand-in ceiling image is replaced with clean transparent hero cutout
         const isLegacyCeiling = (u) => !u || (typeof u === 'string' && (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') || u === '/images/ayush-portrait-new.jpg' || u === '/images/ayush-portrait-new.webp' || u === '/images/ayush-hero-portrait.png'));
         if (store.state.profile) {
+          if (stripObsoleteProfileFields(store.state.profile)) {
+            needSync = true;
+          }
           if (store.state.profile.photoUrl && isLegacyCeiling(store.state.profile.photoUrl)) {
             store.state.profile.photoUrl = '/uploads/hero_cutout_1794562459704_847.webp';
             needSync = true;
@@ -259,7 +288,12 @@ async function connectMongoDB(mongoUri, store) {
             needSync = true;
           }
           if (typeof store.state.profile.resumeUrl === 'string' && store.state.profile.resumeUrl.startsWith('data:application/pdf')) {
-            store.state.profile.resumeUrl = '/images/Ayush_Prajapati_Resume.pdf';
+            store.state.profile.resumeUrl = store._saveBase64ToUploads(store.state.profile.resumeUrl, 'resume');
+            needSync = true;
+          }
+          const normalizedSlides = sanitizeParticleSlides(store.state.profile.particleSlides, { fallbackToDefault: true }).slides;
+          if (JSON.stringify(store.state.profile.particleSlides) !== JSON.stringify(normalizedSlides)) {
+            store.state.profile.particleSlides = normalizedSlides;
             needSync = true;
           }
         }
@@ -296,6 +330,12 @@ async function connectMongoDB(mongoUri, store) {
             });
             needSync = true;
           }
+        }
+        if (store.state.uiLabels && stripObsoleteUiLabels(store.state.uiLabels)) {
+          needSync = true;
+        }
+        if (store.state.settings && stripObsoleteSettingsCopy(store.state.settings)) {
+          needSync = true;
         }
         if (needSync) {
           await syncStoreToMongoCollections(store.state);

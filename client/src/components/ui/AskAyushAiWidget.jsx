@@ -2,11 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { playTick } from '../../utils/audio';
 import { useSmoothScroll } from '../common/SmoothScrollProvider';
+import { askPortfolioAi } from '../../services/api';
 
 const SUGGESTIONS = [
   "Tell me about his full-stack projects",
   "What is his academic background & CGPA?",
-  "What is his experience with MongoDB & React?",
+  "Check fit for a Full-Stack MERN Intern role",
   "What are his LeetCode problem solving stats?"
 ];
 
@@ -17,6 +18,8 @@ export function AskAyushAiWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [isScrollingDown, setIsScrollingDown] = useState(false);
+  const [activeProjectContext, setActiveProjectContext] = useState(null);
+  const [aiModeBadge, setAiModeBadge] = useState('AI Assistant');
 
   useEffect(() => {
     let lastY = window.scrollY || 0;
@@ -61,19 +64,11 @@ export function AskAyushAiWidget() {
     }
   };
 
-  useEffect(() => {
-    const handleOpenAi = () => {
-      playTick('click');
-      setIsOpen(true);
-    };
-    window.addEventListener('ams-open-ask-ai', handleOpenAi);
-    return () => window.removeEventListener('ams-open-ask-ai', handleOpenAi);
-  }, []);
   const [messages, setMessages] = useState([
     {
       id: 'msg-init',
       sender: 'ai',
-      text: "👋 Hi! I'm Ayush's AI Assistant, trained directly on his production codebase, architectures, and achievements. Ask me anything about his technical experience, database decisions, or interview availability!",
+      text: "👋 Hi! I'm Ayush's AI Assistant, powered by his live portfolio knowledge base. Ask me about projects, tech stack, certificates, LeetCode stats, or role fit!",
       timestamp: 'Just now',
       followUps: SUGGESTIONS
     }
@@ -82,6 +77,28 @@ export function AskAyushAiWidget() {
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const handleSendRef = useRef(null);
+
+  useEffect(() => {
+    const handleOpenAi = (e) => {
+      playTick('click');
+      setIsOpen(true);
+      const detail = e?.detail || {};
+      if (detail.projectSlug || detail.projectTitle) {
+        setActiveProjectContext({
+          slug: detail.projectSlug || '',
+          title: detail.projectTitle || detail.projectSlug || 'Selected Project'
+        });
+      }
+      if (detail.question && handleSendRef.current) {
+        setTimeout(() => {
+          handleSendRef.current(detail.question, detail.projectSlug || '');
+        }, 120);
+      }
+    };
+    window.addEventListener('ams-open-ask-ai', handleOpenAi);
+    return () => window.removeEventListener('ams-open-ask-ai', handleOpenAi);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -92,7 +109,7 @@ export function AskAyushAiWidget() {
     }
   }, [isOpen, messages]);
 
-  const handleSend = async (queryText) => {
+  const handleSend = async (queryText, overrideProjectSlug) => {
     const q = (queryText || inputVal).trim();
     if (!q || loading) return;
 
@@ -104,41 +121,46 @@ export function AskAyushAiWidget() {
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
+    const historySnapshot = messages.slice(-4).map((m) => ({
+      sender: m.sender,
+      text: m.text
+    }));
+    const targetSlug = overrideProjectSlug !== undefined ? overrideProjectSlug : (activeProjectContext?.slug || '');
+
     setMessages((prev) => [...prev, userMsg]);
     setInputVal('');
     setLoading(true);
 
     try {
-      const res = await fetch('/api/public/ask-ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q })
+      const data = await askPortfolioAi({
+        question: q,
+        projectSlug: targetSlug,
+        history: historySnapshot
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        playTick('notification');
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: 'msg-ai-' + Date.now(),
-            sender: 'ai',
-            text: data.answer || "I found relevant details in Ayush's portfolio context.",
-            followUps: data.followUps || [],
-            relatedProject: data.relatedProject || null,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }
-        ]);
+      playTick('notification');
+      if (data?.source === 'gemini') {
+        setAiModeBadge('Gemini AI');
       } else {
-        throw new Error('Response error');
+        setAiModeBadge('Portfolio AI');
       }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: 'msg-ai-' + Date.now(),
+          sender: 'ai',
+          text: data.answer || data.reply || "I found relevant details in Ayush's portfolio context.",
+          followUps: data.followUps || [],
+          relatedProject: data.relatedProject || null,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
     } catch (_err) {
       setMessages((prev) => [
         ...prev,
         {
           id: 'msg-err-' + Date.now(),
           sender: 'ai',
-          text: "Ayush is specialized in Full-Stack MERN and distributed backend microservices with Redis and MongoDB. Feel free to explore his Projects or use the Contact form!",
+          text: "Ayush is specialized in Full-Stack MERN (React, Node.js, Express, MongoDB) and algorithmic problem-solving. Feel free to explore his Projects or use the Contact form!",
           followUps: ["Is Ayush available for immediate joining?", "What is his primary tech stack?"],
           timestamp: 'Just now'
         }
@@ -147,6 +169,7 @@ export function AskAyushAiWidget() {
       setLoading(false);
     }
   };
+  handleSendRef.current = handleSend;
 
   if (isAdmin) return null;
 
@@ -216,14 +239,26 @@ export function AskAyushAiWidget() {
                 <h4 className="text-white text-xs font-bold flex items-center gap-1.5">
                   Ask Ayush AI
                   <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    RAG v2
+                    {aiModeBadge}
                   </span>
                 </h4>
-                <p className="text-[10px] text-white/40 font-mono">portfolio.json Context Stream</p>
+                <p className="text-[10px] text-white/40 font-mono">
+                  {activeProjectContext ? `Focus: ${activeProjectContext.title}` : 'Live Portfolio Context'}
+                </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5">
+              {activeProjectContext && (
+                <button
+                  type="button"
+                  onClick={() => setActiveProjectContext(null)}
+                  className="px-1.5 py-0.5 rounded bg-yellow-500/10 border border-yellow-500/25 text-[9px] font-mono text-yellow-300 hover:bg-yellow-500/20 transition"
+                  title="Clear focused project filter"
+                >
+                  Clear Focus ✕
+                </button>
+              )}
               <button
                 onClick={() => {
                   playTick('click');
@@ -301,7 +336,7 @@ export function AskAyushAiWidget() {
             {loading && (
               <div className="flex items-center gap-2 text-yellow-400 text-xs font-mono p-2">
                 <i className="fa-solid fa-circle-notch animate-spin" />
-                <span>Searching portfolio embeddings...</span>
+                <span>Thinking...</span>
               </div>
             )}
             <div ref={messagesEndRef} />

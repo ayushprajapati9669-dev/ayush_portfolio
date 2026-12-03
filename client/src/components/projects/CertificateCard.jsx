@@ -18,7 +18,13 @@ export function CertificateCard({
   const imgSrc = cert.imageUrl || '/images/apna-college-delta-certificate.webp';
   const issuer = cert.issuer || 'Official Credential';
   const year = cert.issueDate || cert.year || '';
-  const skills = cert.skillsCovered || cert.skills || '';
+  const rawSkills = cert.skillsCovered || cert.skills || '';
+  const skillTags = Array.isArray(rawSkills)
+    ? rawSkills.map((s) => String(s).trim()).filter(Boolean)
+    : String(rawSkills)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
 
   const handleOpen = () => {
     playTick();
@@ -105,6 +111,7 @@ export function CertificateCard({
     >
       <div className="cert-img-wrap" onClick={handleOpen} title={`View ${cert.title}`}>
         <img src={imgSrc} alt={cert.title} loading="lazy" decoding="async" width="400" height="280" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 to-transparent z-[2]" />
         <div className="cert-overlay">
           <i className="fa-solid fa-expand" />
         </div>
@@ -124,7 +131,23 @@ export function CertificateCard({
         </div>
 
         <h3 className="cert-title">{cert.title || 'Certificate'}</h3>
-        {skills && <div className="cert-desc">Skills: {skills}</div>}
+        {skillTags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 my-1" aria-label="Skills covered">
+            {skillTags.slice(0, 6).map((tag, idx) => (
+              <span
+                key={`${tag}-${idx}`}
+                className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/[0.04] border border-white/10 font-mono text-[11px] text-slate-300"
+              >
+                {tag}
+              </span>
+            ))}
+            {skillTags.length > 6 && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 font-mono text-[11px] text-amber-300">
+                +{skillTags.length - 6}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="cert-actions">
           <button type="button" className="btn-view" onClick={handleOpen}>

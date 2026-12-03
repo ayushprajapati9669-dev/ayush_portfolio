@@ -1,3 +1,22 @@
+import {
+  DEFAULT_HOME_INTRO_EYEBROW,
+  DEFAULT_HOME_INTRO_HEADING,
+  DEFAULT_JOURNEY_EYEBROW,
+  DEFAULT_JOURNEY_HEADING,
+  DEFAULT_JOURNEY_DESCRIPTION,
+  DEFAULT_SKILLS_EYEBROW,
+  DEFAULT_SKILLS_HEADING,
+  DEFAULT_SKILLS_DESCRIPTION,
+  DEFAULT_PROJECTS_EYEBROW,
+  DEFAULT_PROJECTS_HEADING,
+  DEFAULT_PROJECTS_DESCRIPTION,
+  DEFAULT_CERTIFICATES_EYEBROW,
+  DEFAULT_CERTIFICATES_HEADING,
+  DEFAULT_CERTIFICATES_DESCRIPTION,
+  DEFAULT_CONTACT_REACH_BADGE,
+  DEFAULT_CONTACT_REACH_DESC
+} from '../utils/editorialText';
+
 export const STORAGE_KEY = 'ayush_modern_portfolio_state_v4';
 export const SESSION_KEY = 'ayush_modern_portfolio_admin_session_v4';
 
@@ -24,22 +43,31 @@ export function getDefaultPortfolioState() {
       bentoNextBtn: 'Next Highlight →',
       particleToggleOff: 'Particle FX',
       particleToggleOn: 'Photo View',
-      homeIntroEyebrow: '01 · ABOUT & EDUCATION',
-      homeIntroHeading: 'Full-Stack MERN Developer & B.Tech CSE Undergraduate at SISTec, Bhopal.',
-      homeProjectsEyebrow: '03 · LIVE DEPLOYED PROJECTS',
-      homeProjectsHeading: 'Featured Full-Stack Applications',
+      homeIntroEyebrow: DEFAULT_HOME_INTRO_EYEBROW,
+      homeIntroHeading: DEFAULT_HOME_INTRO_HEADING,
+      journeyEyebrow: DEFAULT_JOURNEY_EYEBROW,
+      journeyHeading: DEFAULT_JOURNEY_HEADING,
+      journeyDescription: DEFAULT_JOURNEY_DESCRIPTION,
+      homeProjectsEyebrow: DEFAULT_PROJECTS_EYEBROW,
+      homeProjectsHeading: DEFAULT_PROJECTS_HEADING,
+      projectsDescription: DEFAULT_PROJECTS_DESCRIPTION,
       homeProjectsCta: 'View All Projects',
-      homeSkillsEyebrow: '02 · TECHNICAL CAPABILITIES',
-      homeSkillsHeading: 'Interactive Skills & Tech Stack',
+      homeSkillsEyebrow: DEFAULT_SKILLS_EYEBROW,
+      homeSkillsHeading: DEFAULT_SKILLS_HEADING,
+      skillsDescription: DEFAULT_SKILLS_DESCRIPTION,
       homeSkillsCta: 'Open Full Skills View',
-      homeCertsEyebrow: '04 · VERIFIED CREDENTIALS',
-      homeCertsHeading: 'Certifications & Achievements',
+      homeCertificatesEyebrow: DEFAULT_CERTIFICATES_EYEBROW,
+      homeCertificatesHeading: DEFAULT_CERTIFICATES_HEADING,
+      certificatesDescription: DEFAULT_CERTIFICATES_DESCRIPTION,
+      homeCertsEyebrow: DEFAULT_CERTIFICATES_EYEBROW,
+      homeCertsHeading: DEFAULT_CERTIFICATES_HEADING,
       homeCertsCta: 'View Certificates',
       homeJourneyEyebrow: '05 · EDUCATION & ACADEMIC PROJECTS',
       homeJourneyHeading: 'Academic Qualifications & Project Highlights',
       homeBannerEyebrow: 'OPEN FOR INTERNSHIPS & FULL-STACK ROLES',
       homeBannerHeading: 'Looking for a dedicated Full-Stack MERN Developer?',
-      homeBannerSubtext: 'Reach out at ayushprajapati9669@gmail.com or (+91) 9669802554 to discuss collaborations, internships, or engineering roles.',
+      contactReachBadge: DEFAULT_CONTACT_REACH_BADGE,
+      contactReachDesc: DEFAULT_CONTACT_REACH_DESC,
       confirmEyebrow: 'Confirm Action',
       confirmCancel: 'Cancel',
       confirmAction: 'Confirm'
@@ -48,23 +76,25 @@ export function getDefaultPortfolioState() {
       name: 'Ayush Prajapati',
       displayName: 'AYUSH PRAJAPATI',
       monogram: 'AP',
-      headerSubtitle: 'Full-Stack Developer · CSE | SISTec, Bhopal',
       email: 'ayushprajapati9669@gmail.com',
       phone: '(+91) 9669802554',
       eyebrow: 'FULL-STACK MERN DEVELOPER · B.TECH CSE (2028)',
-      headline: 'From blank screen to live product. That’s Ayush Prajapati.',
-      supportingHeadline: 'From blank screen to live product. That’s Ayush Prajapati.',
+      headline: 'From blank screen to live product.',
+      supportingHeadline: 'From blank screen to live product.',
+      particleSlides: [
+        { line1: 'AYUSH', line2: 'PRAJAPATI' },
+        { line1: 'FULL STACK', line2: 'ENGINEER' },
+        { line1: 'AI / ML', line2: 'LEARNER' }
+      ],
       photoUrl: '/uploads/hero_cutout_1794562459704_847.webp',
       portrait: {
         url: '/uploads/hero_cutout_1794562459704_847.webp',
         alt: 'Ayush Prajapati - Hero Portrait',
         isTemporaryStandIn: false
       },
-      heroDescription: 'Computer Science & Engineering undergraduate at SISTec, Bhopal (CGPA: 8.42) skilled in C, Java, JavaScript, Python, React.js, Node.js, Express.js, MySQL, and MongoDB. Winner of a college website-making competition.',
       availabilityLabel: 'CSE @ SISTec, Bhopal · CGPA: 8.42 (2028)',
       primaryCtaText: 'Explore Live Projects',
       secondaryCtaText: 'Download Resume',
-      footerTagline: 'Ayush Prajapati · ayushprajapati9669@gmail.com · (+91) 9669802554 · SISTec, Bhopal',
       resumeUrl: '/images/Ayush_Prajapati_Resume.pdf',
       resumePreviewUrl: '/images/ayush-resume-preview.jpg',
       resumeSummary: 'Computer Science & Engineering undergraduate at SISTec, Bhopal (CGPA: 8.42, 2028) with strong foundations in C, Java, JavaScript, and Python, and hands-on expertise in building full-stack web applications using HTML, CSS, Bootstrap, React.js, Node.js, Express.js, MySQL, MongoDB, and Cloudinary.',
@@ -75,8 +105,7 @@ export function getDefaultPortfolioState() {
         schoolBoard: 'Class XII (MP Board)',
         schoolXII: 'Kasturba Vidhya Mandir, Jamani, Madhya Pradesh',
         schoolScore: '83.5% | 2022',
-        location: 'Bhopal, Madhya Pradesh, India',
-        stage: 'CGPA: 8.42 · Batch of 2024–2028'
+        location: 'Bhopal, Madhya Pradesh, India'
       },
       achievements: [
         'Won a website-making competition at college.',
@@ -513,10 +542,9 @@ export function getDefaultPortfolioState() {
       fontBody: "'Plus Jakarta Sans', sans-serif",
       glowIntensity: 'medium',
       particlesEnabled: true,
+      showLeetCodeCard: true,
       maintenanceMode: false,
-      copyrightText: `© ${new Date().getFullYear()} Ayush Prajapati. All rights reserved.`,
-      cloudinaryCloudName: '',
-      cloudinaryUploadPreset: ''
+      copyrightText: `© ${new Date().getFullYear()} Ayush Prajapati. All rights reserved.`
     }
   };
   return cachedDefaultState;
