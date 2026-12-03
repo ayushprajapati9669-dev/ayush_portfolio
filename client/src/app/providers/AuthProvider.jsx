@@ -170,8 +170,6 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const checkCurrentPassword = useCallback(async () => Boolean(session), [session]);
-
   return (
     <AuthContext.Provider
       value={{
@@ -179,8 +177,7 @@ export function AuthProvider({ children }) {
         loginAdmin,
         logoutAdmin,
         resetAdminPassword,
-        recoverAdminPassword,
-        checkCurrentPassword
+        recoverAdminPassword
       }}
     >
       {children}

@@ -287,17 +287,15 @@ async function uploadFileUrl(file, optionsOrSettings = {}, defaultRole = 'genera
   const dataUrl = await fileToDataUrl(file);
   const opts = normalizeUploadOptions(optionsOrSettings, defaultRole);
   const detectedMime = file.type === 'image/jpg' ? 'image/jpeg' : (file.type || fallbackMime || inferMimeFromDataUrl(dataUrl));
-  try {
-    const uploaded = await uploadDataUrlAsset(dataUrl, {
-      ...opts,
-      filename: file.name,
-      mimeType: detectedMime
-    });
-    if (uploaded.url) return uploaded.url;
-  } catch (_err) {
-    // Offline/fallback Data URL when backend media API is unreachable
+  const uploaded = await uploadDataUrlAsset(dataUrl, {
+    ...opts,
+    filename: file.name,
+    mimeType: detectedMime
+  });
+  if (!uploaded?.url) {
+    throw new Error('Server did not return an uploaded asset URL.');
   }
-  return dataUrl;
+  return uploaded.url;
 }
 
 export async function uploadImageViaCloudinary(file, optionsOrSettings = {}) {
@@ -312,34 +310,23 @@ export async function uploadResumeFile(file, optionsOrSettings = {}) {
   if (!file) return null;
   const dataUrl = await fileToDataUrl(file);
   const opts = normalizeUploadOptions(optionsOrSettings, 'resume');
-  try {
-    const uploaded = await uploadDataUrlAsset(dataUrl, {
-      ...opts,
-      filename: file.name,
-      mimeType: file.type || 'application/pdf'
-    });
-    if (uploaded.url) {
-      return {
-        fileUrl: uploaded.url,
-        fileName: file.name,
-        fileType: file.type || 'application/pdf',
-        sizeBytes: file.size || 0,
-        storage: uploaded.storage,
-        cloudinaryAssetFolder: uploaded.cloudinaryAssetFolder,
-        cloudinaryUrl: uploaded.cloudinaryUrl,
-        cloudinaryDeliveryBlocked: uploaded.cloudinaryDeliveryBlocked
-      };
-    }
-  } catch (_err) {
-    // Offline/fallback
+  const uploaded = await uploadDataUrlAsset(dataUrl, {
+    ...opts,
+    filename: file.name,
+    mimeType: file.type || 'application/pdf'
+  });
+  if (!uploaded?.url) {
+    throw new Error('Server did not return an uploaded resume URL.');
   }
-
   return {
-    fileUrl: dataUrl,
+    fileUrl: uploaded.url,
     fileName: file.name,
     fileType: file.type || 'application/pdf',
     sizeBytes: file.size || 0,
-    storage: 'local-dataurl'
+    storage: uploaded.storage,
+    cloudinaryAssetFolder: uploaded.cloudinaryAssetFolder,
+    cloudinaryUrl: uploaded.cloudinaryUrl,
+    cloudinaryDeliveryBlocked: uploaded.cloudinaryDeliveryBlocked
   };
 }
 

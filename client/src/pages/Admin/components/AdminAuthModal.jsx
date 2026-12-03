@@ -27,7 +27,7 @@ export function AdminAuthModal({
   const [resetSuccessBanner, setResetSuccessBanner] = useState('');
 
   // Recovery Form State
-  const [recoveryUser, setRecoveryUser] = useState('ayushprajapati9669@gmail.com');
+  const [recoveryUser, setRecoveryUser] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -100,7 +100,7 @@ export function AdminAuthModal({
     }
 
     if (!recoveryKey.trim()) {
-      errs.recoveryKey = 'Recovery mobile number or passkey is required.';
+      errs.recoveryKey = 'Master recovery key is required.';
     }
 
     if (!newPassword) {
@@ -203,7 +203,7 @@ export function AdminAuthModal({
                 autoComplete="username"
                 value={recoveryUser}
                 onChange={(e) => setRecoveryUser(e.target.value)}
-                placeholder="ayushprajapati9669@gmail.com"
+                placeholder="Enter admin username or email"
                 className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
               />
               <FormErrorMessage message={authErrors.recoveryUser} />
@@ -211,18 +211,18 @@ export function AdminAuthModal({
 
             <div>
               <label className="block font-mono text-xs text-slate-400 mb-1">
-                Recovery Mobile Number / Passkey *
+                Master Recovery Key *
               </label>
               <input
-                type="text"
+                type="password"
                 name="recoveryKey"
                 value={recoveryKey}
                 onChange={(e) => setRecoveryKey(e.target.value)}
-                placeholder="e.g. 9669802554 or Master Recovery Key"
+                placeholder="Enter server Master Recovery Key"
                 className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Enter your registered mobile number or master recovery passkey.
+                Requires the high-entropy ADMIN_RECOVERY_KEY configured on the server.
               </p>
               <FormErrorMessage message={authErrors.recoveryKey} />
             </div>

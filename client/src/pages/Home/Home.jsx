@@ -74,63 +74,6 @@ export function HomePage() {
   const s = appState.settings || {};
   const [highlightedProjectId, setHighlightedProjectId] = useState(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
-  const [shouldRenderBelowFold, setShouldRenderBelowFold] = useState(true);
-
-  useEffect(() => {
-    if (shouldRenderBelowFold) return;
-
-    if (typeof window !== 'undefined' && (window.scrollY > 10 || window.__earlyUserInteraction)) {
-      setShouldRenderBelowFold(true);
-      return;
-    }
-
-    const triggerMount = () => {
-      setShouldRenderBelowFold(true);
-      window.removeEventListener('scroll', triggerMount);
-      window.removeEventListener('touchstart', triggerMount);
-      window.removeEventListener('touchmove', triggerMount);
-      window.removeEventListener('pointerdown', triggerMount);
-      window.removeEventListener('wheel', triggerMount);
-      window.removeEventListener('keydown', triggerMount);
-      window.removeEventListener('lenis-scroll', triggerMount);
-    };
-
-    window.addEventListener('scroll', triggerMount, { passive: true, once: true });
-    window.addEventListener('touchstart', triggerMount, { passive: true, once: true });
-    window.addEventListener('touchmove', triggerMount, { passive: true, once: true });
-    window.addEventListener('pointerdown', triggerMount, { passive: true, once: true });
-    window.addEventListener('wheel', triggerMount, { passive: true, once: true });
-    window.addEventListener('keydown', triggerMount, { passive: true, once: true });
-    window.addEventListener('lenis-scroll', triggerMount, { passive: true, once: true });
-
-    let lenisUnsub = null;
-    if (lenis && typeof lenis.on === 'function') {
-      const onLenis = () => triggerMount();
-      lenis.on('scroll', onLenis);
-      lenisUnsub = () => {
-        if (typeof lenis.off === 'function') lenis.off('scroll', onLenis);
-      };
-    }
-
-    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
-    let idleHandle = null;
-    const timer = setTimeout(() => {
-      idleHandle = runOnIdle(triggerMount, { timeout: 2000 });
-    }, isMobileDevice ? 8500 : 3000);
-
-    return () => {
-      clearTimeout(timer);
-      cancelIdle(idleHandle);
-      if (lenisUnsub) lenisUnsub();
-      window.removeEventListener('scroll', triggerMount);
-      window.removeEventListener('touchstart', triggerMount);
-      window.removeEventListener('touchmove', triggerMount);
-      window.removeEventListener('pointerdown', triggerMount);
-      window.removeEventListener('wheel', triggerMount);
-      window.removeEventListener('keydown', triggerMount);
-      window.removeEventListener('lenis-scroll', triggerMount);
-    };
-  }, [shouldRenderBelowFold, lenis]);
 
   const handleCopyEmail = () => {
     const email = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
@@ -139,21 +82,6 @@ export function HomePage() {
     if (showToast) showToast('Email copied to clipboard!');
     setTimeout(() => setCopiedEmail(false), 2500);
   };
-
-  const DEFAULT_CORE_TECH_LIST = [
-    { name: 'React', label: 'React.js' },
-    { name: 'Node.js', label: 'Node.js' },
-    { name: 'TypeScript', label: 'TypeScript' },
-    { name: 'Express.js', label: 'Express.js' },
-    { name: 'MongoDB', label: 'MongoDB' },
-    { name: 'JavaScript', label: 'JavaScript' },
-    { name: 'Python', label: 'Python' },
-    { name: 'Tailwind CSS', label: 'Tailwind CSS' },
-    { name: 'PostgreSQL', label: 'PostgreSQL' },
-    { name: 'Git', label: 'Git & GitHub' },
-    { name: 'Docker', label: 'Docker' },
-    { name: 'REST APIs', label: 'REST APIs' }
-  ];
 
   const containerRef = useRef(null);
   const heroRef = useRef(null);
@@ -195,29 +123,10 @@ export function HomePage() {
     .filter((proj) => proj.status === 'published')
     .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
 
-  const featuredProjects = publishedProjects.filter((proj) => proj.featured);
-  const displayProjects = featuredProjects.length > 0 ? featuredProjects : publishedProjects;
-
-  // Deduplicate and pick 3 distinct, high-impact flagship engineering builds
-  const uniqueProjects = [];
-  const seenTypes = new Set();
-  for (const proj of displayProjects) {
-    const isAirbnb = (proj.title || '').toLowerCase().includes('airbnb');
-    const isAgentic = (proj.title || '').toLowerCase().includes('agentic');
-    const isChat = (proj.title || '').toLowerCase().includes('chat') || (proj.title || '').toLowerCase().includes('boat');
-    const key = isAirbnb ? 'airbnb' : isAgentic ? 'agentic' : isChat ? 'chat' : proj.id;
-    if (!seenTypes.has(key)) {
-      seenTypes.add(key);
-      uniqueProjects.push(proj);
-    }
-  }
-  const showcaseProjects = (uniqueProjects.length >= 3 ? uniqueProjects : displayProjects).slice(0, 3);
   const allSkillItems = (appState.skills || []).flatMap((g) =>
     (Array.isArray(g?.items) ? g.items : []).filter((item) => item && item.isVisible !== false)
   );
-  const coreTechList = allSkillItems.length > 0
-    ? allSkillItems.map((item) => ({ name: item.name, label: item.name }))
-    : DEFAULT_CORE_TECH_LIST;
+  const coreTechList = allSkillItems.map((item) => ({ name: item.name, label: item.name }));
   const certificates = (appState.certificates || []).filter(
     (c) =>
       c &&
@@ -227,7 +136,9 @@ export function HomePage() {
       c.published === true &&
       ['verified', 'accredited', 'published'].includes(String(c.status || '').toLowerCase())
   );
-  const milestoneCount = (appState.milestones || []).length || (p.learningJourney || []).length || 5;
+  const milestoneCount = Array.isArray(p.learningJourney)
+    ? p.learningJourney.filter((m) => m && m.published !== false).length
+    : 0;
 
   const goTo = (route) => {
     playTick();
@@ -561,35 +472,30 @@ export function HomePage() {
 
 
       {/* Main Home Content Sections — Lazy-loaded so Hero paints instantaneously with zero main-thread contention */}
-      {shouldRenderBelowFold ? (
-        <ErrorBoundary
-          title="Portfolio Modules Recovered"
-          message="Network constraints interrupted chunk delivery. Click below to retry loading."
-        >
-          <React.Suspense fallback={<div className="min-h-[1200px]" />}>
-            <HomeBelowTheFold
-              ui={ui}
-              p={p}
-              s={s}
-              coreTechList={coreTechList}
-              showcaseProjects={showcaseProjects}
-              publishedProjects={publishedProjects}
-              allSkillItems={allSkillItems}
-              certificates={certificates}
-              milestoneCount={milestoneCount}
-              goTo={goTo}
-              handleCardMouseMove={handleCardMouseMove}
-              handleCardMouseLeave={handleCardMouseLeave}
-              handleCopyEmail={handleCopyEmail}
-              copiedEmail={copiedEmail}
-              handleMagneticMouseMove={handleMagneticMouseMove}
-              handleMagneticMouseLeave={handleMagneticMouseLeave}
-            />
-          </React.Suspense>
-        </ErrorBoundary>
-      ) : (
-        <div className="min-h-[1200px] w-full" aria-hidden="true" />
-      )}
+      <ErrorBoundary
+        title="Portfolio Modules Recovered"
+        message="Network constraints interrupted chunk delivery. Click below to retry loading."
+      >
+        <React.Suspense fallback={<div className="min-h-[1200px]" />}>
+          <HomeBelowTheFold
+            ui={ui}
+            p={p}
+            s={s}
+            coreTechList={coreTechList}
+            publishedProjects={publishedProjects}
+            allSkillItems={allSkillItems}
+            certificates={certificates}
+            milestoneCount={milestoneCount}
+            goTo={goTo}
+            handleCardMouseMove={handleCardMouseMove}
+            handleCardMouseLeave={handleCardMouseLeave}
+            handleCopyEmail={handleCopyEmail}
+            copiedEmail={copiedEmail}
+            handleMagneticMouseMove={handleMagneticMouseMove}
+            handleMagneticMouseLeave={handleMagneticMouseLeave}
+          />
+        </React.Suspense>
+      </ErrorBoundary>
     </div>
   );
 }

@@ -1,12 +1,12 @@
-const { readJsonBody, sendJson } = require('../utils/httpUtils');
+const { readJsonBody, sendJson, safeDecodeURIComponent, getClientIp, escapeXml } = require('../utils/httpUtils');
 const { validateContactInput } = require('../validators/portfolioValidators');
 const { getLeetCodeMetrics } = require('../services/leetcodeService');
 const analyticsService = require('../services/analyticsService');
 const { generateAiAnswer, polishPublicContactDraft } = require('../services/aiAssistantService');
 
-function checkPublicAiLimit(req, res, aiPublicLimiter) {
+function checkPublicAiLimit(req, res, aiPublicLimiter, config) {
   if (!aiPublicLimiter) return true;
-  const clientIp = req.socket.remoteAddress || '127.0.0.1';
+  const clientIp = getClientIp(req, config);
   const limitCheck = aiPublicLimiter.check(clientIp);
   if (!limitCheck.allowed) {
     sendJson(res, 429, {
@@ -219,7 +219,7 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
     },
 
     getProjectBySlug(req, res, pathname) {
-      const slug = decodeURIComponent(pathname.replace('/api/public/projects/', ''));
+      const slug = safeDecodeURIComponent(pathname.replace('/api/public/projects/', ''));
       const project = store.getPublicProjectBySlug(slug);
       if (!project) {
         return sendJson(res, 404, { error: 'Published project case study not found.' });
@@ -249,7 +249,7 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
     },
 
     async postAskAi(req, res) {
-      if (!checkPublicAiLimit(req, res, aiPublicLimiter)) return;
+      if (!checkPublicAiLimit(req, res, aiPublicLimiter, config)) return;
       try {
         const body = await readJsonBody(req);
         const rawQuestion = typeof body?.question === 'string'
@@ -294,7 +294,7 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
     },
 
     async postPolishContact(req, res) {
-      if (!checkPublicAiLimit(req, res, aiPublicLimiter)) return;
+      if (!checkPublicAiLimit(req, res, aiPublicLimiter, config)) return;
       try {
         const body = await readJsonBody(req);
         const notes = typeof body?.notes === 'string'
@@ -324,7 +324,6 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
 
     async handleLiveApiSandbox(req, res, pathname, parsedUrl) {
       const startTime = Date.now();
-      const clientIp = req.socket.remoteAddress || '127.0.0.1';
 
       analyticsService.recordEvent(
         buildTelemetryPayload(
@@ -425,7 +424,7 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
     },
 
     async submitContact(req, res) {
-      const clientIp = req.socket.remoteAddress || '127.0.0.1';
+      const clientIp = getClientIp(req, config);
       const limitCheck = contactLimiter.check(clientIp);
       if (!limitCheck.allowed) {
         return sendJson(res, 429, {
@@ -449,9 +448,15 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
     },
 
     getSitemap(req, res) {
-      const host = req.headers.host || 'localhost:6000';
-      const protocol = req.headers['x-forwarded-proto'] || (host.includes('localhost') ? 'http' : 'https');
-      const origin = `${protocol}://${host}`;
+      const publicSettings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
+      const configuredCanonical = typeof publicSettings.canonicalUrl === 'string'
+        ? publicSettings.canonicalUrl.trim().replace(/\/+$/, '')
+        : '';
+      const host = req.headers.host || 'localhost:5000';
+      const protocol = String(req.headers['x-forwarded-proto'] || (host.includes('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')).split(',')[0].trim();
+      const origin = /^https?:\/\//i.test(configuredCanonical)
+        ? configuredCanonical
+        : `${protocol}://${host}`;
 
       const now = new Date().toISOString().split('T')[0];
       const projects = store.getPublicProjects() || [];
@@ -461,6 +466,7 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
       const staticPages = [
         { path: '', changefreq: 'daily', priority: '1.0' },
         { path: 'about', changefreq: 'weekly', priority: '0.8' },
+        { path: 'journey', changefreq: 'weekly', priority: '0.8' },
         { path: 'skills', changefreq: 'weekly', priority: '0.8' },
         { path: 'projects', changefreq: 'daily', priority: '0.9' },
         { path: 'certificates', changefreq: 'weekly', priority: '0.8' },
@@ -468,10 +474,10 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
       ];
 
       const staticUrls = staticPages.map((page) => {
-        const loc = page.path ? `${origin}/${page.path}` : `${origin}/`;
+        const loc = escapeXml(page.path ? `${origin}/${page.path}` : `${origin}/`);
         return `  <url>
     <loc>${loc}</loc>
-    <lastmod>${lastModDate}</lastmod>
+    <lastmod>${escapeXml(lastModDate)}</lastmod>
     <changefreq>${page.changefreq}</changefreq>
     <priority>${page.priority}</priority>
   </url>`;
@@ -481,8 +487,8 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
         const slug = p.slug || p.id;
         const pMod = p.updatedAt ? new Date(p.updatedAt).toISOString().split('T')[0] : lastModDate;
         return `  <url>
-    <loc>${origin}/projects/${encodeURIComponent(slug)}</loc>
-    <lastmod>${pMod}</lastmod>
+    <loc>${escapeXml(`${origin}/projects/${encodeURIComponent(slug)}`)}</loc>
+    <lastmod>${escapeXml(pMod)}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>`;

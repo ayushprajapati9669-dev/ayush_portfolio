@@ -27,11 +27,10 @@ export function HomeBelowTheFold({
   p = {},
   s = {},
   coreTechList = [],
-  showcaseProjects = [],
   publishedProjects = [],
   allSkillItems = [],
   certificates = [],
-  milestoneCount = 5,
+  milestoneCount = 0,
   goTo,
   handleCardMouseMove,
   handleCardMouseLeave,
@@ -453,7 +452,7 @@ export function HomeBelowTheFold({
             </div>
 
             <div className="count-pill">
-              <span>{milestoneCount}</span>
+              {milestoneCount > 0 && <span>{milestoneCount}</span>}
               <span className="arrow">→</span>
             </div>
           </button>

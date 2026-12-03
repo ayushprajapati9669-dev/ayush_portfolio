@@ -1,5 +1,24 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function resolveApiTarget() {
+  if (process.env.VITE_API_TARGET) return process.env.VITE_API_TARGET;
+  const serverEnvPath = path.resolve(__dirname, '../server/.env');
+  try {
+    if (fs.existsSync(serverEnvPath)) {
+      const match = fs.readFileSync(serverEnvPath, 'utf8').match(/^PORT\s*=\s*(\d+)/m);
+      if (match?.[1]) return `http://localhost:${match[1]}`;
+    }
+  } catch (_e) {}
+  return `http://localhost:${process.env.PORT || '5000'}`;
+}
+
+const API_PROXY_TARGET = resolveApiTarget();
 
 export default defineConfig({
   plugins: [
@@ -44,7 +63,6 @@ export default defineConfig({
               !dep.includes('page-admin') &&
               !dep.includes('vendor-markdown') &&
               !dep.includes('vendor-three') &&
-              !dep.includes('vendor-motion') &&
               !dep.includes('vendor-scrolltrigger') &&
               !dep.includes('vendor-lenis') &&
               !dep.includes('vendor-misc')
@@ -69,9 +87,6 @@ export default defineConfig({
           }
           if (id.includes('node_modules/three')) {
             return 'vendor-three';
-          }
-          if (id.includes('node_modules/framer-motion')) {
-            return 'vendor-motion';
           }
           if (
             id.includes('node_modules/gsap/ScrollTrigger') ||
@@ -103,11 +118,11 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': {
-        target: 'http://localhost:6000',
+        target: API_PROXY_TARGET,
         changeOrigin: true
       },
       '/uploads': {
-        target: 'http://localhost:6000',
+        target: API_PROXY_TARGET,
         changeOrigin: true
       }
     }
@@ -117,11 +132,11 @@ export default defineConfig({
     port: 4173,
     proxy: {
       '/api': {
-        target: 'http://localhost:6000',
+        target: API_PROXY_TARGET,
         changeOrigin: true
       },
       '/uploads': {
-        target: 'http://localhost:6000',
+        target: API_PROXY_TARGET,
         changeOrigin: true
       }
     }

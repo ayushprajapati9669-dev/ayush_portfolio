@@ -173,7 +173,7 @@ export function DeveloperCliDrawer() {
             '  projects [--tag=NAME]     → List featured full-stack & systems projects',
             '  ask <question>            → Ask Ayush AI about stack, projects, CGPA, or hiring',
             '  skills                    → Interactive matrix of technical proficiencies',
-            '  leetcode                  → Pull live verified problem-solving metrics from LeetCode (@ayush7162)',
+            '  leetcode                  → Pull live verified LeetCode problem-solving metrics',
             '  architecture              → High-level microservices & portfolio blueprint',
             '  api                       → Explore interactive API sandbox endpoints',
             '  sudo hire                 → Instant trigger: Hire & Direct Engagement modal',
@@ -191,20 +191,25 @@ export function DeveloperCliDrawer() {
         const nav = typeof window !== 'undefined' ? window.navigator : {};
         const screenRes = typeof window !== 'undefined' ? `${window.screen.width}x${window.screen.height} (${window.devicePixelRatio}x DPR)` : 'Unknown';
         const tz = Intl?.DateTimeFormat?.().resolvedOptions?.().timeZone || 'UTC';
-        const conn = nav.connection ? `${nav.connection.effectiveType || '4g'} (~${nav.connection.downlink || 10}Mbps)` : 'High-Speed Broadband';
+        const conn = nav.connection ? `${nav.connection.effectiveType || '4g'} (~${nav.connection.downlink || 10}Mbps)` : 'Broadband / Ethernet';
         const browser = nav.userAgent ? nav.userAgent.split(') ')[nav.userAgent.split(') ').length - 1] : 'Modern Browser';
+        const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+        const protoLabel = isHttps ? 'HTTPS Encrypted Transport' : 'HTTP Local / Dev Context';
+        const secLabel = isHttps
+          ? 'Secure HTTPS Origin (HSTS / CSP Enforced)'
+          : 'Localhost Browser Context (Plain HTTP)';
 
         addLog({
           type: 'output',
           content: [
             'VISITOR TELEMETRY & CLIENT DIAGNOSTICS:',
-            `  • Remote Host:       ${window.location.hostname} (SSL TLS v1.3 Verified)`,
+            `  • Remote Host:       ${window.location.hostname} (${protoLabel})`,
             `  • Client Platform:   ${nav.platform || 'Client Device'}`,
             `  • Viewport Matrix:   ${window.innerWidth}x${window.innerHeight} on ${screenRes}`,
             `  • Timezone Offset:   ${tz} (${new Date().toLocaleTimeString()})`,
             `  • Network Link:      ${conn}`,
             `  • User-Agent Node:   ${browser}`,
-            `  • Security State:    Sandboxed Safe Context (Strict-Transport-Security: Enabled)`
+            `  • Security State:    ${secLabel}`
           ].join('\n')
         });
         break;
@@ -255,7 +260,8 @@ export function DeveloperCliDrawer() {
         const projectLines = projs.slice(0, 6).map((p, i) => {
           const stack = Array.isArray(p.technologies) && p.technologies.length > 0 ? p.technologies : (Array.isArray(p.tags) ? p.tags : []);
           const tagsStr = stack.slice(0, 3).join(', ');
-          return `  [${i + 1}] ${p.title.padEnd(28)} | ${tagsStr.padEnd(30)} | ${p.liveDemoUrl || p.liveUrl || p.githubUrl || 'Internal'}`;
+          const titleStr = String(p.title || 'Untitled').padEnd(28);
+          return `  [${i + 1}] ${titleStr} | ${tagsStr.padEnd(30)} | ${p.liveDemoUrl || p.githubUrl || 'Internal'}`;
         });
 
         addLog({

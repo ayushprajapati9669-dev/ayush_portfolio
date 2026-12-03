@@ -5,9 +5,9 @@ const { getEnvConfig } = require('../src/config/env');
 const {
   Project,
   Certificate,
-  Message
-} = require('../src/models/mongoModels');
-const PortfolioState = require('../src/models/PortfolioState');
+  Message,
+  PortfolioState
+} = require('../src/models');
 
 let mongoose = null;
 try {

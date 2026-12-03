@@ -36,14 +36,28 @@ function loadDotEnvFile() {
 loadDotEnvFile();
 
 function getEnvConfig() {
+  const nodeEnv = process.env.NODE_ENV || 'development';
+  const rawSessionSecret = (process.env.SESSION_SECRET || process.env.JWT_SECRET || '').trim();
+  const hasExplicitCookieSecure = process.env.COOKIE_SECURE !== undefined && process.env.COOKIE_SECURE !== '';
+  const cookieSecure = hasExplicitCookieSecure
+    ? process.env.COOKIE_SECURE.toLowerCase() === 'true'
+    : nodeEnv === 'production';
+  const hasExplicitTrustProxy = process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY !== '';
+  const trustProxy = hasExplicitTrustProxy
+    ? process.env.TRUST_PROXY.toLowerCase() === 'true'
+    : nodeEnv === 'production';
+
   return {
-    nodeEnv: process.env.NODE_ENV || 'development',
-    port: parseInt(process.env.PORT || '6000', 10),
+    nodeEnv,
+    port: parseInt(process.env.PORT || '5000', 10),
     clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5174',
     mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ayush_portfolio',
     allowFileFallback: (process.env.ALLOW_FILE_DB_FALLBACK || 'true').toLowerCase() === 'true',
-    sessionSecret: process.env.SESSION_SECRET || process.env.JWT_SECRET || crypto.createHash('sha256').update(process.cwd() + '-argon-dev-secret').digest('hex'),
-    cookieSecure: (process.env.COOKIE_SECURE || 'false').toLowerCase() === 'true',
+    sessionSecretExplicit: rawSessionSecret.length >= 16,
+    sessionSecret: rawSessionSecret || crypto.randomBytes(32).toString('hex'),
+    adminRecoveryKey: (process.env.ADMIN_RECOVERY_KEY || '').trim(),
+    trustProxy,
+    cookieSecure,
     cookieSameSite: process.env.COOKIE_SAMESITE || 'Strict',
     sessionTtlMs: parseInt(process.env.SESSION_TTL_HOURS || '12', 10) * 3600 * 1000,
     loginWindowMs: parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || '900000', 10),
@@ -54,8 +68,8 @@ function getEnvConfig() {
     cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
     cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',
-    adminEmail: process.env.ADMIN_EMAIL || 'ayushprajapati9669@gmail.com',
-    adminPhone: process.env.ADMIN_PHONE || '9669802554',
+    adminEmail: process.env.ADMIN_EMAIL || '',
+    adminPhone: process.env.ADMIN_PHONE || '',
     dataDir: process.env.DATA_DIR || path.join(__dirname, '../../data'),
     uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads'),
     geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),

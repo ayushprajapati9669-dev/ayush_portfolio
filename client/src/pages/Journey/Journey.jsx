@@ -95,34 +95,9 @@ export function JourneyPage() {
     }
   }, [refreshFromBackend]);
 
-  // Default / Baseline Milestones matching Portfolio Data
-  const defaultMilestones = [
-    {
-      phase: 'Full-Stack Engineering',
-      yearBadge: 'Year 3',
-      title: 'MERN Stack & Deployed Applications',
-      description:
-        'Building full-stack MERN applications including a live Airbnb Clone on Render, an AI Agentic Workspace, and a Stock Trading simulation platform.'
-    },
-    {
-      phase: 'Foundation',
-      yearBadge: 'Year 1-2',
-      title: 'Core Programming & CS Fundamentals',
-      description:
-        'Strong foundation in C, Java, Python, Data Structures & Algorithms, OOP, MySQL, and modern web development.'
-    },
-    {
-      phase: 'Current Focus',
-      yearBadge: 'Present',
-      title: 'Algorithmic Problem-Solving & AI Integration',
-      description:
-        'Active problem solving on LeetCode (@ayush7162) and practical AI/LLM API integrations.'
-    }
-  ];
-
-  // Map CMS learningJourney or fallback to defaultMilestones
+  // Map CMS learningJourney strictly from live portfolio data (never resurrect deleted milestones)
   const milestones =
-    p.learningJourney && Array.isArray(p.learningJourney) && p.learningJourney.length > 0
+    p.learningJourney && Array.isArray(p.learningJourney)
       ? p.learningJourney
           .filter((m) => m && m.published !== false)
           .map((m, idx) => ({
@@ -161,7 +136,7 @@ export function JourneyPage() {
               ? m.skills
               : []
           }))
-      : defaultMilestones;
+      : [];
 
   // All verified milestones and achievements are rendered in the comprehensive timeline
   const timelineMilestones = useMemo(() => {

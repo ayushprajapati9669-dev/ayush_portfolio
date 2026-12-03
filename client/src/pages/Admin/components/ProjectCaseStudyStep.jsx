@@ -41,15 +41,6 @@ const CASE_STUDY_SECTIONS = [
 const MAX_GALLERY_IMAGES = 5;
 const MAX_METRICS = 10;
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => resolve(e.target?.result || '');
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 /**
  * Modular Step 5 editor inside the Admin Project Wizard.
  * Maps cleanly to all Case Study sections rendered on public `/projects/:slug`.
@@ -160,16 +151,10 @@ export function ProjectCaseStudyStep({
   };
 
   const uploadSingleProjectAsset = async (file, altSuffix) => {
-    try {
-      const uploaded = await uploadImageViaCloudinary(file, {
-        role: 'projects',
-        alt: `${form.title || 'Project'} ${altSuffix}`
-      });
-      if (uploaded) return uploaded;
-    } catch (_err) {
-      // Fall back cleanly to data URL if Cloudinary is unconfigured
-    }
-    return readFileAsDataUrl(file);
+    return await uploadImageViaCloudinary(file, {
+      role: 'projects',
+      alt: `${form.title || 'Project'} ${altSuffix}`
+    });
   };
 
   const handleDiagramUpload = async (file) => {

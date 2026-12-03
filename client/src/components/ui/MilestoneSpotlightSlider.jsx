@@ -50,34 +50,6 @@ function getTechIcon(name) {
   return TECH_ICONS[name] || DEFAULT_ICON;
 }
 
-// Fallback high-res gallery presets if a milestone only has 1 image or empty array
-const FALLBACK_GALLERY_POOLS = [
-  [
-    'https://images.unsplash.com/photo-1573164713988-8665fc963095?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1498050108023-c5249f4df085?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=1200&auto=format&fit=crop'
-  ],
-  [
-    'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1531482615713-2afd69097998?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?q=80&w=1200&auto=format&fit=crop'
-  ],
-  [
-    '/images/ayush-workshop-lead.jpg',
-    'https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1531482615713-2afd69097998?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?q=80&w=1200&auto=format&fit=crop'
-  ],
-  [
-    'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1559223607-a43c990c692c?q=80&w=1200&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=1200&auto=format&fit=crop'
-  ]
-];
-
 export function MilestoneSpotlightSlider({ milestones = [] }) {
   const navigate = useNavigate();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -126,28 +98,19 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
     const nonFeatured = published.filter((m) => !m.spotlight && !m.pinned && !Boolean(m.image));
     const candidates = featured.length > 0 ? [...featured, ...nonFeatured] : published;
 
-    return candidates.map((m, idx) => {
-      const fallbackPool = FALLBACK_GALLERY_POOLS[idx % FALLBACK_GALLERY_POOLS.length];
-      
-      // Determine 4 gallery images: prioritize user-uploaded / configured images
-      let rawImages = Array.isArray(m.images) && m.images.length > 0
+    return candidates.map((m) => {
+      // Determine gallery images strictly from CMS data (no external stock URL fallbacks)
+      let images = Array.isArray(m.images) && m.images.length > 0
         ? m.images.filter(Boolean)
         : [];
-      if (rawImages.length === 0 && m.image) {
-        rawImages = [m.image];
-      }
-
-      let images = [];
-      if (rawImages.length > 0) {
-        images = [...rawImages];
-      } else {
-        images = [...fallbackPool];
+      if (images.length === 0 && m.image) {
+        images = [m.image];
       }
 
       // High-res equivalents
       const hdImages = Array.isArray(m.hdImages) && m.hdImages.length > 0
         ? m.hdImages
-        : images.map((img) => (typeof img === 'string' && img.includes('w=1200') ? img.replace('w=1200', 'w=2500') : img));
+        : images;
 
       // Victory Badge: Only display if explicitly configured by the user
       const badgeText = (m.badgeText || '').trim();
@@ -460,39 +423,48 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
           {/* LEFT COLUMN */}
           <div className="left-col">
             {/* Main Image Stage with Hover Zoom */}
-            <div
-              className="image-wrapper group cursor-zoom-in"
-              onClick={() => openLightbox('main')}
-              title="Click to zoom Full HD Photo"
-            >
-              <img
-                src={currentSlide.images[currentImageIndex]}
-                alt={currentSlide.title}
-                loading="lazy"
-                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              />
-
-              {/* Gold Victory Badge (Top Left) - Only if explicitly set */}
-              {currentSlide.badgeText && (
-                <div className="gold-badge">
-                  <i className={currentSlide.badgeIcon} />
-                  <span>{currentSlide.badgeText}</span>
-                </div>
-              )}
-
-              {/* HD Zoom Floating Pill Button (Bottom Right) */}
+            {currentSlide.images && currentSlide.images.length > 0 ? (
               <div
-                className="hd-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openLightbox('main');
-                }}
-                title="Click to Zoom Full HD Photo"
+                className="image-wrapper group cursor-zoom-in"
+                onClick={() => openLightbox('main')}
+                title="Click to zoom Full HD Photo"
               >
-                <i className="fa-solid fa-magnifying-glass-plus" />
-                <span>Zoom</span>
+                <img
+                  src={currentSlide.images[currentImageIndex] || currentSlide.images[0]}
+                  alt={currentSlide.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+
+                {/* Gold Victory Badge (Top Left) - Only if explicitly set */}
+                {currentSlide.badgeText && (
+                  <div className="gold-badge">
+                    <i className={currentSlide.badgeIcon} />
+                    <span>{currentSlide.badgeText}</span>
+                  </div>
+                )}
+
+                {/* HD Zoom Floating Pill Button (Bottom Right) */}
+                <div
+                  className="hd-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openLightbox('main');
+                  }}
+                  title="Click to Zoom Full HD Photo"
+                >
+                  <i className="fa-solid fa-magnifying-glass-plus" />
+                  <span>Zoom</span>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="image-wrapper flex flex-col items-center justify-center bg-gradient-to-br from-[#0f1624] to-[#080b12] text-amber-300/70 p-8 text-center">
+                <i className={`${currentSlide.icon || 'fa-solid fa-flag-checkered'} text-4xl mb-3`} />
+                <span className="font-mono text-xs uppercase tracking-widest text-slate-400">
+                  {currentSlide.metaLabel || 'Engineering Milestone'}
+                </span>
+              </div>
+            )}
 
             {/* Interactive Thumbnails Row - Only if multiple images exist */}
             {currentSlide.images && currentSlide.images.length > 1 && (

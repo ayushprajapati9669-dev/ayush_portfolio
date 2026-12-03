@@ -36,7 +36,7 @@ import { useScrollAnimation } from '../../hooks/useScrollAnimation';
 
 export function AdminPage() {
   const { appState, updateAppState, refreshFromBackend, showToast, openConfirmModal } = usePortfolio();
-  const { session, loginAdmin, logoutAdmin, resetAdminPassword, recoverAdminPassword, checkCurrentPassword } = useAuth();
+  const { session, loginAdmin, logoutAdmin, resetAdminPassword, recoverAdminPassword } = useAuth();
 
   // Ensure Admin CMS hydrates authoritative state (drafts, messages, settings, uiLabels) whenever signed in
   useEffect(() => {
@@ -219,16 +219,15 @@ export function AdminPage() {
       handleSelectTab('milestones');
     };
     const handleAdminLogoutEvent = () => {
-      openConfirmModal({
-        title: 'Sign Out Administrator',
-        message: 'Are you sure you want to end your administrative session?',
-        confirmText: 'Sign Out',
-        isDestructive: true,
-        onConfirm: () => {
+      openConfirmModal(
+        'Sign Out Administrator',
+        'Are you sure you want to end your administrative session?',
+        () => {
           logoutAdmin();
           showToast('Signed out of Admin CMS', 'fa-right-from-bracket');
-        }
-      });
+        },
+        'Sign Out'
+      );
     };
 
     window.addEventListener('ams-select-tab', handleSelectTabEvent);
@@ -476,7 +475,6 @@ export function AdminPage() {
 
             {activeTab === 'security' && (
               <AdminSecurity
-                checkCurrentPassword={checkCurrentPassword}
                 resetAdminPassword={resetAdminPassword}
                 showToast={showToast}
               />

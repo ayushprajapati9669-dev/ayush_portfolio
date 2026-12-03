@@ -1,4 +1,5 @@
 import React from 'react';
+import { STORAGE_KEY } from '../../services/defaultPortfolioState';
 
 /**
  * High-reliability React Error Boundary for production.
@@ -34,7 +35,7 @@ export class ErrorBoundary extends React.Component {
 
   handleResetState = () => {
     try {
-      localStorage.removeItem('argon_portfolio_client_state_v4');
+      localStorage.removeItem(STORAGE_KEY);
       window.location.href = '/';
     } catch (_err) {
       window.location.reload();
@@ -63,7 +64,7 @@ export class ErrorBoundary extends React.Component {
               </p>
             </div>
 
-            {process.env.NODE_ENV !== 'production' && this.state.error && (
+            {import.meta.env?.DEV && this.state.error && (
               <div className="p-3 rounded-xl bg-black/60 border border-white/10 text-left font-mono text-[10px] text-rose-300 max-h-28 overflow-y-auto">
                 {this.state.error.toString()}
               </div>

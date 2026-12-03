@@ -99,6 +99,6 @@ export function validateCertificateForm({ title, issuer, issueDate, imageUrl, ca
 }
 
 export function validatePasswordStrength(password) {
-  const strongRegex = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/;
+  const strongRegex = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{10,}$/;
   return strongRegex.test(String(password || ''));
 }

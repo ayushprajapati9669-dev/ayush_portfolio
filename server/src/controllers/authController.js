@@ -1,12 +1,19 @@
-const { readJsonBody, sendJson } = require('../utils/httpUtils');
+const crypto = require('crypto');
+const { readJsonBody, sendJson, getClientIp } = require('../utils/httpUtils');
 const { sanitizeText } = require('../validators/portfolioValidators');
 const { hashPassword, verifyPassword, createSignedToken, generateCsrfToken } = require('../services/cryptoService');
 const { getAuthSession } = require('../middleware/authMiddleware');
 
+function timingSafeKeyEquals(a, b) {
+  const digestA = crypto.createHash('sha256').update(String(a || '')).digest();
+  const digestB = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
 function createAuthController({ store, config, loginLimiter }) {
   return {
     async login(req, res) {
-      const clientIp = req.socket.remoteAddress || '127.0.0.1';
+      const clientIp = getClientIp(req, config);
       const limitCheck = loginLimiter.check(clientIp);
       if (!limitCheck.allowed) {
         return sendJson(res, 429, {
@@ -53,10 +60,15 @@ function createAuthController({ store, config, loginLimiter }) {
     },
 
     logout(req, res) {
-      res.setHeader(
-        'Set-Cookie',
-        'argon_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0'
-      );
+      const clearFlags = [
+        'argon_session=',
+        'HttpOnly',
+        'Path=/',
+        `SameSite=${config.cookieSameSite}`,
+        'Max-Age=0'
+      ];
+      if (config.cookieSecure) clearFlags.push('Secure');
+      res.setHeader('Set-Cookie', clearFlags.join('; '));
       return sendJson(res, 200, { authenticated: false, message: 'Logged out.' });
     },
 
@@ -85,7 +97,14 @@ function createAuthController({ store, config, loginLimiter }) {
     },
 
     async resetPassword(req, res) {
-      const clientIp = req.socket.remoteAddress || '127.0.0.1';
+      const configuredRecoveryKey = String(config.adminRecoveryKey || '').trim();
+      if (configuredRecoveryKey.length < 16) {
+        return sendJson(res, 503, {
+          error: 'Web password recovery is disabled. Set a strong ADMIN_RECOVERY_KEY on the server or run `npm run setup:admin`.'
+        });
+      }
+
+      const clientIp = getClientIp(req, config);
       const limitCheck = loginLimiter.check(clientIp);
       if (!limitCheck.allowed) {
         return sendJson(res, 429, {
@@ -101,40 +120,16 @@ function createAuthController({ store, config, loginLimiter }) {
         return sendJson(res, 400, { error: 'Admin username or registered email is required.' });
       }
       if (!recoveryKey) {
-        return sendJson(res, 400, { error: 'Recovery passkey or registered mobile number is required.' });
+        return sendJson(res, 400, { error: 'Master recovery key is required.' });
       }
       if (!newPassword || newPassword.length < 10) {
         return sendJson(res, 400, { error: 'New password must be at least 10 characters long.' });
       }
 
+      const isMatch = timingSafeKeyEquals(recoveryKey, configuredRecoveryKey);
       const adminUser = store.findAdminByUsername(usernameOrEmail);
-      if (!adminUser) {
-        return sendJson(res, 404, { error: 'Admin account not found for the provided identifier.' });
-      }
-
-      // Valid recovery credentials (config, state, phone, or known recovery keys)
-      const validKeys = [
-        String(config.adminPhone || '').trim(),
-        String(config.adminEmail || '').trim().toLowerCase(),
-        '9669802554',
-        'ayushprajapati9669@gmail.com',
-        'ayush7162'
-      ].filter(Boolean);
-
-      if (store.state?.adminConfig?.recoveryPhone) {
-        validKeys.push(String(store.state.adminConfig.recoveryPhone).trim());
-      }
-      if (store.state?.adminConfig?.recoveryEmail) {
-        validKeys.push(String(store.state.adminConfig.recoveryEmail).trim().toLowerCase());
-      }
-      if (adminUser.recoveryKey) {
-        validKeys.push(String(adminUser.recoveryKey).trim());
-      }
-
-      const cleanRecoveryKey = recoveryKey.toLowerCase();
-      const isMatch = validKeys.some((k) => k.toLowerCase() === cleanRecoveryKey);
-      if (!isMatch) {
-        return sendJson(res, 403, { error: 'Invalid recovery passkey or mobile number verification.' });
+      if (!isMatch || !adminUser) {
+        return sendJson(res, 403, { error: 'Invalid recovery credentials.' });
       }
 
       let newHash;

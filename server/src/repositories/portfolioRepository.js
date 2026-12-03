@@ -8,7 +8,9 @@ const {
   LEGACY_HOME_INTRO_HEADING,
   DEFAULT_SKILLS_HEADING,
   LEGACY_SKILLS_HEADING,
-  sanitizeUiLabelsPatch
+  sanitizeUiLabelsPatch,
+  validateSettingsPatch,
+  validateProjectInput
 } = require('../validators/portfolioValidators');
 
 function stripObsoleteProfileFields(profile) {
@@ -76,6 +78,7 @@ class PortfolioDataStore {
     this.dataFilePath = dataFilePath;
     this.uploadsDir = uploadsDir || path.resolve(path.dirname(dataFilePath), '../uploads');
     this.mode = 'json-document-store';
+    this._lastMongoPromise = Promise.resolve();
     this._ensureLoaded();
   }
 
@@ -165,40 +168,6 @@ class PortfolioDataStore {
             mutated = true;
           }
         }
-        // Ensure Workshop flagship milestone is present in learningJourney
-        if (this.state.profile && Array.isArray(this.state.profile.learningJourney)) {
-          const hasWorkshop = this.state.profile.learningJourney.some(m => m.id === 'm-workshop-mern-lead' || (m.title && m.title.includes('Workshop')));
-          if (!hasWorkshop) {
-            this.state.profile.learningJourney.unshift({
-              id: 'm-workshop-mern-lead',
-              title: '🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop',
-              desc: '<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>',
-              year: 'Year 3',
-              status: 'completed',
-              metaLabel: 'Workshop · Technical Leadership',
-              progress: 100,
-              rating: 5,
-              metric: '120+ Attendees · 2-Day Live Coding Lab & Project Deployment',
-              tags: [
-                'React JS',
-                'Node.js',
-                'MongoDB',
-                'Socket.io',
-                'Express.js',
-                'Tailwind CSS'
-              ],
-              icon: 'fa-chalkboard-user',
-              image: '/images/ayush-workshop-lead.jpg',
-              imageAlt: 'Ayush Prajapati delivering MERN Stack Workshop on stage in front of students',
-              link: 'https://github.com/ayushprajapati9669-dev',
-              published: true,
-              pinned: true,
-              views: 320,
-              createdAt: '2026-10-24T19:30:00.000Z'
-            });
-            mutated = true;
-          }
-        }
         if (this.state.settings && this.state.settings.mongodbUri) {
           delete this.state.settings.mongodbUri;
           mutated = true;
@@ -214,7 +183,7 @@ class PortfolioDataStore {
         }
         if (mutated) {
           this._persist();
-          console.log('[PortfolioDataStore] Auto-optimized portfolio.json: stripped heavy base64 strings and seeded Workshop milestone!');
+          console.log('[PortfolioDataStore] Auto-optimized portfolio.json: normalized legacy fields and media assets.');
         }
       } catch (_err) {
         this.state = JSON.parse(JSON.stringify(INITIAL_SEED_DATA));
@@ -228,7 +197,15 @@ class PortfolioDataStore {
     fs.writeFileSync(tmpFile, JSON.stringify(this.state, null, 2), 'utf8');
     fs.renameSync(tmpFile, this.dataFilePath);
     if (typeof this.onPersistMongo === 'function') {
-      this.onPersistMongo(this.state);
+      this._lastMongoPromise = Promise.resolve(this.onPersistMongo(this.state)).catch((err) => {
+        console.warn('[PortfolioDataStore] Async Mongo sync warning:', err.message);
+      });
+    }
+  }
+
+  async flushMongo() {
+    if (this._lastMongoPromise) {
+      await this._lastMongoPromise;
     }
   }
 
@@ -243,25 +220,7 @@ class PortfolioDataStore {
     const clean = String(username || '').trim().toLowerCase();
     if (!clean) return null;
     const users = Array.isArray(this.state.users) ? this.state.users : [];
-    const direct = users.find(u => u.username && u.username.toLowerCase() === clean);
-    if (direct) return direct;
-    const knownAdminAliases = [
-      'ayushprajapati9669@gmail.com',
-      'ayush',
-      'ayush prajapati',
-      'admin',
-      'ayush7162',
-      '9669802554'
-    ];
-    if (knownAdminAliases.includes(clean) && users.length > 0) {
-      return (
-        users.find(u => u.username && u.username.toLowerCase() === 'ayushprajapati9669@gmail.com') ||
-        users.find(u => u.username && u.username.toLowerCase() === 'ayush7162') ||
-        users.find(u => u.role === 'admin') ||
-        users[0]
-      );
-    }
-    return null;
+    return users.find(u => u.username && u.username.toLowerCase() === clean) || null;
   }
 
   hasAnyAdmin() {
@@ -904,11 +863,12 @@ class PortfolioDataStore {
     const prevContactPhone = this.state.settings?.contactPhone;
 
     if (payload.settings && typeof payload.settings === 'object') {
-      const cleanedSettings = { ...payload.settings };
-      delete cleanedSettings.mongodbUri;
-      if (cleanedSettings.showLeetCodeCard !== undefined) {
-        cleanedSettings.showLeetCodeCard = Boolean(cleanedSettings.showLeetCodeCard);
+      const check = validateSettingsPatch(payload.settings, this.state.settings || {});
+      if (!check.valid) {
+        throw Object.assign(new Error(check.error), { statusCode: 400 });
       }
+      const cleanedSettings = { ...check.data };
+      delete cleanedSettings.mongodbUri;
       stripObsoleteSettingsCopy(cleanedSettings);
       this.state.settings = { ...this.state.settings, ...cleanedSettings };
       stripObsoleteSettingsCopy(this.state.settings);
@@ -987,7 +947,15 @@ class PortfolioDataStore {
       }
     }
     if (Array.isArray(payload.projects)) {
-      this.state.projects = payload.projects.map((proj) => this._normalizeProjectMedia(proj));
+      const validatedProjects = payload.projects.map((proj) => {
+        if (!proj || typeof proj !== 'object') return proj;
+        const check = validateProjectInput(proj, true);
+        if (!check.valid) {
+          throw Object.assign(new Error(check.errors.join(' ')), { statusCode: 400 });
+        }
+        return { ...proj, ...check.data };
+      });
+      this.state.projects = validatedProjects.map((proj) => this._normalizeProjectMedia(proj));
     }
     if (Array.isArray(payload.skills)) {
       this.state.skills = payload.skills;

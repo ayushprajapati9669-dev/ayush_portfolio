@@ -193,7 +193,6 @@ export function ProjectsPage({ viewMode = 'projects' }) {
 
   return (
     <main className="projects-page min-h-[1400px]" ref={containerRef}>
-      <link rel="preload" as="image" href="/images/airbnb-clone-preview.webp" type="image/webp" fetchpriority="high" />
       <SEO
         title="Featured Projects & Live Software"
         description={`A collection of full-stack web applications, interactive dashboards, and AI-powered tools engineered and deployed by ${appState.profile?.displayName || appState.profile?.name || 'Ayush Prajapati'}.`}

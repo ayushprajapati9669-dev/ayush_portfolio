@@ -5,8 +5,19 @@ class MemoryRateLimiter {
     this.buckets = new Map();
   }
 
+  _pruneExpired(now = Date.now()) {
+    for (const [k, record] of this.buckets.entries()) {
+      if (!record || now > record.resetAt) {
+        this.buckets.delete(k);
+      }
+    }
+  }
+
   check(key) {
     const now = Date.now();
+    if (this.buckets.size > 500) {
+      this._pruneExpired(now);
+    }
     const record = this.buckets.get(key);
     if (!record || now > record.resetAt) {
       const fresh = { count: 1, resetAt: now + this.windowMs };

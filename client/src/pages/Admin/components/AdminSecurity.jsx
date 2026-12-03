@@ -4,7 +4,6 @@ import { playTick } from '../../../utils/audio';
 import { FormErrorMessage } from './common/FormErrorMessage';
 
 export function AdminSecurity({
-  checkCurrentPassword,
   resetAdminPassword,
   showToast
 }) {
@@ -22,17 +21,12 @@ export function AdminSecurity({
 
     if (!form.curPass) {
       errs.curPass = 'Current password is required.';
-    } else {
-      const ok = await checkCurrentPassword(form.curPass);
-      if (!ok) {
-        errs.curPass = 'Current password is incorrect.';
-      }
     }
 
     if (!form.newPass) {
       errs.newPass = 'New password is required.';
     } else if (!validatePasswordStrength(form.newPass)) {
-      errs.newPass = 'Must be at least 8 characters with 1 uppercase letter, 1 number, and 1 special symbol (e.g. @).';
+      errs.newPass = 'Must be at least 10 characters with 1 uppercase letter, 1 number, and 1 special symbol (e.g. @).';
     }
 
     if (!form.confirmPass) {
@@ -52,7 +46,8 @@ export function AdminSecurity({
     setIsUpdating(false);
 
     if (!result?.ok) {
-      setErrors({ curPass: result?.error || 'Password could not be updated.' });
+      const msg = result?.error || 'Password could not be updated.';
+      setErrors(/current password/i.test(msg) ? { curPass: msg } : { banner: msg });
       return;
     }
 
@@ -81,6 +76,11 @@ export function AdminSecurity({
       <div className="glass-card-admin p-6 sm:p-8 space-y-5 max-w-2xl">
 
         <form onSubmit={handleUpdate} noValidate className="space-y-4">
+          {errors.banner && (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300 font-medium">
+              {errors.banner}
+            </div>
+          )}
           <div>
             <label className="block font-mono text-xs text-slate-400 mb-1">
               Current Password *

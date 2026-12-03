@@ -298,14 +298,14 @@ export function AskAyushAiWidget() {
                           📁 {m.relatedProject.title}
                         </span>
                         <Link
-                          to="/projects"
+                          to={m.relatedProject.slug ? `/projects/${encodeURIComponent(m.relatedProject.slug)}` : '/projects'}
                           onClick={() => {
                             playTick('click');
                             setIsOpen(false);
                           }}
                           className="text-white hover:text-yellow-300 underline underline-offset-2 shrink-0 ml-2"
                         >
-                          View Projects →
+                          {m.relatedProject.slug ? 'View Case Study →' : 'View Projects →'}
                         </Link>
                       </div>
                     )}

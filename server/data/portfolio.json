@@ -218,7 +218,7 @@
       "instagram": "https://www.instagram.com/ayush7162/"
     },
     "supportingHeadline": "From blank screen to live product.",
-    "updatedAt": "2026-12-03T12:41:32.993Z",
+    "updatedAt": "2026-12-03T18:11:12.108Z",
     "academicProjects": [
       {
         "title": "Stock Trading Platform",
@@ -285,6 +285,69 @@
   },
   "projects": [
     {
+      "id": "proj-ai-chat-assistant",
+      "title": "AI Chat Assistant",
+      "slug": "ai-chat-assistant",
+      "category": "AI & Machine Learning",
+      "shortDescription": "Conversational AI assistant built with React, Node.js, Express, and Google Gemini API, with persistent chat thread and message management in MongoDB.",
+      "problemContext": "",
+      "approachArchitecture": "",
+      "implementedFeatures": [],
+      "lessonsLearned": "",
+      "disclaimer": "",
+      "technologies": [
+        "React JS",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Gemini API"
+      ],
+      "thumbnailType": "image",
+      "thumbnailUrl": "/images/ai-chat-preview.webp",
+      "galleryImages": [],
+      "githubUrl": "https://github.com/ayushprajapati9669-dev",
+      "liveDemoUrl": "",
+      "featured": true,
+      "status": "published",
+      "displayOrder": 3,
+      "createdAt": "2026-10-31T08:13:37.247Z",
+      "updatedAt": "2026-12-03T18:11:11.982Z",
+      "caseStudy": null
+    },
+    {
+      "id": "proj-stock-trading-sim",
+      "title": "Stock Trading Simulation Platform",
+      "slug": "stock-trading-platform",
+      "category": "Full-Stack Web App",
+      "shortDescription": "Full-stack trading application featuring portfolio holdings, positions, real-time funds calculation, and Buy/Sell execution with Market and Limit orders.",
+      "problemContext": "Simulates financial trading environment with accurate balance updates, order validation, and position tracking.",
+      "approachArchitecture": "FinTech dashboard with modular holdings, positions, and order book execution with transactional MongoDB updates.",
+      "implementedFeatures": [
+        "Market & Limit Order Execution",
+        "Holdings & Positions Calculation",
+        "Available Funds & Margin Validation",
+        "Interactive Data Tables & Portfolio Summary"
+      ],
+      "lessonsLearned": "Financial data precision, transactional integrity, and state consistency across order life cycles.",
+      "disclaimer": "",
+      "technologies": [
+        "React JS",
+        "Node.js",
+        "Express.js",
+        "MongoDB"
+      ],
+      "thumbnailType": "image",
+      "thumbnailUrl": "/images/ai-chat-preview.webp",
+      "galleryImages": [],
+      "githubUrl": "https://github.com/ayushprajapati9669-dev",
+      "liveDemoUrl": "",
+      "featured": true,
+      "status": "published",
+      "displayOrder": 4,
+      "createdAt": "2026-10-31T08:13:37.348Z",
+      "updatedAt": "2026-12-03T18:11:11.982Z"
+    },
+    {
       "id": "proj-airbnb-clone",
       "title": "Full-Stack Airbnb Clone",
       "slug": "full-stack-airbnb-clone",
@@ -317,7 +380,7 @@
       "status": "published",
       "displayOrder": 1,
       "createdAt": "2026-10-31T08:13:37.186Z",
-      "updatedAt": "2026-12-03T12:41:32.696Z",
+      "updatedAt": "2026-12-03T18:11:11.982Z",
       "caseStudy": {
         "problem": "Designed to solve end-to-end property discovery, booking workflow, and user review management with a responsive interface.",
         "approach": "Decoupled MERN stack with RESTful API endpoints, JWT-based user authentication, and Cloudinary storage pipeline for listing images.",
@@ -363,7 +426,7 @@
       "thumbnailType": "image",
       "thumbnailUrl": "/images/ai-agentic-preview.webp",
       "title": "AI Agentic Workspace",
-      "updatedAt": "2026-12-03T12:41:32.696Z",
+      "updatedAt": "2026-12-03T18:11:11.982Z",
       "caseStudy": {
         "problem": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
         "approach": "Modular agent architecture executing multi-step reasoning tasks with contextual tool execution.",
@@ -377,69 +440,6 @@
           "metrics": []
         }
       }
-    },
-    {
-      "id": "proj-ai-chat-assistant",
-      "title": "AI Chat Assistant",
-      "slug": "ai-chat-assistant",
-      "category": "AI & Machine Learning",
-      "shortDescription": "Conversational AI assistant built with React, Node.js, Express, and Google Gemini API, with persistent chat thread and message management in MongoDB.",
-      "problemContext": "",
-      "approachArchitecture": "",
-      "implementedFeatures": [],
-      "lessonsLearned": "",
-      "disclaimer": "",
-      "technologies": [
-        "React JS",
-        "Node.js",
-        "Express.js",
-        "MongoDB",
-        "Gemini API"
-      ],
-      "thumbnailType": "image",
-      "thumbnailUrl": "/images/ai-chat-preview.webp",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "liveDemoUrl": "",
-      "featured": true,
-      "status": "published",
-      "displayOrder": 3,
-      "createdAt": "2026-10-31T08:13:37.247Z",
-      "updatedAt": "2026-12-03T12:41:32.696Z",
-      "caseStudy": null
-    },
-    {
-      "id": "proj-stock-trading-sim",
-      "title": "Stock Trading Simulation Platform",
-      "slug": "stock-trading-platform",
-      "category": "Full-Stack Web App",
-      "shortDescription": "Full-stack trading application featuring portfolio holdings, positions, real-time funds calculation, and Buy/Sell execution with Market and Limit orders.",
-      "problemContext": "Simulates financial trading environment with accurate balance updates, order validation, and position tracking.",
-      "approachArchitecture": "FinTech dashboard with modular holdings, positions, and order book execution with transactional MongoDB updates.",
-      "implementedFeatures": [
-        "Market & Limit Order Execution",
-        "Holdings & Positions Calculation",
-        "Available Funds & Margin Validation",
-        "Interactive Data Tables & Portfolio Summary"
-      ],
-      "lessonsLearned": "Financial data precision, transactional integrity, and state consistency across order life cycles.",
-      "disclaimer": "",
-      "technologies": [
-        "React JS",
-        "Node.js",
-        "Express.js",
-        "MongoDB"
-      ],
-      "thumbnailType": "image",
-      "thumbnailUrl": "/images/ai-chat-preview.webp",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "liveDemoUrl": "",
-      "featured": true,
-      "status": "published",
-      "displayOrder": 4,
-      "createdAt": "2026-10-31T08:13:37.348Z",
-      "updatedAt": "2026-12-03T12:41:32.696Z"
     }
   ],
   "skills": [
@@ -492,7 +492,7 @@
         }
       ],
       "tabIcon": "languages",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Languages",
       "color": "#00D4FF"
     },
@@ -561,7 +561,7 @@
         }
       ],
       "tabIcon": "frontend",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Frontend",
       "color": "#3B82F6"
     },
@@ -598,7 +598,7 @@
         }
       ],
       "tabIcon": "backend",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Backend",
       "color": "#A855F7"
     },
@@ -627,7 +627,7 @@
         }
       ],
       "tabIcon": "databases",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Databases",
       "color": "#10B981"
     },
@@ -680,7 +680,7 @@
         }
       ],
       "tabIcon": "tools",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Tools & Workflow",
       "color": "#F59E0B"
     },
@@ -701,7 +701,7 @@
         }
       ],
       "tabIcon": "dsa",
-      "updatedAt": "2026-12-03T12:41:32.701Z",
+      "updatedAt": "2026-12-03T18:11:11.998Z",
       "categoryName": "Problem Solving",
       "color": "#EC4899"
     }
@@ -723,7 +723,7 @@
       "status": "verified",
       "published": true,
       "displayOrder": 1,
-      "updatedAt": "2026-12-03T12:41:32.700Z",
+      "updatedAt": "2026-12-03T18:11:11.997Z",
       "category": "Full Stack Development",
       "year": "2024"
     }
@@ -778,7 +778,7 @@
       "name": "Rohit Prajapati",
       "status": "read",
       "subject": "hiring",
-      "updatedAt": "2026-12-03T12:41:32.703Z"
+      "updatedAt": "2026-12-03T18:11:12.003Z"
     }
   ],
   "settings": {
@@ -803,7 +803,7 @@
     "particlesEnabled": true,
     "showLeetCodeCard": false,
     "robotsIndex": "index, follow",
-    "updatedAt": "2026-12-03T13:06:31.375Z",
+    "updatedAt": "2026-12-03T18:11:12.244Z",
     "fontHeading": "'Plus Jakarta Sans', sans-serif",
     "fontBody": "'Plus Jakarta Sans', sans-serif",
     "seoKeywords": "Ayush Prajapati, Full-Stack Developer, MERN Stack, React.js, Node.js, SISTec Bhopal, Software Engineer, Portfolio",
@@ -823,10 +823,10 @@
       "username": "ayushprajapati9669@gmail.com",
       "createdAt": "2026-10-31T08:52:17.811Z",
       "id": "usr-1d2682326313",
-      "lastLoginAt": "2026-12-03T07:01:38.846Z",
-      "passwordHash": "scrypt$16384$8$1$39d14b33c5ed2263252506d774c08e80$15924c28cbff1e48a4a7176f2c4f4dd2816921b751165ad198ce21d836b6aedcae98bcfdb9cc529ea850da4799b11e13e74daba72d8570de5e40a95f0c38326b",
+      "lastLoginAt": "2026-12-03T18:13:26.840Z",
+      "passwordHash": "scrypt$16384$8$1$23374f6cf2674f51aecf099c9f946927$40ba49540b0cd3987d2fef453e84d7364b776468dfcc3bef9da649a1b60cb6e39182540a315742ca79dc629ed428af4fc91871128b6b63fa445b3d6de2b7edee",
       "role": "admin",
-      "updatedAt": "2026-12-03T12:41:32.912Z"
+      "updatedAt": "2026-12-03T18:13:19.174Z"
     },
     {
       "username": "ayush",
@@ -835,7 +835,7 @@
       "lastLoginAt": "2026-12-03T13:06:03.064Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T12:41:32.912Z"
+      "updatedAt": "2026-12-03T18:11:12.070Z"
     },
     {
       "username": "admin",
@@ -844,7 +844,7 @@
       "lastLoginAt": "2026-11-15T04:40:09.843Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T12:41:32.912Z"
+      "updatedAt": "2026-12-03T18:11:12.070Z"
     },
     {
       "username": "Ayush7162",
@@ -853,7 +853,7 @@
       "lastLoginAt": null,
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T12:41:32.912Z"
+      "updatedAt": "2026-12-03T18:11:12.070Z"
     }
   ],
   "resumes": [
@@ -866,7 +866,7 @@
       "isActive": true,
       "sizeBytes": 0,
       "title": "Ayush Prajapati - Official Resume",
-      "updatedAt": "2026-12-03T12:41:32.703Z",
+      "updatedAt": "2026-12-03T18:11:12.001Z",
       "uploadedAt": "2026-12-03T13:05:28.855Z",
       "versionLabel": "Primary Resume"
     }

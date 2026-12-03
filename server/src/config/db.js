@@ -23,6 +23,9 @@ try {
 
 async function bulkSyncCollection(Model, items, idKey = 'id') {
   if (!Model || !Array.isArray(items)) return;
+  const currentIds = items.map(i => i[idKey]).filter(Boolean);
+  // Delete removed records BEFORE upserts so unique indexes (like slug) are freed first
+  await Model.deleteMany({ [idKey]: { $nin: currentIds } });
   if (items.length > 0) {
     const ops = items.map(item => {
       const copy = { ...item };
@@ -38,8 +41,6 @@ async function bulkSyncCollection(Model, items, idKey = 'id') {
     });
     await Model.bulkWrite(ops, { ordered: false });
   }
-  const currentIds = items.map(i => i[idKey]).filter(Boolean);
-  await Model.deleteMany({ [idKey]: { $nin: currentIds } });
 }
 
 /**
@@ -297,40 +298,6 @@ async function connectMongoDB(mongoUri, store) {
             needSync = true;
           }
         }
-        // Ensure Workshop milestone is present in profile.learningJourney
-        if (store.state.profile && Array.isArray(store.state.profile.learningJourney)) {
-          const hasWorkshop = store.state.profile.learningJourney.some(m => m.id === 'm-workshop-mern-lead' || (m.title && m.title.includes('Workshop')));
-          if (!hasWorkshop) {
-            store.state.profile.learningJourney.unshift({
-              id: 'm-workshop-mern-lead',
-              title: '🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop',
-              desc: '<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>',
-              year: 'Year 3',
-              status: 'completed',
-              metaLabel: 'Workshop · Technical Leadership',
-              progress: 100,
-              rating: 5,
-              metric: '120+ Attendees · 2-Day Live Coding Lab & Project Deployment',
-              tags: [
-                'React JS',
-                'Node.js',
-                'MongoDB',
-                'Socket.io',
-                'Express.js',
-                'Tailwind CSS'
-              ],
-              icon: 'fa-chalkboard-user',
-              image: '/images/ayush-workshop-lead.jpg',
-              imageAlt: 'Ayush Prajapati delivering MERN Stack Workshop on stage in front of students',
-              link: 'https://github.com/ayushprajapati9669-dev',
-              published: true,
-              pinned: true,
-              views: 320,
-              createdAt: '2026-10-24T19:30:00.000Z'
-            });
-            needSync = true;
-          }
-        }
         if (store.state.uiLabels && stripObsoleteUiLabels(store.state.uiLabels)) {
           needSync = true;
         }
@@ -341,13 +308,18 @@ async function connectMongoDB(mongoUri, store) {
           await syncStoreToMongoCollections(store.state);
         }
 
+        // Serialize Mongo persistence calls cleanly so overlapping mutations never race
+        let mongoSyncQueue = Promise.resolve();
+        store.onPersistMongo = (state) => {
+          const snapshot = state;
+          mongoSyncQueue = mongoSyncQueue
+            .catch(() => {})
+            .then(() => syncStoreToMongoCollections(snapshot));
+          return mongoSyncQueue;
+        };
+
         // Save loaded state locally
         store._persist();
-
-        // Register persistence hook: Writes to MongoDB whenever user creates/updates/deletes
-        store.onPersistMongo = async (state) => {
-          await syncStoreToMongoCollections(state);
-        };
       } catch (syncErr) {
         console.warn('[Argon Portfolio Server] [MongoDB] Initial load warning:', syncErr.message);
       }

@@ -11,3 +11,10 @@ server/uploads/*
 !server/uploads/portrait_transparent.png
 *.log
 .DS_Store
+lh-*.json
+lighthouse-*.json
+stress-*.png
+test-resize-*.png
+verified_*.png
+stress-test-report.json
+client/.tsupgrader/

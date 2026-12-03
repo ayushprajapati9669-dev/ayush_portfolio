@@ -73,7 +73,9 @@ function validateProjectInput(body, isPartial = false) {
   if (body.disclaimer !== undefined) data.disclaimer = sanitizeText(body.disclaimer, 1000);
   if (body.thumbnailType !== undefined) data.thumbnailType = sanitizeText(body.thumbnailType, 80);
   if (body.thumbnailUrl !== undefined) {
-    const url = sanitizeText(body.thumbnailUrl, 500);
+    const rawThumb = typeof body.thumbnailUrl === 'string' ? body.thumbnailUrl : '';
+    const maxLen = rawThumb.startsWith('data:image/') ? 2000000 : 500;
+    const url = sanitizeText(rawThumb, maxLen);
     if (!isValidUrlOrEmpty(url)) errors.push('Thumbnail URL must be a valid URL or /uploads/ path.');
     data.thumbnailUrl = url;
   }
@@ -317,6 +319,117 @@ function sanitizeUiLabelsPatch(rawLabels) {
   return clean;
 }
 
+function validateSettingsPatch(body = {}, current = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Settings payload must be an object.', data: null };
+  }
+
+  const HEX_COLOR_REGEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+  for (const field of ['accentColor', 'bgBase', 'bgSurface']) {
+    if (body[field] !== undefined && body[field] !== null && String(body[field]).trim() !== '') {
+      const val = String(body[field]).trim();
+      if (!HEX_COLOR_REGEX.test(val)) {
+        return {
+          valid: false,
+          error: `Invalid hex color for ${field}. Value must be in #RGB or #RRGGBB format (e.g. #dfb740).`,
+          data: null
+        };
+      }
+    }
+  }
+
+  if (body.canonicalUrl !== undefined && body.canonicalUrl !== null && String(body.canonicalUrl).trim() !== '') {
+    const urlVal = String(body.canonicalUrl).trim();
+    let valid = false;
+    try {
+      const parsed = new URL(urlVal);
+      valid = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (_e) {
+      valid = false;
+    }
+    if (!valid) {
+      return {
+        valid: false,
+        error: 'Canonical URL must be a valid HTTP or HTTPS URL (e.g. https://ayushprajapati.dev).',
+        data: null
+      };
+    }
+  }
+
+  if (body.ogImage !== undefined && body.ogImage !== null && String(body.ogImage).trim() !== '') {
+    const ogVal = String(body.ogImage).trim();
+    const isRelative = ogVal.startsWith('/') && !ogVal.startsWith('//');
+    let isHttp = false;
+    if (!isRelative) {
+      try {
+        const parsed = new URL(ogVal);
+        isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch (_e) {
+        isHttp = false;
+      }
+    }
+    if (!isRelative && !isHttp) {
+      return {
+        valid: false,
+        error: 'OpenGraph image must be a valid root-relative path (e.g. /og-image.png) or an HTTP/HTTPS URL.',
+        data: null
+      };
+    }
+  }
+
+  if (body.contactEmail !== undefined && body.contactEmail !== null && String(body.contactEmail).trim() !== '') {
+    const emailVal = String(body.contactEmail).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      return {
+        valid: false,
+        error: 'Please enter a valid email address for contactEmail.',
+        data: null
+      };
+    }
+  }
+
+  const data = {
+    siteTitle: body.siteTitle !== undefined ? sanitizeText(body.siteTitle, 140) : current.siteTitle,
+    siteName: body.siteName !== undefined ? sanitizeText(body.siteName, 80) : current.siteName,
+    contactEmail: body.contactEmail !== undefined ? sanitizeText(body.contactEmail, 120) : current.contactEmail,
+    contactPhone: body.contactPhone !== undefined ? sanitizeText(body.contactPhone, 50) : current.contactPhone,
+    contactNote: body.contactNote !== undefined ? sanitizeText(body.contactNote, 1000) : current.contactNote,
+    copyrightText: body.copyrightText !== undefined ? sanitizeText(body.copyrightText, 140) : current.copyrightText,
+    maintenanceMode: body.maintenanceMode !== undefined ? Boolean(body.maintenanceMode) : (current.maintenanceMode || false),
+
+    themeMode: body.themeMode !== undefined ? sanitizeText(body.themeMode, 30) : current.themeMode,
+    accentColor: body.accentColor !== undefined ? sanitizeText(body.accentColor, 30) : current.accentColor,
+    bgBase: body.bgBase !== undefined ? sanitizeText(body.bgBase, 30) : current.bgBase,
+    bgSurface: body.bgSurface !== undefined ? sanitizeText(body.bgSurface, 30) : current.bgSurface,
+    fontHeading: body.fontHeading !== undefined ? sanitizeText(body.fontHeading, 60) : current.fontHeading,
+    fontBody: body.fontBody !== undefined ? sanitizeText(body.fontBody, 60) : current.fontBody,
+    glowIntensity: body.glowIntensity !== undefined ? sanitizeText(body.glowIntensity, 30) : current.glowIntensity,
+    particlesEnabled: body.particlesEnabled !== undefined ? Boolean(body.particlesEnabled) : (current.particlesEnabled !== undefined ? current.particlesEnabled : true),
+    showLeetCodeCard: body.showLeetCodeCard !== undefined ? Boolean(body.showLeetCodeCard) : (current.showLeetCodeCard !== undefined ? current.showLeetCodeCard : true),
+
+    seoTitle: body.seoTitle !== undefined ? sanitizeText(body.seoTitle, 140) : current.seoTitle,
+    seoDescription: body.seoDescription !== undefined ? sanitizeText(body.seoDescription, 320) : current.seoDescription,
+    seoKeywords: body.seoKeywords !== undefined ? sanitizeText(body.seoKeywords, 300) : current.seoKeywords,
+    ogTitle: body.ogTitle !== undefined ? sanitizeText(body.ogTitle, 140) : current.ogTitle,
+    ogDescription: body.ogDescription !== undefined ? sanitizeText(body.ogDescription, 320) : current.ogDescription,
+    ogImage: body.ogImage !== undefined ? sanitizeText(body.ogImage, 500) : current.ogImage,
+    canonicalUrl: body.canonicalUrl !== undefined ? sanitizeText(body.canonicalUrl, 500) : current.canonicalUrl,
+    robotsIndex: body.robotsIndex !== undefined ? sanitizeText(body.robotsIndex, 50) : current.robotsIndex,
+    author: body.author !== undefined ? sanitizeText(body.author, 100) : current.author,
+
+    ...(body.adminWorkspace && typeof body.adminWorkspace === 'object'
+      ? {
+          adminWorkspace: {
+            ...(current.adminWorkspace || {}),
+            ...body.adminWorkspace
+          }
+        }
+      : {})
+  };
+
+  return { valid: true, error: null, data };
+}
+
 module.exports = {
   MAX_PARTICLE_SLIDES,
   DEFAULT_PARTICLE_SLIDES,
@@ -331,5 +444,6 @@ module.exports = {
   isValidUrlOrEmpty,
   validateContactInput,
   validateProjectInput,
-  validateMediaUpload
+  validateMediaUpload,
+  validateSettingsPatch
 };

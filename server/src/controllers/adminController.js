@@ -1,13 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { readJsonBody, sendJson } = require('../utils/httpUtils');
+const { readJsonBody, sendJson, safeDecodeURIComponent } = require('../utils/httpUtils');
 const {
   sanitizeText,
   isValidUrlOrEmpty,
   validateProjectInput,
   validateMediaUpload,
-  sanitizeParticleSlides
+  sanitizeParticleSlides,
+  validateSettingsPatch
 } = require('../validators/portfolioValidators');
 const { persistMediaUpload, uploadExistingFileToCloudinary } = require('../services/mediaService');
 const analyticsService = require('../services/analyticsService');
@@ -16,12 +17,14 @@ const { isGeminiConfigured, resolveGeminiConfig } = require('../services/geminiC
 
 function createAdminController({ store, config }) {
   async function flushMongoPersistence(context = 'mutation') {
-    if (typeof store.onPersistMongo === 'function') {
-      try {
+    try {
+      if (typeof store.flushMongo === 'function') {
+        await store.flushMongo();
+      } else if (typeof store.onPersistMongo === 'function') {
         await store.onPersistMongo(store.state);
-      } catch (err) {
-        console.warn(`[AdminController] Mongo persistence warning (${context}):`, err.message);
       }
+    } catch (err) {
+      console.warn(`[AdminController] Mongo persistence warning (${context}):`, err.message);
     }
   }
 
@@ -175,7 +178,7 @@ function createAdminController({ store, config }) {
     },
 
     previewProject(req, res, pathname) {
-      const idOrSlug = decodeURIComponent(pathname.replace('/api/admin/projects/preview/', ''));
+      const idOrSlug = safeDecodeURIComponent(pathname.replace('/api/admin/projects/preview/', ''));
       const proj = store.getProjectByIdOrSlugAdmin(idOrSlug);
       if (!proj) return sendJson(res, 404, { error: 'Project not found for preview.' });
       return sendJson(res, 200, { project: proj, previewMode: true });
@@ -193,7 +196,7 @@ function createAdminController({ store, config }) {
     },
 
     async updateProject(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/projects/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/projects/', ''));
       const body = await readJsonBody(req);
       const validation = validateProjectInput(body, true);
       if (!validation.valid) {
@@ -206,7 +209,7 @@ function createAdminController({ store, config }) {
     },
 
     async deleteProject(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/projects/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/projects/', ''));
       const deleted = store.deleteProject(id);
       if (!deleted) return sendJson(res, 404, { error: 'Project not found.' });
       await flushMongoPersistence('deleteProject');
@@ -242,7 +245,7 @@ function createAdminController({ store, config }) {
     },
 
     async deleteCertificate(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/certificates/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/certificates/', ''));
       const ok = store.deleteCertificate(id);
       if (!ok) return sendJson(res, 404, { error: 'Certificate not found.' });
       await flushMongoPersistence('deleteCertificate');
@@ -275,7 +278,7 @@ function createAdminController({ store, config }) {
     },
 
     async deleteSkillCategory(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/skills/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/skills/', ''));
       const ok = store.deleteSkillCategory(id);
       if (!ok) return sendJson(res, 404, { error: 'Skill category not found.' });
       await flushMongoPersistence('deleteSkillCategory');
@@ -314,11 +317,7 @@ function createAdminController({ store, config }) {
             isTemporaryStandIn: Boolean(body.isTemporaryStandIn)
           }
         });
-        if (typeof store.onPersistMongo === 'function') {
-          try {
-            await store.onPersistMongo(store.state);
-          } catch (_e) {}
-        }
+        await flushMongoPersistence('uploadMedia');
       }
       return sendJson(res, 201, {
         media: record,
@@ -335,7 +334,7 @@ function createAdminController({ store, config }) {
     },
 
     async updateMessageStatus(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/messages/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/messages/', ''));
       const body = await readJsonBody(req);
       const updated = store.updateMessageStatus(id, body?.status);
       if (!updated) return sendJson(res, 404, { error: 'Message not found.' });
@@ -344,7 +343,7 @@ function createAdminController({ store, config }) {
     },
 
     async deleteMessage(req, res, pathname) {
-      const id = decodeURIComponent(pathname.replace('/api/admin/messages/', ''));
+      const id = safeDecodeURIComponent(pathname.replace('/api/admin/messages/', ''));
       const ok = store.deleteMessage(id);
       if (!ok) return sendJson(res, 404, { error: 'Message not found.' });
       await flushMongoPersistence('deleteMessage');
@@ -358,110 +357,11 @@ function createAdminController({ store, config }) {
     async updateSettings(req, res) {
       const body = await readJsonBody(req);
       const current = store.getSettings() || {};
-
-      // 1. Server-side validation for color fields (#RGB or #RRGGBB)
-      const HEX_COLOR_REGEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-      const colorFields = ['accentColor', 'bgBase', 'bgSurface'];
-      for (const field of colorFields) {
-        if (body[field] !== undefined && body[field] !== null && String(body[field]).trim() !== '') {
-          const val = String(body[field]).trim();
-          if (!HEX_COLOR_REGEX.test(val)) {
-            return sendJson(res, 400, {
-              error: `Invalid hex color for ${field}. Value must be in #RGB or #RRGGBB format (e.g. #dfb740).`
-            });
-          }
-        }
+      const check = validateSettingsPatch(body || {}, current);
+      if (!check.valid) {
+        return sendJson(res, 400, { error: check.error });
       }
-
-      // 2. Server-side validation for canonicalUrl (valid HTTP/HTTPS or empty)
-      if (body.canonicalUrl !== undefined && body.canonicalUrl !== null && String(body.canonicalUrl).trim() !== '') {
-        const urlVal = String(body.canonicalUrl).trim();
-        let valid = false;
-        try {
-          const parsed = new URL(urlVal);
-          valid = parsed.protocol === 'http:' || parsed.protocol === 'https:';
-        } catch (_e) {
-          valid = false;
-        }
-        if (!valid) {
-          return sendJson(res, 400, {
-            error: 'Canonical URL must be a valid HTTP or HTTPS URL (e.g. https://ayushprajapati.dev).'
-          });
-        }
-      }
-
-      // 3. Server-side validation for ogImage (root-relative /path or HTTP/HTTPS URL, rejecting javascript:/data:)
-      if (body.ogImage !== undefined && body.ogImage !== null && String(body.ogImage).trim() !== '') {
-        const ogVal = String(body.ogImage).trim();
-        const isRelative = ogVal.startsWith('/') && !ogVal.startsWith('//');
-        let isHttp = false;
-        if (!isRelative) {
-          try {
-            const parsed = new URL(ogVal);
-            isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
-          } catch (_e) {
-            isHttp = false;
-          }
-        }
-        if (!isRelative && !isHttp) {
-          return sendJson(res, 400, {
-            error: 'OpenGraph image must be a valid root-relative path (e.g. /og-image.png) or an HTTP/HTTPS URL.'
-          });
-        }
-      }
-
-      // 4. Server-side validation for contactEmail (optional or valid format)
-      if (body.contactEmail !== undefined && body.contactEmail !== null && String(body.contactEmail).trim() !== '') {
-        const emailVal = String(body.contactEmail).trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-          return sendJson(res, 400, {
-            error: 'Please enter a valid email address for contactEmail.'
-          });
-        }
-      }
-
-      const updated = store.updateSettings({
-        // Site Settings
-        siteTitle: body.siteTitle !== undefined ? sanitizeText(body.siteTitle, 140) : current.siteTitle,
-        siteName: body.siteName !== undefined ? sanitizeText(body.siteName, 80) : current.siteName,
-        contactEmail: body.contactEmail !== undefined ? sanitizeText(body.contactEmail, 120) : current.contactEmail,
-        contactPhone: body.contactPhone !== undefined ? sanitizeText(body.contactPhone, 50) : current.contactPhone,
-        contactNote: body.contactNote !== undefined ? sanitizeText(body.contactNote, 1000) : current.contactNote,
-        copyrightText: body.copyrightText !== undefined ? sanitizeText(body.copyrightText, 140) : current.copyrightText,
-        maintenanceMode: body.maintenanceMode !== undefined ? Boolean(body.maintenanceMode) : (current.maintenanceMode || false),
-
-        // Appearance Settings
-        themeMode: body.themeMode !== undefined ? sanitizeText(body.themeMode, 30) : current.themeMode,
-        accentColor: body.accentColor !== undefined ? sanitizeText(body.accentColor, 30) : current.accentColor,
-        bgBase: body.bgBase !== undefined ? sanitizeText(body.bgBase, 30) : current.bgBase,
-        bgSurface: body.bgSurface !== undefined ? sanitizeText(body.bgSurface, 30) : current.bgSurface,
-        fontHeading: body.fontHeading !== undefined ? sanitizeText(body.fontHeading, 60) : current.fontHeading,
-        fontBody: body.fontBody !== undefined ? sanitizeText(body.fontBody, 60) : current.fontBody,
-        glowIntensity: body.glowIntensity !== undefined ? sanitizeText(body.glowIntensity, 30) : current.glowIntensity,
-        particlesEnabled: body.particlesEnabled !== undefined ? Boolean(body.particlesEnabled) : (current.particlesEnabled !== undefined ? current.particlesEnabled : true),
-        showLeetCodeCard: body.showLeetCodeCard !== undefined ? Boolean(body.showLeetCodeCard) : (current.showLeetCodeCard !== undefined ? current.showLeetCodeCard : true),
-
-        // SEO Settings
-        seoTitle: body.seoTitle !== undefined ? sanitizeText(body.seoTitle, 140) : current.seoTitle,
-        seoDescription: body.seoDescription !== undefined ? sanitizeText(body.seoDescription, 320) : current.seoDescription,
-        seoKeywords: body.seoKeywords !== undefined ? sanitizeText(body.seoKeywords, 300) : current.seoKeywords,
-        ogTitle: body.ogTitle !== undefined ? sanitizeText(body.ogTitle, 140) : current.ogTitle,
-        ogDescription: body.ogDescription !== undefined ? sanitizeText(body.ogDescription, 320) : current.ogDescription,
-        ogImage: body.ogImage !== undefined ? sanitizeText(body.ogImage, 500) : current.ogImage,
-        canonicalUrl: body.canonicalUrl !== undefined ? sanitizeText(body.canonicalUrl, 500) : current.canonicalUrl,
-        robotsIndex: body.robotsIndex !== undefined ? sanitizeText(body.robotsIndex, 50) : current.robotsIndex,
-        author: body.author !== undefined ? sanitizeText(body.author, 100) : current.author,
-
-        // Private Admin Workspace State (persisted in DB, excluded from public allowlist)
-        ...(body.adminWorkspace && typeof body.adminWorkspace === 'object'
-          ? {
-              adminWorkspace: {
-                ...(current.adminWorkspace || {}),
-                ...body.adminWorkspace
-              }
-            }
-          : {})
-      });
+      const updated = store.updateSettings(check.data);
       await flushMongoPersistence('updateSettings');
       return sendJson(res, 200, { settings: updated });
     },
@@ -518,13 +418,7 @@ function createAdminController({ store, config }) {
                   isTemporaryStandIn: false
                 }
               });
-              if (typeof store.onPersistMongo === 'function') {
-                try {
-                  await store.onPersistMongo(store.state);
-                } catch (syncErr) {
-                  console.warn('[AdminController] Mongo persistence warning during removeBackground:', syncErr.message);
-                }
-              }
+              await flushMongoPersistence('removeBackground');
             }
 
             return sendJson(res, 200, {
@@ -564,13 +458,7 @@ function createAdminController({ store, config }) {
     async syncPortfolio(req, res) {
       const body = await readJsonBody(req);
       const synced = store.syncPortfolioState(body || {});
-      if (typeof store.onPersistMongo === 'function') {
-        try {
-          await store.onPersistMongo(store.state);
-        } catch (syncErr) {
-          console.warn('[AdminController] Mongo persistence warning:', syncErr.message);
-        }
-      }
+      await flushMongoPersistence('syncPortfolio');
       return sendJson(res, 200, { synced: true, state: synced });
     }
   };

@@ -1432,7 +1432,159 @@ async function runTests() {
     console.log('✓ [34/34] Contact Direct Reach status badge, >240-char description & DB persistence verified');
     passed++;
 
-    console.log(`\nALL ${passed}/34 BACKEND & SECURITY TESTS PASSED.`);
+    // Test 35: Production Security Hardening (Reset-Password Backdoor Removal, CORS, API 404, Cookie Resilience, Sitemap)
+    const disabledRecoveryRes = await requestJson(baseUrl, '/api/auth/reset-password', {
+      method: 'POST',
+      body: {
+        usernameOrEmail: 'ayush_admin',
+        recoveryKey: '9669802554',
+        newPassword: 'AttackerPassword#2026!'
+      }
+    });
+    assert.strictEqual(disabledRecoveryRes.status, 503, 'Recovery must be disabled (503) when ADMIN_RECOVERY_KEY is unset');
+
+    const prodDbPath = path.join(__dirname, '../data/portfolio.prodtest.runtime.json');
+    const prodUploadsDir = path.join(__dirname, '../uploads.prodtest.runtime');
+    const prodDistDir = path.join(__dirname, '../dist.prodtest.runtime');
+    try {
+      if (fs.existsSync(prodDbPath)) fs.unlinkSync(prodDbPath);
+      if (fs.existsSync(prodUploadsDir)) fs.rmSync(prodUploadsDir, { recursive: true, force: true });
+      fs.mkdirSync(prodDistDir, { recursive: true });
+      fs.writeFileSync(path.join(prodDistDir, 'index.html'), '<!doctype html><html><head><title>App</title></head><body><div id="root"></div></body></html>');
+
+      // Production mode without explicit sessionSecret must fail closed
+      const savedJwtSecret = process.env.JWT_SECRET;
+      const savedSessionSecret = process.env.SESSION_SECRET;
+      delete process.env.JWT_SECRET;
+      delete process.env.SESSION_SECRET;
+      try {
+        assert.throws(
+          () => createPortfolioServer({
+            port: 0,
+            nodeEnv: 'production',
+            dataFilePath: prodDbPath,
+            uploadsDir: prodUploadsDir
+          }),
+          /SESSION_SECRET or JWT_SECRET/
+        );
+      } finally {
+        if (savedJwtSecret !== undefined) process.env.JWT_SECRET = savedJwtSecret;
+        if (savedSessionSecret !== undefined) process.env.SESSION_SECRET = savedSessionSecret;
+      }
+
+      const { server: prodServer, store: prodStore } = createPortfolioServer({
+        port: 0,
+        nodeEnv: 'production',
+        sessionSecret: 'VerifiedProdSessionSecret#2026!',
+        adminRecoveryKey: 'HighEntropyRecovery#Key2026!',
+        clientOrigin: 'https://ayushprajapati.dev',
+        trustProxy: true,
+        dataFilePath: prodDbPath,
+        uploadsDir: prodUploadsDir,
+        clientDistDir: prodDistDir
+      });
+      prodStore.upsertAdminUser('prod_admin', hashPassword('InitialProdPass#2026!'));
+      prodStore.updateSettings({ canonicalUrl: 'https://ayushprajapati.dev' });
+      await new Promise(resolve => prodServer.listen(0, '127.0.0.1', resolve));
+      const prodBase = `http://127.0.0.1:${prodServer.address().port}`;
+
+      try {
+        // Unknown /api/* must return 404 JSON even when SPA dist index.html exists
+        const api404 = await requestJson(prodBase, '/api/unknown-route-check');
+        assert.strictEqual(api404.status, 404, 'Unknown /api/* routes must return 404 JSON instead of SPA HTML');
+
+        // Malformed percent-encoded cookie must not crash server with 500
+        const badCookieRes = await fetch(`${prodBase}/api/auth/session`, {
+          headers: { Cookie: 'argon_session=%E0%A4%A' }
+        });
+        assert.strictEqual(badCookieRes.status, 200, 'Malformed cookie must fail gracefully without 500');
+
+        // Production CORS must reject arbitrary localhost:* while allowing configured clientOrigin
+        const badCorsRes = await fetch(`${prodBase}/api/health`, {
+          headers: { Origin: 'http://localhost:9999' }
+        });
+        assert.strictEqual(badCorsRes.headers.get('access-control-allow-origin'), null, 'Production CORS must block arbitrary localhost origins');
+
+        const goodCorsRes = await fetch(`${prodBase}/api/health`, {
+          headers: { Origin: 'https://ayushprajapati.dev' }
+        });
+        assert.strictEqual(goodCorsRes.headers.get('access-control-allow-origin'), 'https://ayushprajapati.dev');
+
+        // Public email/phone/handle must NOT unlock password reset
+        for (const leakedGuess of ['9669802554', 'ayushprajapati9669@gmail.com', 'ayush7162']) {
+          const guessRes = await requestJson(prodBase, '/api/auth/reset-password', {
+            method: 'POST',
+            body: {
+              usernameOrEmail: 'prod_admin',
+              recoveryKey: leakedGuess,
+              newPassword: 'AttackerPassword#2026!'
+            }
+          });
+          assert.strictEqual(guessRes.status, 403, `Public hint "${leakedGuess}" must never reset admin password`);
+        }
+
+        // Only configured high-entropy ADMIN_RECOVERY_KEY succeeds
+        const validResetRes = await requestJson(prodBase, '/api/auth/reset-password', {
+          method: 'POST',
+          body: {
+            usernameOrEmail: 'prod_admin',
+            recoveryKey: 'HighEntropyRecovery#Key2026!',
+            newPassword: 'RotatedProdPassword#2026!'
+          }
+        });
+        assert.strictEqual(validResetRes.status, 200);
+
+        // Sitemap must honor canonicalUrl and include /journey
+        const sitemapRes = await fetch(`${prodBase}/sitemap.xml`);
+        const sitemapXml = await sitemapRes.text();
+        assert.strictEqual(sitemapRes.status, 200);
+        assert.ok(sitemapXml.includes('<loc>https://ayushprajapati.dev/</loc>'), 'Sitemap must use settings.canonicalUrl');
+        assert.ok(sitemapXml.includes('<loc>https://ayushprajapati.dev/journey</loc>'), 'Sitemap must include /journey');
+      } finally {
+        await new Promise(resolve => prodServer.close(resolve));
+      }
+    } finally {
+      if (fs.existsSync(prodDbPath)) fs.unlinkSync(prodDbPath);
+      if (fs.existsSync(prodUploadsDir)) fs.rmSync(prodUploadsDir, { recursive: true, force: true });
+      if (fs.existsSync(prodDistDir)) fs.rmSync(prodDistDir, { recursive: true, force: true });
+    }
+    console.log('✓ [35/36] Production hardening (recovery guard, API 404, cookie resilience, strict CORS, sitemap) verified');
+    passed++;
+
+    // Test 36: Sync validation bypass protection & deleted milestone permanence across reload
+    const badSyncSettingsRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        settings: { accentColor: 'not-a-hex-color' }
+      }
+    });
+    assert.strictEqual(badSyncSettingsRes.status, 400, '/api/portfolio/sync must reject invalid settings hex colors');
+
+    const badSyncUrlRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        settings: { canonicalUrl: 'javascript:alert(1)' }
+      }
+    });
+    assert.strictEqual(badSyncUrlRes.status, 400, '/api/portfolio/sync must reject javascript: URLs');
+
+    const clearJourneyRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        profile: { learningJourney: [] }
+      }
+    });
+    assert.strictEqual(clearJourneyRes.status, 200);
+    const reloadedNoResurrectStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    assert.strictEqual(reloadedNoResurrectStore.state.profile.learningJourney.length, 0, 'Deleted milestones must not resurrect on store reload');
+
+    console.log('✓ [36/36] Portfolio sync validation & deleted milestone persistence verified');
+    passed++;
+
+    console.log(`\nALL ${passed}/36 BACKEND & SECURITY TESTS PASSED.`);
   } finally {
     analyticsService.restoreSnapshot(initialAnalyticsSnapshot);
     if (hadAnalyticsFile && initialAnalyticsFileRaw !== null) {
