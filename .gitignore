@@ -8,7 +8,7 @@ client/dist/
 server/data/*.runtime.json
 server/uploads/*
 !server/uploads/.gitkeep
-!server/uploads/portrait_transparent.png
+scratch/
 *.log
 .DS_Store
 lh-*.json

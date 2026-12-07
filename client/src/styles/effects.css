@@ -100,9 +100,16 @@
 .aurora-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(140px);
+  filter: blur(56px);
   pointer-events: none;
   will-change: transform, opacity;
+}
+
+@media (max-width: 768px) {
+  .aurora-blob {
+    filter: none;
+    will-change: auto;
+  }
 }
 
 .aurora-1 {

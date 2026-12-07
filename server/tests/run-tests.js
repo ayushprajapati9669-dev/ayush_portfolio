@@ -19,6 +19,7 @@ const { createPortfolioServer } = require('../src/app');
 const analyticsService = require('../src/services/analyticsService');
 const { hashPassword, verifyPassword } = require('../src/services/cryptoService');
 const { extractJsonObject } = require('../src/services/geminiClient');
+const { generateAiAnswerLocal, buildPortfolioContextSummary } = require('../src/services/aiAssistantService');
 const { isCloudinaryConfigured, resolveCloudinaryFolder } = require('../src/config/cloudinary');
 
 const TEST_DB_PATH = path.join(__dirname, '../data/portfolio.test.runtime.json');
@@ -46,6 +47,7 @@ async function runTests() {
     port: 0,
     dataFilePath: TEST_DB_PATH,
     uploadsDir: TEST_UPLOADS_DIR,
+    adminRecoveryKey: '',
     geminiApiKey: '',
     cloudinaryCloudName: '',
     cloudinaryApiKey: '',
@@ -201,7 +203,7 @@ async function runTests() {
     console.log('✓ [8/11] Forged admin tokens and CSRF headers are rejected');
     passed++;
 
-    // Test 8: Full Draft -> Preview -> Publish -> Delete project lifecycle
+    // Test 8: Full Draft -> Preview -> Publish -> Trash -> Permanent Delete project lifecycle
     const createDraftRes = await requestJson(baseUrl, '/api/admin/projects', {
       method: 'POST',
       headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
@@ -245,13 +247,48 @@ async function runTests() {
     const publicAfterPublish = await requestJson(baseUrl, '/api/public/projects/neural-document-indexer');
     assert.strictEqual(publicAfterPublish.status, 200, 'Published project must be visible publicly');
 
+    // Trash status is an admin-only state and must persist through the full-state sync used by the CMS.
+    const trashSyncRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        projects: store.getAllProjectsAdmin().map((project) =>
+          project.id === createdId ? { ...project, status: 'trash' } : project
+        )
+      }
+    });
+    assert.strictEqual(trashSyncRes.status, 200, 'Admin sync must accept projects moved to Trash');
+    const publicWhileTrashed = await requestJson(baseUrl, '/api/public/projects/neural-document-indexer');
+    assert.strictEqual(publicWhileTrashed.status, 404, 'Trashed projects must remain hidden from public routes');
+
+    const createTrashRes = await requestJson(baseUrl, '/api/admin/projects', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        title: 'Invalid Trash Creation',
+        slug: 'invalid-trash-creation',
+        category: 'Full-Stack Web App',
+        shortDescription: 'Trash status is reserved for existing projects.',
+        status: 'trash'
+      }
+    });
+    assert.strictEqual(createTrashRes.status, 400, 'New projects must not be created directly in Trash');
+
     // Clean up test project
     const delRes = await requestJson(baseUrl, `/api/admin/projects/${createdId}`, {
       method: 'DELETE',
       headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken }
     });
     assert.strictEqual(delRes.status, 200);
-    console.log('✓ [9/11] Project CRUD & Draft -> Preview -> Publish workflow verified');
+    const adminProjectsAfterDelete = await requestJson(baseUrl, '/api/admin/projects', {
+      headers: { Cookie: cookieHeader }
+    });
+    assert.strictEqual(
+      adminProjectsAfterDelete.data.projects.some((project) => project.id === createdId),
+      false,
+      'Permanently deleted projects must be absent from admin listings'
+    );
+    console.log('✓ [9/11] Project CRUD, Trash sync, public hiding & permanent deletion verified');
     passed++;
 
     // Test 9: Media upload validation (reject path traversal & spoofed non-image bytes)
@@ -1581,10 +1618,507 @@ async function runTests() {
     const reloadedNoResurrectStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
     assert.strictEqual(reloadedNoResurrectStore.state.profile.learningJourney.length, 0, 'Deleted milestones must not resurrect on store reload');
 
-    console.log('✓ [36/36] Portfolio sync validation & deleted milestone persistence verified');
+    console.log('✓ [36/38] Portfolio sync validation & deleted milestone persistence verified');
     passed++;
 
-    console.log(`\nALL ${passed}/36 BACKEND & SECURITY TESTS PASSED.`);
+    // Test 37: Archived project status validation, public isolation & non-publishing trash restore
+    const archCreateRes = await requestJson(baseUrl, '/api/admin/projects', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        title: 'Archived Distributed Queue',
+        slug: 'archived-distributed-queue',
+        category: 'Full-Stack Web App',
+        shortDescription: 'Legacy distributed queue service kept archived for reference.',
+        status: 'archived'
+      }
+    });
+    assert.strictEqual(archCreateRes.status, 201, 'Backend must accept archived status on project creation');
+    assert.strictEqual(archCreateRes.data.project.status, 'archived');
+    const archId = archCreateRes.data.project.id;
+
+    const archPublicList = await requestJson(baseUrl, '/api/public/projects');
+    assert.strictEqual(archPublicList.data.projects.some(p => p.id === archId), false, 'Archived project must not leak publicly');
+    const archPublicSlug = await requestJson(baseUrl, '/api/public/projects/archived-distributed-queue');
+    assert.strictEqual(archPublicSlug.status, 404, 'Archived project slug must return 404 publicly');
+
+    const archToTrashRes = await requestJson(baseUrl, `/api/admin/projects/${archId}`, {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { status: 'trash' }
+    });
+    assert.strictEqual(archToTrashRes.status, 200);
+    assert.strictEqual(archToTrashRes.data.project.status, 'trash');
+    assert.strictEqual(archToTrashRes.data.project.previousStatus, 'archived');
+
+    const archRestoreRes = await requestJson(baseUrl, `/api/admin/projects/${archId}`, {
+      method: 'PUT',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { status: 'archived' }
+    });
+    assert.strictEqual(archRestoreRes.status, 200);
+    assert.strictEqual(archRestoreRes.data.project.status, 'archived');
+    assert.strictEqual(archRestoreRes.data.project.previousStatus, undefined);
+
+    await requestJson(baseUrl, `/api/admin/projects/${archId}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken }
+    });
+    console.log('✓ [37/38] Archived project lifecycle, public isolation & trash previousStatus verified');
+    passed++;
+
+    // Test 38: MAX_UPLOAD_BYTES enforcement & durable changePassword persistence
+    const pngHeader = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    const slightlyOverBinary = Buffer.concat([pngHeader, Buffer.alloc(5.2 * 1024 * 1024, 0x41)]);
+    const overLimitRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'oversized.png',
+        mimeType: 'image/png',
+        base64Data: slightlyOverBinary.toString('base64')
+      }
+    });
+    assert.strictEqual(overLimitRes.status, 413, 'Media upload exceeding MAX_UPLOAD_BYTES (5MB) must return 413');
+
+    const wayOverJson = Buffer.concat([pngHeader, Buffer.alloc(7 * 1024 * 1024, 0x42)]);
+    const overJsonLimitRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'huge-body.png',
+        mimeType: 'image/png',
+        base64Data: wayOverJson.toString('base64')
+      }
+    });
+    assert.strictEqual(overJsonLimitRes.status, 413, 'Request body exceeding maxJsonBodyBytes must return clean 413 without socket reset');
+
+    const rotatedPw = 'RotatedPass#Phase13!';
+    const changePwRes = await requestJson(baseUrl, '/api/auth/password', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { currentPassword: 'StrongPortfolioPass#2026', newPassword: rotatedPw }
+    });
+    assert.strictEqual(changePwRes.status, 200);
+    assert.strictEqual(changePwRes.data.updated, true);
+
+    const reloadedPwStore = new StoreCtor(TEST_DB_PATH, TEST_UPLOADS_DIR);
+    const reloadedAdmin = reloadedPwStore.findAdminByUsername('ayush_admin');
+    assert.ok(reloadedAdmin, 'Admin user must remain persisted');
+    loginLimiter.reset();
+    const loginNewPwRes = await requestJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'ayush_admin', password: rotatedPw }
+    });
+    assert.strictEqual(loginNewPwRes.status, 200, 'Re-login with changed password must succeed immediately');
+    console.log('✓ [38/39] MAX_UPLOAD_BYTES (413) & durable changePassword persistence verified');
+    passed++;
+
+    // Test 39: Certificate PDF upload, repository normalization, public retrieval & AI inline PDF support
+    const certPdfDataUrl = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n').toString('base64');
+    const certPdfUploadRes = await requestJson(baseUrl, '/api/admin/media', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        filename: 'AWS_Cloud_Practitioner.pdf',
+        mimeType: 'application/pdf',
+        role: 'certificates',
+        base64Data: certPdfDataUrl
+      }
+    });
+    assert.strictEqual(certPdfUploadRes.status, 201, 'Certificate PDF upload via /api/admin/media must return 201');
+    assert.strictEqual(certPdfUploadRes.data.cloudinaryAssetFolder, 'argon-portfolio/certificates');
+    assert.ok(certPdfUploadRes.data.media?.url?.endsWith('.pdf'), 'Uploaded certificate URL must end with .pdf');
+    assert.ok(certPdfUploadRes.data.media?.filename?.startsWith('certificate-'), 'Certificate PDF fallback filename should use certificate- prefix');
+
+    const { parseImageDataUrl } = require('../src/services/geminiClient');
+    const parsedPdfInline = parseImageDataUrl(certPdfDataUrl);
+    assert.strictEqual(parsedPdfInline?.mimeType, 'application/pdf', 'Gemini helper must accept inline PDF data URLs');
+
+    const upsertPdfCertRes = await requestJson(baseUrl, '/api/admin/certificates', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        id: 'cert-pdf-api-1',
+        title: 'AWS Certified Cloud Practitioner',
+        issuer: 'Amazon Web Services',
+        issueDate: '2026',
+        category: 'Cloud Computing',
+        fileUrl: certPdfUploadRes.data.media.url,
+        fileType: 'pdf',
+        fileName: 'AWS_Cloud_Practitioner.pdf',
+        downloadUrl: certPdfUploadRes.data.media.url,
+        imageUrl: 'https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1/cert-preview.jpg',
+        status: 'Verified',
+        published: true,
+        featured: true
+      }
+    });
+    assert.strictEqual(upsertPdfCertRes.status, 200, 'Upserting PDF certificate must succeed');
+    assert.strictEqual(upsertPdfCertRes.data.certificate?.fileType, 'pdf');
+    assert.strictEqual(upsertPdfCertRes.data.certificate?.fileUrl, certPdfUploadRes.data.media.url);
+    assert.strictEqual(upsertPdfCertRes.data.certificate?.fileName, 'AWS_Cloud_Practitioner.pdf');
+
+    const syncPdfCertRes = await requestJson(baseUrl, '/api/portfolio/sync', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: {
+        certificates: [
+          ...(upsertPdfCertRes.data.certificates || []),
+          {
+            id: 'cert-pdf-sync-2',
+            title: 'Kubernetes Administrator PDF',
+            issuer: 'CNCF',
+            issueDate: '2026',
+            imageUrl: certPdfDataUrl,
+            fileType: 'pdf',
+            fileName: 'CKA_Credential.pdf',
+            status: 'Verified',
+            published: true
+          }
+        ]
+      }
+    });
+    assert.strictEqual(syncPdfCertRes.status, 200, 'Syncing certificate with base64 PDF payload must succeed');
+    const syncedPdfCert = (syncPdfCertRes.data.state?.certificates || []).find((c) => c.id === 'cert-pdf-sync-2');
+    assert.ok(syncedPdfCert, 'Synced PDF certificate must exist in state');
+    assert.strictEqual(syncedPdfCert.fileType, 'pdf');
+    assert.ok(syncedPdfCert.fileUrl?.startsWith('/uploads/cert_pdf_') && syncedPdfCert.fileUrl?.endsWith('.pdf'), 'Inline PDF data URI must normalize to /uploads/cert_pdf_*.pdf');
+    assert.strictEqual(syncedPdfCert.imageUrl, '', 'Raw PDF data URI must not remain inside imageUrl');
+
+    const pubPdfCertsRes = await requestJson(baseUrl, '/api/public/certificates');
+    assert.strictEqual(pubPdfCertsRes.status, 200);
+    const pubPdfCert1 = (pubPdfCertsRes.data.certificates || []).find((c) => c.id === 'cert-pdf-api-1');
+    const pubPdfCert2 = (pubPdfCertsRes.data.certificates || []).find((c) => c.id === 'cert-pdf-sync-2');
+    assert.ok(pubPdfCert1 && pubPdfCert2, 'Published PDF certificates must be exposed on /api/public/certificates');
+    assert.strictEqual(pubPdfCert1.fileUrl, certPdfUploadRes.data.media.url);
+
+    const pdfFetchRes = await fetch(`${baseUrl}${certPdfUploadRes.data.media.url}`);
+    assert.strictEqual(pdfFetchRes.status, 200);
+    assert.ok(String(pdfFetchRes.headers.get('content-type') || '').includes('application/pdf'), 'Uploaded local certificate PDF must serve with application/pdf MIME type');
+
+    console.log('✓ [39/39] Certificate PDF upload, normalization, public API & AI inline support verified');
+    passed++;
+
+    // Test 40: AI strict skill grounding (no hidden skills, no project/fake skill bleed, new Admin AI Studio actions)
+    const isolatedCtx = buildPortfolioContextSummary({
+      profile: {
+        name: 'Test Candidate',
+        learningJourney: [
+          { id: 'm-pub', title: 'Published Win', published: true },
+          { id: 'm-draft', title: 'Secret Draft Win', published: false }
+        ]
+      },
+      skills: [
+        {
+          id: 'cat-1',
+          category: 'Languages',
+          items: [
+            { name: 'JavaScript', isVisible: true },
+            { name: 'SecretHiddenRust', isVisible: false }
+          ]
+        }
+      ],
+      projects: [
+        {
+          id: 'p-1',
+          title: 'Personal OS Workspace',
+          slug: 'personal-os-workspace',
+          status: 'published',
+          technologies: ['React JS', 'GraphQL']
+        }
+      ],
+      certificates: [
+        { id: 'c-pub', title: 'Published Cert', issuer: 'IssuerA', status: 'verified', published: true },
+        { id: 'c-draft', title: 'Unpublished Draft Cert', issuer: 'IssuerB', status: 'draft', published: false }
+      ]
+    });
+    assert.strictEqual(isolatedCtx.allSkillNames.includes('SecretHiddenRust'), false, 'Hidden skills must never enter AI context');
+    assert.strictEqual(isolatedCtx.allSkillNames.includes('GraphQL'), false, 'Project technologies must not pollute allSkillNames');
+    assert.ok(isolatedCtx.projectTechNotInSkills.includes('GraphQL'), 'Unlisted project tech should be tracked separately');
+    assert.strictEqual(isolatedCtx.milestones.length, 1, 'Unpublished milestones must be excluded from AI context');
+    assert.strictEqual(isolatedCtx.certificates.length, 1, 'Draft certificates must be excluded from AI context');
+
+    const skillsAnswer = generateAiAnswerLocal('What skills are listed?', {
+      profile: { name: 'Test Candidate' },
+      skills: [{ id: 'cat-1', category: 'Languages', items: [{ name: 'JavaScript', isVisible: true }] }],
+      projects: [{ id: 'p-1', title: 'Personal OS', slug: 'personal-os', status: 'published', technologies: ['GraphQL'] }]
+    });
+    assert.strictEqual(skillsAnswer.answer.includes('Next.js'), false, 'Skills AI answer must never invent Next.js');
+    assert.strictEqual(skillsAnswer.answer.includes('Tailwind CSS'), false, 'Skills AI answer must never invent Tailwind CSS');
+
+    const emptyPortfolioSkills = generateAiAnswerLocal('What skills does he have?', { profile: { name: 'Test' }, skills: [], projects: [], certificates: [] });
+    assert.ok(/No visible skills/i.test(emptyPortfolioSkills.answer), 'Empty skills state must answer honestly');
+    assert.strictEqual(emptyPortfolioSkills.answer.includes('Tailwind'), false, 'Empty skills must not use fake defaults');
+
+    const emptyPortfolioCerts = generateAiAnswerLocal('What certificates does he have?', { profile: { name: 'Test' }, skills: [], projects: [], certificates: [] });
+    assert.ok(/No verified certifications/i.test(emptyPortfolioCerts.answer), 'Empty certs state must answer honestly');
+    assert.strictEqual(emptyPortfolioCerts.answer.includes('Apna College'), false, 'Empty certs must not fabricate Delta cert');
+
+    const nosqlFit = generateAiAnswerLocal('Check JD fit for NoSQL role', {
+      profile: { name: 'Test' },
+      skills: [{ id: 'db', category: 'Databases', items: [{ name: 'MySQL', isVisible: true }] }],
+      projects: [],
+      certificates: []
+    });
+    assert.strictEqual(/Matched Portfolio Skills:\*\*[^\n]*MySQL/i.test(nosqlFit.answer), false, 'NoSQL query must not false-match MySQL');
+
+    const grammarFixRes = await requestJson(baseUrl, '/api/admin/ai/assist', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+      body: { action: 'milestone_grammar', payload: { html: '<p>i built app cleanly .</p>' } }
+    });
+    assert.strictEqual(grammarFixRes.status, 200);
+    assert.strictEqual(grammarFixRes.data.correctedHtml, '<p>I built app cleanly.</p>', 'Local grammar check must normalize text without altering tags');
+
+    for (const newAction of [
+      ['skills_assist', {}],
+      ['overview_audit', {}],
+      ['appearance_suggest', { mood: 'Cyber Systems Blue' }]
+    ]) {
+      const resAction = await requestJson(baseUrl, '/api/admin/ai/assist', {
+        method: 'POST',
+        headers: { Cookie: cookieHeader, 'X-CSRF-Token': csrfToken },
+        body: { action: newAction[0], payload: newAction[1] }
+      });
+      assert.strictEqual(resAction.status, 200, `Admin AI action ${newAction[0]} must return 200`);
+      assert.strictEqual(resAction.data.success, true);
+    }
+
+    console.log('✓ [40/41] Strict AI grounding, anti-hallucination filters, grammar linter & new AI Studio actions verified');
+    passed++;
+
+    const regressionState = {
+      profile: {
+        name: 'Ayush  Prajapati',
+        displayName: 'Ayush  Prajapati',
+        headline: 'Full-Stack MERN Developer',
+        availabilityLabel: 'CSE @ Test Institute · CGPA: 8.12 | (2026)',
+        aboutBio: 'Built early prototype Stock Trading Platform during 2024 learning phase.',
+        focusAreas: [],
+        education: {
+          degree: 'B.Tech in Computer Science & Engineering (CSE)',
+          college: 'SISTec, Bhopal',
+          cgpa: '8.12',
+          graduationYear: '2026'
+        },
+        socialLinks: {
+          github: 'https://github.com/example-ayush',
+          linkedin: 'https://www.linkedin.com/in/example-ayush/'
+        },
+        learningJourney: [
+          {
+            id: 'm-retired',
+            title: 'Stock Trading Platform & Gemini AI ChatGPT Clone',
+            metric: 'Retired early practice builds',
+            description: 'Early sandbox prototypes not kept in active published projects.',
+            published: true,
+            status: 'completed'
+          },
+          {
+            id: 'm-hidden',
+            title: 'Secret Draft Milestone',
+            metric: '99999 users',
+            published: false,
+            status: 'draft'
+          }
+        ]
+      },
+      skills: [
+        {
+          id: 'cat-lang',
+          category: 'Languages',
+          isVisible: true,
+          items: [
+            { name: 'C', isVisible: true },
+            { name: 'Java', isVisible: true },
+            { name: 'JavaScript', isVisible: true }
+          ]
+        },
+        {
+          id: 'cat-fe',
+          category: 'Frontend',
+          isVisible: true,
+          items: [
+            { name: 'React JS', isVisible: true },
+            { name: 'HiddenVue', isVisible: false }
+          ]
+        },
+        {
+          id: 'cat-be',
+          category: 'Backend',
+          isVisible: true,
+          items: [
+            { name: 'Node.js', isVisible: true },
+            { name: 'Firebase Auth', isVisible: true }
+          ]
+        },
+        {
+          id: 'cat-db',
+          category: 'Databases',
+          isVisible: true,
+          items: [{ name: 'MongoDB', isVisible: true }]
+        },
+        {
+          id: 'cat-hid',
+          category: 'HiddenOps',
+          isVisible: false,
+          items: [{ name: 'HiddenRust', isVisible: true }]
+        }
+      ],
+      projects: [
+        {
+          id: 'p-older',
+          title: 'Full-Stack Airbnb Clone',
+          slug: 'full-stack-airbnb-clone',
+          status: 'published',
+          createdAt: '2026-10-31T00:00:00.000Z',
+          technologies: ['React JS', 'Node.js', 'MongoDB'],
+          description: 'MERN booking platform.'
+        },
+        {
+          id: 'p-newer',
+          title: 'My Personal OS — Personal & Placement Management System',
+          slug: 'my-personal-os-personal-placement-management-system',
+          status: 'published',
+          createdAt: '2026-12-07T00:00:00.000Z',
+          technologies: ['React JS', 'TypeScript', 'Tailwind CSS', 'Firebase', 'Cloud Firestore'],
+          description: 'Workspace OS for placement tracking.'
+        },
+        {
+          id: 'p-draft',
+          title: 'Secret Draft Project',
+          slug: 'secret-draft-project',
+          status: 'draft',
+          technologies: ['Docker']
+        },
+        {
+          id: 'p-nostatus',
+          title: 'Unverified No-Status Project',
+          slug: 'unverified-no-status',
+          technologies: ['Rust']
+        }
+      ],
+      certificates: [
+        {
+          id: 'c-pub',
+          title: 'Full Stack Web Development',
+          issuer: 'Apna College',
+          issueDate: '2026',
+          status: 'Verified',
+          published: true,
+          skillsCovered: 'Docker, Kubernetes'
+        },
+        {
+          id: 'c-nostatus',
+          title: 'Missing Status Cert',
+          issuer: 'HiddenOrg',
+          published: true,
+          skillsCovered: 'Elixir'
+        }
+      ]
+    };
+
+    const regCtx = buildPortfolioContextSummary(regressionState);
+    assert.strictEqual(regCtx.projects.length, 2, 'Only status==="published" projects allowed');
+    assert.strictEqual(regCtx.certificates.length, 1, 'Only published===true & status==="Verified" certs allowed');
+    assert(!regCtx.allSkillNames.includes('HiddenVue'), 'Hidden skill must be excluded');
+    assert(!regCtx.allSkillNames.includes('HiddenRust'), 'Skill inside hidden category must be excluded');
+    assert(!regCtx.allSkillNames.includes('Docker'), 'Certificate skill must never merge into Skills');
+
+    const rTailwind = generateAiAnswerLocal('Do I know Tailwind CSS?', regressionState);
+    assert(/not listed|project technolog/i.test(rTailwind.answer), 'Tailwind CSS must not misroute to milestones or claim Skills listing');
+    assert(!/attendee|milestone/i.test(rTailwind.answer), 'Tailwind CSS must not trigger "win" substring match');
+
+    const rJs = generateAiAnswerLocal('Do I know JavaScript?', regressionState);
+    assert(rJs.answer.includes('JavaScript') && !/\bJava is listed\b/i.test(rJs.answer), 'JavaScript must match JavaScript cleanly');
+
+    const rFb = generateAiAnswerLocal('Do I know Firebase?', regressionState);
+    assert(/Firebase Auth/i.test(rFb.answer) && /My Personal OS/i.test(rFb.answer), 'Firebase must clarify Skills (Firebase Auth) vs project tech (Firebase/Firestore)');
+
+    const rHidden = generateAiAnswerLocal('Do I know HiddenRust?', regressionState);
+    assert(/not (?:currently )?listed/i.test(rHidden.answer) && !rHidden.answer.includes('HiddenOps'), 'Hidden skill must report not currently listed');
+
+    const rMultiUnknown = generateAiAnswerLocal('Do I know HiddenTerraform or HiddenSvelte?', regressionState);
+    assert(
+      /not currently listed/i.test(rMultiUnknown.answer) &&
+      !rMultiUnknown.answer.includes('HiddenOps') &&
+      !rMultiUnknown.answer.includes('Ask me about specific skills'),
+      'Multi-unknown-tech Do I know X or Y query must not fall through to catch-all overview'
+    );
+
+    const rMixedHindi = generateAiAnswerLocal('मेरी कौन-कौन सी skills और cgpa क्या है?', regressionState);
+    assert(
+      /8\.12/.test(rMixedHindi.answer) && /React JS/.test(rMixedHindi.answer) && !rMixedHindi.answer.includes('HiddenVue'),
+      'Mixed Hindi skills+cgpa query must return both CGPA and visible Skills'
+    );
+
+    const rJdMix = generateAiAnswerLocal('Check fit for Node.js, TypeScript, and Docker', regressionState);
+    assert(
+      /Matched Portfolio Skills:\*\*[^\n]*Node\.js/i.test(rJdMix.answer) &&
+      /Used in Published Projects Only[^\n]*TypeScript/i.test(rJdMix.answer) &&
+      /Not Listed in Portfolio:\*\*[^\n]*Docker/i.test(rJdMix.answer),
+      'JD fit check must distinguish Skills, project-only tech, and absent tech'
+    );
+
+    const rFocusedCgpa = generateAiAnswerLocal('What is my actual CGPA?', regressionState, {
+      projectSlug: 'my-personal-os-personal-placement-management-system'
+    });
+    assert(/8\.12/.test(rFocusedCgpa.answer), 'Focused projectSlug must not hijack non-project CGPA questions');
+
+    const rMultiTopic = generateAiAnswerLocal('Show certficate list and colleg name with projcts.', regressionState);
+    assert(
+      /SISTec/i.test(rMultiTopic.answer) &&
+      /Full Stack Web Development/i.test(rMultiTopic.answer) &&
+      /Airbnb Clone/i.test(rMultiTopic.answer) &&
+      !/Secret Draft Project|Missing Status Cert/.test(rMultiTopic.answer),
+      'Compound typo query must include college, published certificates, and published projects only'
+    );
+
+    const rNewest = generateAiAnswerLocal('Explain my most recent project.', regressionState);
+    assert.strictEqual(rNewest.relatedProject?.slug, 'my-personal-os-personal-placement-management-system', 'Most recent project must use createdAt ordering');
+
+    const rFollowUp = generateAiAnswerLocal('What about database in that project?', regressionState, {
+      history: [
+        { sender: 'user', text: 'Tell me about My Personal OS' },
+        { sender: 'ai', text: 'My Personal OS uses React JS, TypeScript, and Cloud Firestore.' }
+      ]
+    });
+    assert.strictEqual(rFollowUp.relatedProject?.slug, 'my-personal-os-personal-placement-management-system', 'Follow-up must preserve project from history');
+    assert(/Cloud Firestore/i.test(rFollowUp.answer), 'Follow-up database query should cite Cloud Firestore for My Personal OS');
+
+    const rRetired = generateAiAnswerLocal('Tell me about my Stock Trading Platform.', regressionState);
+    assert(
+      /\*\*?not\*\*? currently listed as an active published project/i.test(rRetired.answer) &&
+      /learning-journey milestone/i.test(rRetired.answer),
+      'Retired milestone project must not be presented as active project'
+    );
+    assert.strictEqual(rRetired.relatedProject, null, 'Retired milestone query must not attach wrong published project card');
+
+    const rAdobe = generateAiAnswerLocal('Do I have professional experience at Adobe?', regressionState);
+    assert(/no record|not listed|no professional experience/i.test(rAdobe.answer), 'Unsupported Adobe claim must be rejected honestly');
+    assert.strictEqual(rAdobe.relatedProject, null, 'Non-project negative query must not attach relatedProject');
+
+    const rSalary = generateAiAnswerLocal('What is my salary expectation?', regressionState);
+    assert(/not (specified|available|listed)/i.test(rSalary.answer), 'Salary expectation must state unavailable');
+
+    const rName = generateAiAnswerLocal('What is my full name?', regressionState);
+    assert(rName.answer.includes('Ayush Prajapati') && !rName.answer.includes('Ayush  Prajapati'), 'Name must normalize extra whitespace');
+
+    const rGh = generateAiAnswerLocal('What is my GitHub profile?', regressionState);
+    assert(rGh.answer.includes('https://github.com/example-ayush'), 'GitHub link must match CMS');
+
+    const rBadJsonAsk = await fetch(`${baseUrl}/api/public/ask-ai`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{bad-json'
+    });
+    assert.strictEqual(rBadJsonAsk.status, 400, 'Malformed JSON to /api/public/ask-ai must return 400 instead of 500');
+
+    console.log('✓ [41/41] Comprehensive Ask Ayush AI regression tests (grounding, boundaries, follow-ups, malformed JSON) verified');
+    passed++;
+
+    console.log(`\nALL ${passed}/41 BACKEND & SECURITY TESTS PASSED.`);
   } finally {
     analyticsService.restoreSnapshot(initialAnalyticsSnapshot);
     if (hadAnalyticsFile && initialAnalyticsFileRaw !== null) {

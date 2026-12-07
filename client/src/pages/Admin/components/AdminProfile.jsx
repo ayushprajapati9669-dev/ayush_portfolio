@@ -32,21 +32,21 @@ const CONTACT_AVAILABILITY_PRESETS = [
 function buildProfileForm(p = {}, ui = {}) {
   return {
     displayName: p.displayName || p.name || '',
-    monogram: p.monogram || 'AP',
-    email: p.email || 'ayushprajapati9669@gmail.com',
-    phone: p.phone || '(+91) 9669802554',
-    location: p.location || 'Bhopal, Madhya Pradesh, India',
+    monogram: p.monogram || '',
+    email: p.email || '',
+    phone: p.phone || '',
+    location: p.location || p.education?.location || '',
     contactReachBadge: ui.contactReachBadge || DEFAULT_CONTACT_REACH_BADGE,
     contactReachDesc: ui.contactReachDesc || DEFAULT_CONTACT_REACH_DESC,
     github: p.socialLinks?.github || '',
     linkedin: p.socialLinks?.linkedin || '',
     instagram: p.socialLinks?.instagram || '',
-    degree: p.education?.degree || 'B.Tech in Computer Science',
-    college: p.education?.college || 'SISTec, Bhopal',
-    cgpa: p.education?.cgpa || '8.42',
-    schoolXII: p.education?.schoolXII || 'Higher Secondary (Class XII)',
-    schoolScore: p.education?.schoolScore || '83.5%',
-    schoolBoard: p.education?.schoolBoard || 'MPBSE'
+    degree: p.education?.degree || '',
+    college: p.education?.college || '',
+    cgpa: p.education?.cgpa || '',
+    schoolXII: p.education?.schoolXII || '',
+    schoolScore: p.education?.schoolScore || '',
+    schoolBoard: p.education?.schoolBoard || ''
   };
 }
 
@@ -133,6 +133,10 @@ export function AdminProfile({
     if (!file) return;
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       showToast('Please upload an official PDF document.', 'fa-triangle-exclamation');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Resume PDF must be 5MB or smaller.', 'fa-triangle-exclamation');
       return;
     }
 
@@ -254,7 +258,7 @@ export function AdminProfile({
                 )
               : [{ id: `res-${Date.now()}`, versionLabel: 'Primary Resume', fileName: cleanName, fileUrl: finalResumeUrl, isActive: true, uploadedAt: new Date().toISOString() }])
           : prevResumes;
-        const nextDisplayName = profileForm.displayName.trim();
+        const nextDisplayName = profileForm.displayName.replace(/\s+/g, ' ').trim();
         const prevProfile = prev.profile || {};
         const prevNames = new Set(
           [prevProfile.displayName, prevProfile.name, 'Ayush Prajapati']
@@ -284,14 +288,18 @@ export function AdminProfile({
           nextSettings.copyrightText = `© ${copyrightMatch[1]} ${nextDisplayName}. All rights reserved.`;
         }
 
+        const nextReachBadge = profileForm.contactReachBadge.trim() || DEFAULT_CONTACT_REACH_BADGE;
+        const nextReachDesc = profileForm.contactReachDesc.trim() || DEFAULT_CONTACT_REACH_DESC;
+
         return {
           ...prev,
           resumes: nextResumes,
           settings: nextSettings,
           uiLabels: {
             ...(prev.uiLabels || {}),
-            contactReachBadge: profileForm.contactReachBadge.trim() || DEFAULT_CONTACT_REACH_BADGE,
-            contactReachDesc: profileForm.contactReachDesc.trim() || DEFAULT_CONTACT_REACH_DESC
+            contactReachBadge: nextReachBadge,
+            contactReachDesc: nextReachDesc,
+            homeBannerHeading: nextReachDesc
           },
           profile: {
             ...restPrevProfile,
@@ -403,11 +411,11 @@ export function AdminProfile({
             <div className="space-y-2.5 text-xs text-slate-300 mb-5">
               <div className="flex items-start gap-2.5 text-slate-400">
                 <i className="fa-regular fa-envelope text-yellow-400 w-4 mt-0.5 shrink-0" />
-                <span className="break-all">{profileForm.email || 'ayushprajapati9669@gmail.com'}</span>
+                <span className="break-all">{profileForm.email || 'Not configured'}</span>
               </div>
               <div className="flex items-start gap-2.5 text-slate-400">
                 <i className="fa-solid fa-location-dot text-yellow-400 w-4 mt-0.5 shrink-0" />
-                <span className="truncate">{profileForm.location || 'Bhopal, MP, India'}</span>
+                <span className="truncate">{profileForm.location || 'Not configured'}</span>
               </div>
               <div className="flex items-start gap-2.5 text-slate-400">
                 <i className="fa-solid fa-phone text-yellow-400 w-4 mt-0.5 shrink-0" />
@@ -777,7 +785,7 @@ export function AdminProfile({
                     markDirty();
                   }}
                   className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white outline-none focus:border-yellow-400 transition-all font-mono font-bold placeholder-slate-500"
-                  placeholder="8.42"
+                  placeholder="e.g. CGPA: 8.12 | (2026)"
                 />
               </div>
             </div>
@@ -899,10 +907,10 @@ export function AdminProfile({
                 <div>
                   <h4 className="text-xs font-bold text-white flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span>Contact Page · Direct Reach Status</span>
+                    <span>Home CTA &amp; Contact Direct Reach Status</span>
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Update the status badge &amp; roles message shown in the Direct Reach &amp; Profiles card on the Contact page.
+                    Update the status badge &amp; roles message synced across the Contact Direct Reach card and the Home availability CTA banner.
                   </p>
                 </div>
               </div>

@@ -8,7 +8,7 @@ import { playTick } from '../../utils/audio';
 import { useScrollLock } from '../../utils/scrollLock';
 import { useFocusTrap } from '../../utils/focusTrap';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
-import { extractHeroTagline } from '../../utils/editorialText';
+import { extractHeroTagline, normalizeDisplayName } from '../../utils/editorialText';
 
 const CommandPalette = React.lazy(() =>
   import('../ui/CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -877,7 +877,7 @@ export function Header() {
                 {p.monogram || 'AP'}
               </div>
               <div className="nav-logo-text">
-                {isAdmin ? 'CMS Studio' : (p.displayName || p.name || 'Ayush Prajapati')}
+                {isAdmin ? 'CMS Studio' : normalizeDisplayName(p.displayName || p.name, 'Ayush Prajapati')}
               </div>
             </Link>
 
@@ -947,10 +947,10 @@ export function Header() {
                     <div className="notif-head">
                       <div className="flex items-center justify-between w-full pb-2 mb-2 border-b border-white/5 sm:border-none sm:pb-0 sm:mb-0">
                         <div className="flex items-center gap-2">
-                          <h4 className="flex items-center gap-1.5 m-0 font-bold text-sm text-white">
+                          <p className="flex items-center gap-1.5 m-0 font-bold text-sm text-white">
                             <i className="fa-solid fa-bell text-yellow-400" />
                             Notifications
-                          </h4>
+                          </p>
                           <span className="count-pill">{unreadCount} new</span>
                         </div>
                         <button
@@ -1283,11 +1283,13 @@ export function Header() {
       {/* Mobile Drawer Menu (Matching mobile-menu-v3.html layout & interactions) */}
       <aside
         id="publicMobileDrawer"
-        ref={mobileDrawerRef}
+        ref={(el) => {
+          mobileDrawerRef.current = el;
+          if (el) el.inert = !mobileMenuOpen;
+        }}
         className={`mobile-drawer drawer ${mobileMenuOpen ? 'open' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Main menu"
+        aria-hidden={!mobileMenuOpen}
+        {...(mobileMenuOpen ? { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Main menu' } : {})}
       >
         <span className="grab" aria-hidden="true" />
 
@@ -1302,7 +1304,7 @@ export function Header() {
             }}
           >
             <span className="logo">{p.monogram || 'AP'}</span>
-            <span className="brand-name">{p.displayName || p.name || 'Ayush Prajapati'}</span>
+            <span className="brand-name">{normalizeDisplayName(p.displayName || p.name, 'Ayush Prajapati')}</span>
           </Link>
           <button
             type="button"
@@ -1394,51 +1396,59 @@ export function Header() {
         {/* Drawer Foot */}
         <div className="drawer-foot mobile-drawer-footer" style={{ '--i': navItems.length + 1 }}>
           <div className="socials">
-            <a
-              href={p.socialLinks?.github || p.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="GitHub"
-              onClick={() => playTick()}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 00-.9-2.6c3.1-.3 6.4-1.5 6.4-7a5.4 5.4 0 00-1.5-3.8 5 5 0 00-.1-3.7s-1.2-.3-3.9 1.5a13.4 13.4 0 00-7 0C6.8 2.8 5.6 3.1 5.6 3.1a5 5 0 00-.1 3.7A5.4 5.4 0 004 10.6c0 5.4 3.3 6.7 6.4 7a3.4 3.4 0 00-.9 2.6V22" />
-              </svg>
-            </a>
-            <a
-              href={p.socialLinks?.linkedin || p.linkedinUrl || 'https://linkedin.com/in/ayush-prajapati'}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="LinkedIn"
-              onClick={() => playTick()}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-4 0v7h-4v-7a6 6 0 016-6zM2 9h4v12H2zM4 2a2 2 0 110 4 2 2 0 010-4z" />
-              </svg>
-            </a>
-            <a
-              href={p.socialLinks?.instagram || p.instagramUrl || 'https://www.instagram.com/ayush7162/'}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram"
-              onClick={() => playTick()}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-              </svg>
-            </a>
-            <a
-              href={`mailto:${p.email || 'ayushprajapati9669@gmail.com'}`}
-              aria-label="Email"
-              onClick={() => playTick()}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="2" y="4" width="20" height="16" rx="2" />
-                <path d="M22 7l-10 6L2 7" />
-              </svg>
-            </a>
+            {(p.socialLinks?.github || p.githubUrl) && (
+              <a
+                href={p.socialLinks?.github || p.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub"
+                onClick={() => playTick()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 00-.9-2.6c3.1-.3 6.4-1.5 6.4-7a5.4 5.4 0 00-1.5-3.8 5 5 0 00-.1-3.7s-1.2-.3-3.9 1.5a13.4 13.4 0 00-7 0C6.8 2.8 5.6 3.1 5.6 3.1a5 5 0 00-.1 3.7A5.4 5.4 0 004 10.6c0 5.4 3.3 6.7 6.4 7a3.4 3.4 0 00-.9 2.6V22" />
+                </svg>
+              </a>
+            )}
+            {(p.socialLinks?.linkedin || p.linkedinUrl) && (
+              <a
+                href={p.socialLinks?.linkedin || p.linkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="LinkedIn"
+                onClick={() => playTick()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-4 0v7h-4v-7a6 6 0 016-6zM2 9h4v12H2zM4 2a2 2 0 110 4 2 2 0 010-4z" />
+                </svg>
+              </a>
+            )}
+            {(p.socialLinks?.instagram || p.instagramUrl) && (
+              <a
+                href={p.socialLinks?.instagram || p.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                onClick={() => playTick()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+              </a>
+            )}
+            {p.email && (
+              <a
+                href={`mailto:${p.email}`}
+                aria-label="Email"
+                onClick={() => playTick()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="M22 7l-10 6L2 7" />
+                </svg>
+              </a>
+            )}
           </div>
 
           <div className="drawer-actions">
@@ -1524,6 +1534,10 @@ export function Header() {
           <CommandPalette
             isOpen={cmdOpen}
             onClose={() => setCmdOpen(false)}
+            onOpenAddProject={() => {
+              navigate('/admin?tab=projects');
+              setTimeout(() => window.dispatchEvent(new CustomEvent('ams-create-project')), 150);
+            }}
           />
         </React.Suspense>
       )}

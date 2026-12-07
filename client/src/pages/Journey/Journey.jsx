@@ -1,7 +1,7 @@
 import '../../styles/pages/journey.css';
 import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
@@ -161,23 +161,31 @@ export function JourneyPage() {
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
-    gsap.to(card, {
-      rotateX: ((y - rect.height / 2) / rect.height) * -3.5,
-      rotateY: ((x - rect.width / 2) / rect.width) * 3.5,
-      transformPerspective: 1500,
-      duration: 0.4,
-      ease: 'power2.out'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: ((y - rect.height / 2) / rect.height) * -3.5,
+          rotateY: ((x - rect.width / 2) / rect.width) * 3.5,
+          transformPerspective: 1500,
+          duration: 0.4,
+          ease: 'power2.out'
+        });
+      })
+      .catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 1,
-      ease: 'elastic.out(1, 0.3)'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: 0,
+          rotateY: 0,
+          duration: 1,
+          ease: 'elastic.out(1, 0.3)'
+        });
+      })
+      .catch(() => {});
   };
 
 
@@ -192,48 +200,53 @@ export function JourneyPage() {
     const x = (e.clientX - rect.left - rect.width / 2) * 0.25;
     const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
 
-    gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+      })
+      .catch(() => {});
   };
 
   const handleMagneticMouseLeave = (e) => {
     const el = e.currentTarget;
-    gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+      })
+      .catch(() => {});
   };
 
-  // Entrance Animations
+  // Desktop non-header transform polish (header stays opacity:1 from frame 1)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion || !containerRef.current) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobile || !containerRef.current) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo('.page-header > *',
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: 'power2.out', clearProps: 'all' }
-      );
+    let cancelled = false;
+    let ctx = null;
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !containerRef.current) return;
+        ctx = gsap.context(() => {
+          gsap.fromTo(
+            '.spotlight-section .spotlight-card',
+            { y: 20 },
+            { y: 0, duration: 0.5, ease: 'power2.out', clearProps: 'transform' }
+          );
 
-      gsap.fromTo('.spotlight-section .spotlight-card',
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, ease: 'power2.out', delay: 0.08, clearProps: 'all' }
-      );
+          gsap.fromTo(
+            '.timeline-item',
+            { x: -12 },
+            { x: 0, duration: 0.45, stagger: 0.05, delay: 0.1, ease: 'power2.out', clearProps: 'transform' }
+          );
+        }, containerRef);
+      })
+      .catch(() => {});
 
-      gsap.fromTo('.leetcode-section',
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, ease: 'power2.out', delay: 0.12, clearProps: 'all' }
-      );
-
-      gsap.fromTo('.bottom-section .about-card',
-        { y: 35, opacity: 0, scale: 0.96 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.65, ease: 'power2.out', delay: 0.15, clearProps: 'all' }
-      );
-
-      // Timeline items staggered slide-in
-      gsap.fromTo('.timeline-item',
-        { x: -20, opacity: 0 },
-        { y: 0, x: 0, opacity: 1, duration: 0.5, stagger: 0.07, delay: 0.25, ease: 'power2.out', clearProps: 'all' }
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
+    return () => {
+      cancelled = true;
+      if (ctx) ctx.revert();
+    };
   }, []);
 
   return (
@@ -328,12 +341,12 @@ export function JourneyPage() {
           <div className="bottom-section">
             <div className="about-card">
               <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <h3 style={{ margin: 0 }}>
+                <h2 style={{ margin: 0 }}>
                   <span className="realistic-icon">
                     <i className="fa-solid fa-trophy" />
                   </span>{' '}
                   <span>Achievements & Journey</span>
-                </h3>
+                </h2>
                 <span className="text-sm font-mono text-slate-300 font-medium">
                   {timelineMilestones.length} Verified Entries
                 </span>

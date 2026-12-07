@@ -1,58 +1,57 @@
-# Architecture
+# Architecture Overview
 
-## Repository layout
+## Repository Layout
 
 ```text
+.env.example                Root full-stack environment variable template
 client/
-  public/                 Static public assets
-  src/app/                App composition, routes, and providers
-  src/components/         Shared layout, UI, particles, and project components
-  src/pages/              Home, About, Journey, Skills, Projects, Certificates, Contact, Admin
-  src/services/api.js     API requests, uploads, and backend state sync
-  src/styles/             Global, component, and page styles
-  src/utils/              Crypto, validation, SEO, audio, and content helpers
+  public/                   Static public assets (favicon, og-image, robots.txt)
+  src/app/                  Application shell, React Router setup, Auth & Theme providers
+  src/components/           Shared layout, modals, AskAyushAiWidget, DeveloperCliDrawer, SEO
+  src/hooks/                Reusable React hooks (intersection observer, scroll animation, reduced motion)
+  src/pages/                Public routes and modular Admin CMS panels
+  src/services/             API fetch client + minimal offline fallback skeleton
+  src/styles/               Modular CSS, Tailwind tokens, and page themes
+  src/utils/                Validation, JSON-LD SEO helpers, Web Audio engine, cert media PDF/image resolution
+  src/workers/              Web workers for Three.js particle transformations
+  vite.config.js            Vite 7 config with chunk splitting, static 404 guard & API proxy
 server/
-  src/config/             Environment and database configuration
-  src/controllers/        Request handlers
-  src/middleware/         Auth, rate limiting, and response security headers
-  src/models/             Mongo models and seed data
-  src/repositories/       JSON state store and Mongo persistence
-  src/routes/             Public, auth, and admin route dispatch
-  src/services/           Crypto, media, analytics, AI helper, and LeetCode services
-  scripts/                Seed, setup, cleanup, and maintenance scripts
-  tests/                  Backend verification suite
-docs/                     Project documentation
-scripts/                  Root-level development and maintenance utilities
+  .env.example              Backend environment template
+  src/config/               Env parser, MongoDB sync engine, Cloudinary SDK setup
+  src/controllers/          Auth, Public, and Admin HTTP handlers
+  src/middleware/           Auth session/CSRF validation, rate limiters, CSP & security headers
+  src/models/               11 Mongoose schemas and starter INITIAL_SEED_DATA
+  src/repositories/         Atomic JSON persistence (`PortfolioDataStore`) + normalization
+  src/routes/               Explicit URL method/path route tables
+  src/services/             AI Assistant (Gemini REST + grounded rule engine), LeetCode GraphQL, analytics, media
+  scripts/                  Admin CLI setup, seed, demo cleanup, and optional `remove_bg.py`
+  tests/                    Isolated integration & unit test suite
+docs/                       Project documentation
 ```
 
-## Frontend
+## Frontend Architecture
 
-The client is React 18 with Vite and React Router. `client/src/app/router.jsx` defines the public pages (`/`, `/about`, `/journey`, `/achievements`, `/skills`, `/projects`, `/certificates`, `/contact`, `/connect`, `/hire`) and admin routes (`/login`, `/admin/*`). `ThemeProvider` loads cached local state and requests `/api/public/bootstrap`; it also coordinates UI state and synchronization. `AuthProvider` currently implements a separate client-side admin login/session flow. `client/src/services/api.js` handles credentialed API calls, CSRF headers, media uploads, and state sync.
+- **Framework:** React 18, React Router v7, Vite 7, Tailwind CSS 3, Three.js, GSAP + ScrollTrigger, Lenis smooth scrolling, `marked`, and `DOMPurify`.
+- **Routes (`client/src/app/router.jsx`):**
+  - Public: `/`, `/about`, `/journey`, `/achievements`, `/skills`, `/projects`, `/projects/:slug`, `/certificates`, `/contact`, `/connect`, `/hire`
+  - Admin: `/login`, `/admin`, `/admin/guide`, `/admin/api-docs`, `/admin/*`
+- **State & Persistence:**
+  - `ThemeProvider` initializes from cached browser storage / minimal skeleton and immediately hydrates from `/api/public/bootstrap` (or `/api/admin/bootstrap` when signed in).
+  - `AuthProvider` manages HttpOnly cookie session state + CSRF token validation (`X-CSRF-Token`) across mutations.
+  - `defaultPortfolioState.js` contains only a minimal bootstrap structure (`projects: []`, `certificates: []`, `skills: []`) so stale or uncreated items are never fabricated offline.
 
-The Vite dev server uses port `5174` and proxies `/api` and `/uploads` to port `6000`. Production builds are split into vendor and admin chunks by `client/vite.config.js`.
+## Backend Architecture
 
-## Backend
+- **HTTP Server (`server/src/app.js` & `server/src/index.js`):** Native Node.js `http` server with gzip/brotli static asset delivery, explicit 404s for missing static files/uploads (never falling back missing assets to SPA HTML), CSP/HSTS/security headers, and dynamic OpenGraph SSR injection for public routes.
+- **Persistence:** `PortfolioDataStore` (`server/src/repositories/portfolioRepository.js`) uses atomic temp-file writes to `server/data/portfolio.json`. When MongoDB (`MONGODB_URI`) connects cleanly, startup hydrates collections (`server/src/config/db.js`) and CMS edits flush cleanly to MongoDB models without slug collisions; if MongoDB is unreachable, it logs a warning and continues on the JSON store.
+- **Grounded Hybrid AI (`server/src/services/aiAssistantService.js`):**
+  - `buildPortfolioContextSummary()` filters strictly to **visible skills (`isVisible !== false`)**, **published projects**, **verified/published certificates**, and **published milestones**, isolating `skillsByCategory` from `projectTechNotInSkills`.
+  - When `GEMINI_API_KEY` is configured, calls Google Gemini REST API (`geminiClient.js`) using low temperature (`0.15` for Ask Ayush AI) and strict non-fabrication instructions. When omitted or unreachable, falls back cleanly to the deterministic rule engine grounded in live CMS state.
 
-The server is a Node.js `http` server with explicit route dispatch; it does not use Express middleware despite Express being listed in `server/package.json`. `server/src/index.js` constructs the app, attempts MongoDB connection, and listens on the configured port. `server/src/app.js` applies security headers, serves `/uploads/*`, and dispatches API routes.
+## Authentication Boundary
 
-Route handlers are grouped in `server/src/routes/` and implemented in `server/src/controllers/`. Admin routes cover profile, projects, certificates, skills, media, messages, settings, analytics, AI case study generation, and portfolio sync. The public routes include portfolio data, contact, LeetCode stats, telemetry, an AI assistant endpoint, a sandbox API namespace, and sitemap output.
+- Admin sessions are issued as HMAC-signed HttpOnly cookies (`argon_session`, or signed bearer fallback) backed by scrypt-hashed `User` records (`cryptoService.js`).
+- All mutating Admin endpoints require a matching `X-CSRF-Token` header verified server-side.
+- Production (`NODE_ENV=production`) requires `SESSION_SECRET` / `JWT_SECRET` of at least 16 characters.
 
-## Persistence
-
-`PortfolioDataStore` in `server/src/repositories/portfolioRepository.js` loads `server/data/portfolio.json`, creating it from `server/src/models/seedData.js` when absent. Writes use a temporary file followed by rename. MongoDB is optional at startup: `server/src/config/db.js` attempts to connect and synchronizes store data with Mongo collections when connected. The store starts in JSON mode and changes mode after a successful Mongo connection. Mongo sync errors are logged as warnings.
-
-The browser also caches portfolio state in local storage. The client has direct Cloudinary unsigned-upload support when cloud name and upload preset are configured; otherwise it falls back to base64 data URLs. This is distinct from the server-side media endpoint, which validates uploaded image bytes.
-
-## Data flow
-
-```mermaid
-flowchart LR
-  Browser[React client :5174] -->|/api and /uploads proxy| Server[Node HTTP server :6000]
-  Browser -->|local cache| LocalStorage[Browser localStorage]
-  Server -->|load and persist| JsonStore[server/data/portfolio.json]
-  Server -. optional connection and synchronization .-> Mongo[(MongoDB)]
-```
-
-## Authentication boundary
-
-The backend authenticates admin requests with a signed, HTTP-only `argon_session` cookie or a valid signed bearer token. Mutating requests also require an `X-CSRF-Token` matching the server-issued token in the signed session. The React `AuthProvider` uses `/api/auth/login` and keeps the CSRF token in memory/session storage; it does not generate an admin session itself. Password changes go through `/api/auth/password` and require the current password, valid session, and CSRF token. See [VERIFICATION.md](./VERIFICATION.md) for reviewed fixes and verification coverage.
+See [API.md](./API.md) for endpoint details and [SETUP.md](./SETUP.md) for local setup.

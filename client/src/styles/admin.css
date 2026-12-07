@@ -1200,6 +1200,7 @@
   color: #fff !important;
 }
 
+.action-info h3,
 .action-info h4 {
   font-size: 14px;
   font-weight: 600;
@@ -1207,6 +1208,7 @@
   color: #ffffff !important;
 }
 
+.action-btn:hover .action-info h3,
 .action-btn:hover .action-info h4 {
   color: #ffffff !important;
 }

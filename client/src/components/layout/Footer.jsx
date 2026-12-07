@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import '../../styles/footer.css';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { useAuth } from '../../app/providers/AuthProvider';
@@ -35,33 +35,40 @@ export function Footer() {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion || !footerRef.current) return;
 
+    let cancelled = false;
     let ctx = null;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry && entry.isIntersecting) {
         observer.disconnect();
-        ctx = gsap.context(() => {
-          const cols = footerRef.current.querySelectorAll('.footer-col');
-          if (cols.length > 0) {
-            gsap.fromTo(
-              cols,
-              { y: 20, opacity: 0 },
-              {
-                y: 0,
-                opacity: 1,
-                duration: 0.6,
-                stagger: 0.08,
-                ease: 'power2.out',
-                clearProps: 'all'
+        getGsap()
+          .then((gsap) => {
+            if (cancelled || !footerRef.current) return;
+            ctx = gsap.context(() => {
+              const cols = footerRef.current.querySelectorAll('.footer-col');
+              if (cols.length > 0) {
+                gsap.fromTo(
+                  cols,
+                  { y: 20, opacity: 0 },
+                  {
+                    y: 0,
+                    opacity: 1,
+                    duration: 0.6,
+                    stagger: 0.08,
+                    ease: 'power2.out',
+                    clearProps: 'all'
+                  }
+                );
               }
-            );
-          }
-        }, footerRef);
+            }, footerRef);
+          })
+          .catch(() => {});
       }
     }, { rootMargin: '100px 0px' });
 
     observer.observe(footerRef.current);
 
     return () => {
+      cancelled = true;
       observer.disconnect();
       if (ctx) ctx.revert();
     };
@@ -407,44 +414,52 @@ export function Footer() {
             </form>
 
             <div className="footer-social-row">
-              <a
-                href={p.socialLinks?.github || 'https://github.com/ayushprajapati9669-dev'}
-                target="_blank"
-                rel="noreferrer"
-                className="footer-social-pill"
-                title="GitHub"
-                onClick={() => playTick()}
-              >
-                <i className="fa-brands fa-github" />
-              </a>
-              <a
-                href={p.socialLinks?.linkedin || 'https://www.linkedin.com/in/ayush-prajapati-b9042424a/'}
-                target="_blank"
-                rel="noreferrer"
-                className="footer-social-pill"
-                title="LinkedIn"
-                onClick={() => playTick()}
-              >
-                <i className="fa-brands fa-linkedin-in" />
-              </a>
-              <a
-                href={p.socialLinks?.instagram || 'https://www.instagram.com/ayush7162/'}
-                target="_blank"
-                rel="noreferrer"
-                className="footer-social-pill"
-                title="Instagram"
-                onClick={() => playTick()}
-              >
-                <i className="fa-brands fa-instagram" />
-              </a>
-              <a
-                href={`mailto:${effectiveEmail}`}
-                className="footer-social-pill"
-                title="Direct Email"
-                onClick={() => playTick()}
-              >
-                <i className="fa-solid fa-envelope" />
-              </a>
+              {p.socialLinks?.github && (
+                <a
+                  href={p.socialLinks.github}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="footer-social-pill"
+                  title="GitHub"
+                  onClick={() => playTick()}
+                >
+                  <i className="fa-brands fa-github" />
+                </a>
+              )}
+              {p.socialLinks?.linkedin && (
+                <a
+                  href={p.socialLinks.linkedin}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="footer-social-pill"
+                  title="LinkedIn"
+                  onClick={() => playTick()}
+                >
+                  <i className="fa-brands fa-linkedin-in" />
+                </a>
+              )}
+              {p.socialLinks?.instagram && (
+                <a
+                  href={p.socialLinks.instagram}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="footer-social-pill"
+                  title="Instagram"
+                  onClick={() => playTick()}
+                >
+                  <i className="fa-brands fa-instagram" />
+                </a>
+              )}
+              {effectiveEmail && (
+                <a
+                  href={`mailto:${effectiveEmail}`}
+                  className="footer-social-pill"
+                  title="Direct Email"
+                  onClick={() => playTick()}
+                >
+                  <i className="fa-solid fa-envelope" />
+                </a>
+              )}
             </div>
           </div>
         </div>

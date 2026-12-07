@@ -1,6 +1,12 @@
+import { isValidCertificateAssetUrl, isPdfUrl } from './certificateMedia';
+
 export function isValidUrl(url) {
   if (!url) return false;
   return /^https?:\/\//i.test(String(url).trim());
+}
+
+export function isValidAssetUrl(url) {
+  return isValidCertificateAssetUrl(url);
 }
 
 export function validateContactForm({ name, email, subject, message }) {
@@ -75,7 +81,7 @@ export function validateProjectForm({ title, category, shortDescription, technol
   };
 }
 
-export function validateCertificateForm({ title, issuer, issueDate, imageUrl, category }) {
+export function validateCertificateForm({ title, issuer, issueDate, imageUrl, fileUrl, downloadUrl, category }) {
   const errors = {};
   if (!title || String(title).trim().length < 3) {
     errors.title = 'Certificate title is required.';
@@ -89,8 +95,12 @@ export function validateCertificateForm({ title, issuer, issueDate, imageUrl, ca
   if (!issueDate || !String(issueDate).trim()) {
     errors.issueDate = 'Issue year/date is required.';
   }
-  if (!imageUrl || !String(imageUrl).trim()) {
-    errors.imageUrl = 'Please upload the certificate image file.';
+  const hasMediaAsset =
+    Boolean(imageUrl && String(imageUrl).trim()) ||
+    Boolean(fileUrl && String(fileUrl).trim()) ||
+    Boolean(downloadUrl && isPdfUrl(downloadUrl));
+  if (!hasMediaAsset) {
+    errors.imageUrl = 'Please upload a certificate image or PDF document.';
   }
   return {
     isValid: Object.keys(errors).length === 0,

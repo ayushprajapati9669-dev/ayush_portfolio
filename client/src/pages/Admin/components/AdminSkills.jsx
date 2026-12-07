@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import { playTick } from '../../../utils/audio';
+import { adminAiAssist } from '../../../services/api';
 import AdminContextMenu, {
   computeContextMenuPosition,
   getButtonMenuCoordinates
@@ -324,6 +325,85 @@ export function AdminSkills({
     const cat = categories.find((c) => c.id === selectedFormCategory);
     return cat || { name: 'Category', color: '#00D4FF' };
   }, [categories, selectedFormCategory]);
+
+  // AI Skill Sync & Gaps State
+  const [aiGapResult, setAiGapResult] = useState(null);
+  const [isScanningAiGaps, setIsScanningAiGaps] = useState(false);
+
+  const handleScanSkillGaps = async () => {
+    if (isScanningAiGaps) return;
+    playTick();
+    setIsScanningAiGaps(true);
+    try {
+      const res = await adminAiAssist('skills_assist', {});
+      setAiGapResult(res);
+      showToast(
+        res?.recommendations?.length > 0
+          ? `Found ${res.recommendations.length} project/certificate tech stack item(s) missing from Skills.`
+          : 'Your Skills section already aligns with all Projects & Certificates!',
+        res?.recommendations?.length > 0 ? 'info' : 'success'
+      );
+    } catch (err) {
+      showToast(err.message || 'Unable to scan portfolio skill gaps right now.', 'error');
+    } finally {
+      setIsScanningAiGaps(false);
+    }
+  };
+
+  const handleQuickAddRecommendedSkill = async (rec) => {
+    const clean = String(rec?.name || '').trim();
+    if (!clean) return;
+    if (allSkills.some((s) => s.name.toLowerCase() === clean.toLowerCase())) {
+      showToast(`"${clean}" is already listed in Skills.`, 'info');
+      return;
+    }
+    playTick();
+    const detectedIcon = lookupDevicon(clean);
+    const newSkillItem = {
+      id: 'skill_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      name: clean,
+      logoKey: clean.toLowerCase().replace(/[^a-z0-9]/g, ''),
+      icon: detectedIcon,
+      isVisible: true,
+      createdAt: Date.now()
+    };
+
+    const preferredCatName = String(rec?.suggestedCategory || '').trim().toLowerCase();
+    let targetCat = categories.find((c) => c.name.toLowerCase() === preferredCatName) || categories[0];
+
+    let updated;
+    if (targetCat) {
+      updated = categories.map((cat) =>
+        cat.id === targetCat.id ? { ...cat, items: [newSkillItem, ...cat.items] } : cat
+      );
+    } else {
+      const newCat = {
+        id: 'cat_' + Date.now(),
+        name: rec?.suggestedCategory || 'General',
+        color: '#00D4FF',
+        tabIcon: 'code',
+        description: '',
+        displayOrder: 1,
+        items: [newSkillItem]
+      };
+      updated = [newCat];
+    }
+
+    const res = await syncCategories(updated);
+    if (res?.ok) {
+      setAiGapResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              recommendations: (prev.recommendations || []).filter(
+                (item) => item.name.toLowerCase() !== clean.toLowerCase()
+              )
+            }
+          : prev
+      );
+      showToast(`Added "${clean}" to ${targetCat?.name || rec?.suggestedCategory || 'Skills'}!`, 'success');
+    }
+  };
 
   // Helper to commit state changes back to appState.skills
   const syncCategories = async (updatedCategories) => {
@@ -811,7 +891,17 @@ export function AdminSkills({
             Organize your technical skills, categories, display order, and visibility.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={handleScanSkillGaps}
+            disabled={isScanningAiGaps}
+            className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2 font-mono text-xs font-semibold text-amber-300 hover:bg-amber-500/20 hover:border-amber-400/60 transition-all inline-flex items-center gap-2 disabled:opacity-50"
+            title="Compare Project & Certificate tech stacks against your Skills list"
+          >
+            <i className={`fa-solid ${isScanningAiGaps ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
+            <span>{isScanningAiGaps ? 'Scanning...' : 'AI Skill Sync'}</span>
+          </button>
           <a
             href="/skills"
             target="_blank"
@@ -924,6 +1014,67 @@ export function AdminSkills({
           </div>
         </div>
       </div>
+
+      {/* AI Skill Gap & Sync Panel (shown on demand) */}
+      {aiGapResult && (
+        <div className="rounded-2xl border border-amber-400/30 bg-[#0b1120]/90 p-5 space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-300 flex items-center justify-center text-xs">
+                <i className="fa-solid fa-wand-magic-sparkles" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  Project &amp; Certificate Tech Sync
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                    {aiGapResult.source === 'gemini' ? 'Gemini AI' : 'Context Diff'}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-400">{aiGapResult.summary}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiGapResult(null)}
+              className="text-xs font-mono text-slate-400 hover:text-white px-2.5 py-1 rounded-lg border border-white/10 hover:bg-white/5 transition"
+            >
+              Close
+            </button>
+          </div>
+
+          {Array.isArray(aiGapResult.recommendations) && aiGapResult.recommendations.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+              {aiGapResult.recommendations.map((rec, idx) => (
+                <div
+                  key={`${rec.name}-${idx}`}
+                  className="flex items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">{rec.name}</div>
+                    <div className="text-[10px] font-mono text-amber-300/90 truncate">
+                      {rec.suggestedCategory || 'Skills'}
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate" title={rec.note || rec.origin}>
+                      {rec.origin || rec.note}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAddRecommendedSkill(rec)}
+                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-black font-mono text-[10px] font-bold transition"
+                  >
+                    + Add
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-emerald-300 font-mono">
+              All published project and certificate technologies are already represented in your Skills section.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Section Header Customizer */}
       <AdminPageHeaderEditor

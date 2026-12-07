@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/pages/contact.css';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { validateContactForm } from '../../utils/validation';
 import { apiRequest, polishPublicInquiry } from '../../services/api';
@@ -15,7 +15,7 @@ import {
 } from '../../utils/editorialText';
 
 export function ContactPage() {
-  const { appState, updateAppState, showToast } = usePortfolio();
+  const { appState, showToast } = usePortfolio();
   const p = appState.profile || {};
   const s = appState.settings || {};
   const ui = appState.uiLabels || {};
@@ -99,7 +99,9 @@ export function ContactPage() {
 
       const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!reduceMotion && formCardRef.current) {
-        gsap.fromTo(formCardRef.current, { x: -10 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)' });
+        getGsap()
+          .then((gsap) => gsap.fromTo(formCardRef.current, { x: -10 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)' }))
+          .catch(() => {});
       }
       return;
     }
@@ -107,23 +109,11 @@ export function ContactPage() {
     setLoading(true);
     playTick();
 
-    const newMsg = {
-      id: 'msg-' + Date.now(),
-      ...check.cleanData,
-      status: 'unread',
-      createdAt: new Date().toISOString()
-    };
-
     try {
       await apiRequest('/api/public/contact', {
         method: 'POST',
         body: check.cleanData
       });
-
-      updateAppState((prev) => ({
-        ...prev,
-        messages: [newMsg, ...(prev.messages || [])]
-      }));
 
       setLoading(false);
       setSuccess(true);
@@ -154,23 +144,31 @@ export function ContactPage() {
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
-    gsap.to(card, {
-      rotateX: ((y - rect.height / 2) / rect.height) * -4,
-      rotateY: ((x - rect.width / 2) / rect.width) * 4,
-      transformPerspective: 1500,
-      duration: 0.4,
-      ease: 'power2.out'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: ((y - rect.height / 2) / rect.height) * -4,
+          rotateY: ((x - rect.width / 2) / rect.width) * 4,
+          transformPerspective: 1500,
+          duration: 0.4,
+          ease: 'power2.out'
+        });
+      })
+      .catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 1,
-      ease: 'elastic.out(1, 0.3)'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: 0,
+          rotateY: 0,
+          duration: 1,
+          ease: 'elastic.out(1, 0.3)'
+        });
+      })
+      .catch(() => {});
   };
 
   // Magnetic Button Physics
@@ -183,49 +181,45 @@ export function ContactPage() {
     const x = (e.clientX - rect.left - rect.width / 2) * 0.25;
     const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
 
-    gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+    getGsap()
+      .then((gsap) => gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' }))
+      .catch(() => {});
   };
 
   const handleMagneticMouseLeave = (e) => {
     const el = e.currentTarget;
-    gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+    getGsap()
+      .then((gsap) => gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' }))
+      .catch(() => {});
   };
 
-  // Initial Entrance Animation
+  // Desktop non-header transform polish (header stays opacity:1 from frame 1)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobile || !containerRef.current) return;
 
-    const ctx = gsap.context(() => {
-      gsap.from('.page-header > *', {
-        y: 40,
-        opacity: 0,
-        duration: 0.8,
-        stagger: 0.1,
-        ease: 'power3.out'
-      });
-
-      gsap.from('.glass-card', {
-        y: 50,
-        opacity: 0,
-        duration: 1,
-        stagger: 0.2,
-        ease: 'back.out(1.2)',
-        delay: 0.3,
-        onComplete: () => {
-          document.querySelectorAll('.glass-card').forEach((c) => {
-            c.style.transform = '';
+    let cancelled = false;
+    let ctx = null;
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !containerRef.current) return;
+        ctx = gsap.context(() => {
+          gsap.from('.glass-card', {
+            y: 24,
+            duration: 0.6,
+            stagger: 0.12,
+            ease: 'power2.out',
+            clearProps: 'transform'
           });
-        }
-      });
+        }, containerRef);
+      })
+      .catch(() => {});
 
-      gsap.fromTo('.info-block', 
-        { y: 20, opacity: 0 }, 
-        { y: 0, opacity: 1, duration: 0.5, stagger: 0.08, delay: 0.45, ease: 'power2.out', clearProps: 'all' }
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
+    return () => {
+      cancelled = true;
+      if (ctx) ctx.revert();
+    };
   }, []);
 
   return (
@@ -266,7 +260,7 @@ export function ContactPage() {
             onMouseMove={handleCardMouseMove}
             onMouseLeave={handleCardMouseLeave}
           >
-            <h3 className="card-title">Send a Message</h3>
+            <h2 className="card-title">Send a Message</h2>
 
             {s.contactNote && !/validated on the server|persisted directly to the portfolio database|review in the Admin CMS/i.test(s.contactNote) && (
               <div className="contact-note-box mb-4 p-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 text-xs text-yellow-200/90 font-mono flex items-start gap-2.5">
@@ -282,8 +276,8 @@ export function ContactPage() {
                   <i className="fa-solid fa-circle-check" />
                 </div>
                 <div className="banner-content">
-                  <h4>Message Sent Successfully!</h4>
-                  <p>Thank you for reaching out. {displayName} has received your message and will respond within 24 hours.</p>
+                  <h3>Message Sent Successfully!</h3>
+                  <p>Thank you for reaching out. {displayName} has received your message and will get back to you shortly.</p>
                 </div>
               </div>
             )}
@@ -294,7 +288,7 @@ export function ContactPage() {
                   <i className="fa-solid fa-triangle-exclamation" />
                 </div>
                 <div className="banner-content">
-                  <h4>Please Complete All Required Fields</h4>
+                  <h3>Please Complete All Required Fields</h3>
                   <p>Check the highlighted red fields below with details and try sending again.</p>
                 </div>
               </div>
@@ -311,7 +305,7 @@ export function ContactPage() {
                     type="text"
                     className={`form-control ${errors.name ? 'error' : ''}`}
                     id="name" name="name"
-                    placeholder="e.g. Ayush Prajapati"
+                    placeholder="Your full name"
                     value={formData.name}
                     onChange={(e) => handleChange('name', e.target.value)}
                     required
@@ -434,13 +428,13 @@ export function ContactPage() {
             onMouseLeave={handleCardMouseLeave}
           >
             <div className="social-header">
-              <h4>
+              <h2>
                 <span className="relative flex h-2 w-2 mr-2 inline-flex">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
                 DIRECT REACH & PROFILES
-              </h4>
+              </h2>
               <span className="text-emerald-400 font-mono text-[10px] uppercase font-semibold">
                 {ui.contactReachBadge || DEFAULT_CONTACT_REACH_BADGE}
               </span>
@@ -497,12 +491,12 @@ export function ContactPage() {
             onMouseMove={handleCardMouseMove}
             onMouseLeave={handleCardMouseLeave}
           >
-            <h3 className="card-title">
+            <h2 className="card-title">
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <i className="fa-solid fa-circle" style={{ fontSize: '8px', color: 'var(--accent-1)' }} /> Direct Contact
               </span>
               <span className="status-badge">Verified</span>
-            </h3>
+            </h2>
 
             <div className="info-stack">
               {/* Email */}
@@ -561,13 +555,15 @@ export function ContactPage() {
                 <div className="info-text">
                   <span className="label">COLLEGE & ACADEMICS</span>
                   <span className="value">
-                    {p.education?.college || 'SISTec, Bhopal'}{' '}
-                    <span className="cgpa-badge">
-                      {(() => {
-                        const raw = p.education?.cgpa || '8.42';
-                        return /cgpa/i.test(raw) ? raw : `${raw} CGPA`;
-                      })()}
-                    </span>
+                    {p.education?.college || 'SISTec, Bhopal'}
+                    {p.education?.cgpa ? (
+                      <>
+                        {' '}
+                        <span className="cgpa-badge">
+                          {/cgpa/i.test(p.education.cgpa) ? p.education.cgpa : `${p.education.cgpa} CGPA`}
+                        </span>
+                      </>
+                    ) : null}
                   </span>
                   <span className="sub-info">
                     {p.education?.degree || 'B.Tech in Computer Science and Engineering'}

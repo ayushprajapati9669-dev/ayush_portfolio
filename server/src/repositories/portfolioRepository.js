@@ -61,6 +61,213 @@ function stripObsoleteUiLabels(uiLabels) {
   return mutated;
 }
 
+const VERIFIED_PORTRAIT_URL = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
+const VERIFIED_RESUME_URL = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf';
+const VERIFIED_RESUME_PREVIEW_URL = 'https://res.cloudinary.com/drbehqnnv/image/upload/pg_1/v1796208013/nxpjpjapizzcl3xh6qs9.jpg';
+
+const DECOMMISSIONED_PROJECT_THUMBS = new Set([
+  '/images/ai-chat-preview.webp',
+  '/images/ai-agentic-preview.webp',
+  '/images/airbnb-clone-preview.webp',
+  '/images/airbnb-clone-preview.jpg'
+]);
+
+const DECOMMISSIONED_PORTRAIT_URLS = new Set([
+  '/images/ayush-portrait-new.jpg',
+  '/images/ayush-portrait-new.webp',
+  '/images/ayush-hero-portrait.png',
+  '/images/ayush-hero-portrait.webp',
+  '/images/ayush-hero-portrait.jpg',
+  '/uploads/portrait_transparent.png',
+  '/uploads/hero_cutout_1794562459704_847.webp',
+  '/uploads/hero_cutout_1794562459704_847_mobile.webp'
+]);
+
+function isDecommissionedPortraitUrl(url) {
+  if (!url) return true;
+  if (typeof url !== 'string') return false;
+  if (url.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV')) return true;
+  return DECOMMISSIONED_PORTRAIT_URLS.has(url.trim());
+}
+
+function isDisallowedLibraryEntry(url) {
+  if (typeof url !== 'string') return true;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (DECOMMISSIONED_PORTRAIT_URLS.has(trimmed)) return true;
+  if (trimmed === '/images/ayush-resume-preview.jpg') return true;
+  if (trimmed.includes('images.unsplash.com')) return true;
+  if (trimmed.includes('sky20nht4f4cdzlpif88.png') || trimmed.includes('wilx530068lsyot2vltx.png')) return true;
+  return false;
+}
+
+function normalizeDecommissionedAssets(state) {
+  if (!state || typeof state !== 'object') return false;
+  let mutated = false;
+
+  if (state.profile && typeof state.profile === 'object') {
+    if (isDecommissionedPortraitUrl(state.profile.photoUrl)) {
+      state.profile.photoUrl = VERIFIED_PORTRAIT_URL;
+      mutated = true;
+    }
+    if (state.profile.portrait && isDecommissionedPortraitUrl(state.profile.portrait.url)) {
+      state.profile.portrait.url = VERIFIED_PORTRAIT_URL;
+      state.profile.portrait.isTemporaryStandIn = false;
+      mutated = true;
+    }
+    if (state.profile.resumeUrl === '/images/Ayush_Prajapati_Resume.pdf') {
+      state.profile.resumeUrl = VERIFIED_RESUME_URL;
+      mutated = true;
+    }
+    if (state.profile.resumePreviewUrl === '/images/ayush-resume-preview.jpg') {
+      state.profile.resumePreviewUrl = VERIFIED_RESUME_PREVIEW_URL;
+      mutated = true;
+    }
+    if (Array.isArray(state.profile.learningJourney)) {
+      state.profile.learningJourney.forEach((m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.image === '/images/ayush-workshop-lead.jpg') {
+          m.image = null;
+          mutated = true;
+        }
+        if (Array.isArray(m.images)) {
+          const filtered = m.images.filter((u) => u && u !== '/images/ayush-workshop-lead.jpg');
+          if (filtered.length !== m.images.length) {
+            m.images = filtered;
+            mutated = true;
+          }
+        }
+        if (Array.isArray(m.hdImages)) {
+          const filteredHd = m.hdImages.filter((u) => u && u !== '/images/ayush-workshop-lead.jpg');
+          if (filteredHd.length !== m.hdImages.length) {
+            m.hdImages = filteredHd;
+            mutated = true;
+          }
+        }
+      });
+    }
+  }
+
+  if (Array.isArray(state.projects)) {
+    state.projects.forEach((p) => {
+      if (!p || typeof p !== 'object') return;
+      if (p.thumbnailUrl && DECOMMISSIONED_PROJECT_THUMBS.has(String(p.thumbnailUrl).trim())) {
+        p.thumbnailUrl = p.id === 'proj-airbnb-clone'
+          ? 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497923/sgo5cy21mxhyr9z176y3.jpg'
+          : '';
+        mutated = true;
+      }
+    });
+  }
+
+  if (Array.isArray(state.certificates)) {
+    state.certificates.forEach((c) => {
+      if (c && c.imageUrl === '/images/apna-college-delta-certificate.webp') {
+        c.imageUrl = '';
+        mutated = true;
+      }
+    });
+  }
+
+  if (Array.isArray(state.resumes)) {
+    state.resumes.forEach((r) => {
+      if (r && r.fileUrl === '/images/Ayush_Prajapati_Resume.pdf') {
+        r.fileUrl = VERIFIED_RESUME_URL;
+        r.sizeBytes = r.sizeBytes || 538916;
+        mutated = true;
+      }
+    });
+  }
+
+  if (state.settings?.adminWorkspace && Array.isArray(state.settings.adminWorkspace.heroMediaLibrary)) {
+    const before = state.settings.adminWorkspace.heroMediaLibrary;
+    const filtered = before.filter((u) => !isDisallowedLibraryEntry(u));
+    if (filtered.length !== before.length) {
+      state.settings.adminWorkspace.heroMediaLibrary = filtered;
+      mutated = true;
+    }
+  }
+
+  // Align stale legacy '8.42' academic mentions with authoritative profile.education.cgpa
+  const rawCgpa = String(state.profile?.education?.cgpa || '').trim();
+  const cgpaMatch = rawCgpa.match(/(\d+(?:\.\d+)?)/);
+  const authNumericCgpa = cgpaMatch ? cgpaMatch[1] : '';
+  if (authNumericCgpa && authNumericCgpa !== '8.42') {
+    const replaceStaleCgpa = (str) =>
+      typeof str === 'string' && str.includes('8.42')
+        ? str.replace(/\b8\.42\b/g, authNumericCgpa)
+        : str;
+
+    if (state.profile) {
+      if (typeof state.profile.availabilityLabel === 'string' && /8\.42|CGPA:.*\(2028\)/i.test(state.profile.availabilityLabel)) {
+        state.profile.availabilityLabel = `CSE @ SISTec, Bhopal · ${rawCgpa}`;
+        mutated = true;
+      }
+      if (state.profile.eyebrow === 'FULL-STACK MERN DEVELOPER · B.TECH CSE (2028)') {
+        state.profile.eyebrow = 'FULL-STACK MERN DEVELOPER · B.TECH CSE';
+        mutated = true;
+      }
+      if (typeof state.profile.resumeSummary === 'string' && state.profile.resumeSummary.includes('8.42')) {
+        state.profile.resumeSummary = state.profile.resumeSummary
+          .replace(/\(CGPA:\s*8\.42,\s*2028\)/gi, `(${rawCgpa})`)
+          .replace(/\b8\.42\b/g, authNumericCgpa);
+        mutated = true;
+      }
+      if (Array.isArray(state.profile.aboutBio)) {
+        state.profile.aboutBio = state.profile.aboutBio.map((para) => {
+          const next = replaceStaleCgpa(para);
+          if (next !== para) mutated = true;
+          return next;
+        });
+      }
+      if (Array.isArray(state.profile.focusAreas)) {
+        state.profile.focusAreas.forEach((fa) => {
+          if (!fa || typeof fa !== 'object') return;
+          const nextT = replaceStaleCgpa(fa.title);
+          const nextD = replaceStaleCgpa(fa.detail);
+          if (nextT !== fa.title || nextD !== fa.detail) {
+            fa.title = nextT;
+            fa.detail = nextD;
+            mutated = true;
+          }
+        });
+      }
+      if (Array.isArray(state.profile.learningJourney)) {
+        state.profile.learningJourney.forEach((m) => {
+          if (!m || typeof m !== 'object') return;
+          for (const field of ['title', 'desc', 'description', 'metric']) {
+            if (typeof m[field] === 'string' && m[field].includes('8.42')) {
+              m[field] = replaceStaleCgpa(m[field]);
+              mutated = true;
+            }
+          }
+        });
+      }
+      if (Array.isArray(state.profile.workbenchSnippets)) {
+        state.profile.workbenchSnippets.forEach((ws) => {
+          if (!ws || typeof ws !== 'object') return;
+          for (const field of ['code', 'output']) {
+            if (typeof ws[field] === 'string' && ws[field].includes('8.42')) {
+              ws[field] = replaceStaleCgpa(ws[field]);
+              mutated = true;
+            }
+          }
+        });
+      }
+    }
+    if (state.settings && typeof state.settings === 'object') {
+      for (const sField of ['seoDescription', 'ogDescription']) {
+        if (typeof state.settings[sField] === 'string' && state.settings[sField].includes('8.42')) {
+          state.settings[sField] = replaceStaleCgpa(state.settings[sField]);
+          mutated = true;
+        }
+      }
+    }
+  }
+
+  return mutated;
+}
+
 function stripObsoleteSettingsCopy(settings) {
   if (!settings || typeof settings !== 'object') return false;
   if (
@@ -139,25 +346,19 @@ class PortfolioDataStore {
           });
         }
         if (Array.isArray(this.state.certificates)) {
-          this.state.certificates.forEach(c => {
-            if (c.imageUrl && c.imageUrl.startsWith('data:image')) {
-              c.imageUrl = this._saveBase64ToUploads(c.imageUrl, 'cert_img');
-              mutated = true;
-            }
+          this.state.certificates = this.state.certificates.map((c) => {
+            if (!c || typeof c !== 'object') return c;
+            const before = JSON.stringify(c);
+            const normalized = this._normalizeCertificateMedia(c);
+            if (JSON.stringify(normalized) !== before) mutated = true;
+            return normalized;
           });
         }
-        // Ensure legacy stand-in ceiling image is replaced with clean transparent hero cutout
-        const isLegacyCeilingStandin = (u) => !u || (typeof u === 'string' && (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') || u === '/images/ayush-portrait-new.jpg' || u === '/images/ayush-portrait-new.webp' || u === '/images/ayush-hero-portrait.png'));
+        // Ensure legacy / deleted local asset paths heal cleanly to verified Cloudinary URLs
+        if (normalizeDecommissionedAssets(this.state)) {
+          mutated = true;
+        }
         if (this.state.profile) {
-          if (isLegacyCeilingStandin(this.state.profile.photoUrl)) {
-            this.state.profile.photoUrl = '/uploads/hero_cutout_1794562459704_847.webp';
-            mutated = true;
-          }
-          if (this.state.profile.portrait && isLegacyCeilingStandin(this.state.profile.portrait.url)) {
-            this.state.profile.portrait.url = '/uploads/hero_cutout_1794562459704_847.webp';
-            this.state.profile.portrait.isTemporaryStandIn = false;
-            mutated = true;
-          }
           if (typeof this.state.profile.resumeUrl === 'string' && this.state.profile.resumeUrl.startsWith('data:application/pdf')) {
             this.state.profile.resumeUrl = this._saveBase64ToUploads(this.state.profile.resumeUrl, 'resume');
             mutated = true;
@@ -453,7 +654,7 @@ class PortfolioDataStore {
       liveDemoUrl: projectData.liveDemoUrl || '',
       featured: Boolean(projectData.featured),
       caseStudy: projectData.caseStudy || null,
-      status: projectData.status === 'published' ? 'published' : 'draft',
+      status: ['published', 'draft', 'archived'].includes(projectData.status) ? projectData.status : 'draft',
       displayOrder: typeof projectData.displayOrder === 'number' ? projectData.displayOrder : this.state.projects.length + 1,
       createdAt: now,
       updatedAt: now
@@ -513,6 +714,11 @@ class PortfolioDataStore {
     }
     const current = this.state.projects[idx];
     const cleanedPatch = this._normalizeProjectMedia({ ...patch });
+    if (cleanedPatch.status === 'trash' && current.status !== 'trash' && !cleanedPatch.previousStatus) {
+      cleanedPatch.previousStatus = ['draft', 'published', 'archived'].includes(current.status)
+        ? current.status
+        : 'draft';
+    }
     const updated = {
       ...current,
       ...cleanedPatch,
@@ -520,6 +726,9 @@ class PortfolioDataStore {
       createdAt: current.createdAt,
       updatedAt: new Date().toISOString()
     };
+    if (updated.status && updated.status !== 'trash') {
+      delete updated.previousStatus;
+    }
     this.state.projects[idx] = updated;
     this._persist();
     return JSON.parse(JSON.stringify(updated));
@@ -584,25 +793,79 @@ class PortfolioDataStore {
       .map((c) => JSON.parse(JSON.stringify(c)));
   }
 
+  _isPdfAssetRef(val) {
+    if (!val || typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (trimmed.startsWith('data:application/pdf')) return true;
+    const cleanPath = trimmed.split('#')[0].split('?')[0].toLowerCase();
+    return cleanPath.endsWith('.pdf');
+  }
+
+  _normalizeCertificateMedia(cert) {
+    if (!cert || typeof cert !== 'object') return cert;
+    const updated = { ...cert };
+
+    if (typeof updated.fileUrl === 'string' && updated.fileUrl.startsWith('data:application/pdf')) {
+      updated.fileUrl = this._saveBase64ToUploads(updated.fileUrl, 'cert_pdf');
+    }
+    if (typeof updated.downloadUrl === 'string') {
+      if (updated.downloadUrl.startsWith('data:application/pdf')) {
+        updated.downloadUrl = this._saveBase64ToUploads(updated.downloadUrl, 'cert_pdf');
+      } else if (updated.downloadUrl.startsWith('data:image/')) {
+        updated.downloadUrl = this._saveBase64ToUploads(updated.downloadUrl, 'cert_img');
+      }
+    }
+    if (typeof updated.imageUrl === 'string') {
+      if (updated.imageUrl.startsWith('data:application/pdf')) {
+        const savedPdf = this._saveBase64ToUploads(updated.imageUrl, 'cert_pdf');
+        if (!updated.fileUrl) updated.fileUrl = savedPdf;
+        if (!updated.downloadUrl) updated.downloadUrl = savedPdf;
+        updated.imageUrl = '';
+      } else if (updated.imageUrl.startsWith('data:image/')) {
+        updated.imageUrl = this._saveBase64ToUploads(updated.imageUrl, 'cert_img');
+      }
+    }
+
+    const pdfSource = this._isPdfAssetRef(updated.fileUrl)
+      ? updated.fileUrl
+      : this._isPdfAssetRef(updated.downloadUrl)
+        ? updated.downloadUrl
+        : this._isPdfAssetRef(updated.imageUrl)
+          ? updated.imageUrl
+          : '';
+
+    const inferredPdf = String(updated.fileType || '').toLowerCase() === 'pdf' || Boolean(pdfSource);
+    updated.fileType = inferredPdf ? 'pdf' : (updated.fileType || 'image');
+
+    if (pdfSource) {
+      updated.fileUrl = updated.fileUrl || pdfSource;
+      updated.downloadUrl = updated.downloadUrl || pdfSource;
+      if (this._isPdfAssetRef(updated.imageUrl)) {
+        updated.imageUrl = '';
+      }
+    } else if (!updated.downloadUrl && updated.imageUrl) {
+      updated.downloadUrl = updated.imageUrl;
+    }
+
+    return updated;
+  }
+
   upsertCertificate(certPayload) {
     if (!Array.isArray(this.state.certificates)) this.state.certificates = [];
     const now = new Date().toISOString();
-    let cleanedCert = { ...certPayload };
-    if (cleanedCert.imageUrl && typeof cleanedCert.imageUrl === 'string' && cleanedCert.imageUrl.startsWith('data:image/')) {
-      cleanedCert.imageUrl = this._saveBase64ToUploads(cleanedCert.imageUrl, 'cert_img');
-    }
+    const cleanedCert = this._normalizeCertificateMedia(certPayload || {});
 
-    const certStatus = certPayload.status ? String(certPayload.status).trim() : 'Verified';
-    const isExplicitlyPublished = typeof certPayload.published === 'boolean'
-      ? certPayload.published
+    const certStatus = cleanedCert.status ? String(cleanedCert.status).trim() : 'Verified';
+    const isExplicitlyPublished = typeof cleanedCert.published === 'boolean'
+      ? cleanedCert.published
       : ['published', 'verified', 'accredited'].includes(certStatus.toLowerCase());
 
     if (cleanedCert.id) {
-      const idx = this.state.certificates.findIndex(c => c.id === certPayload.id);
+      const idx = this.state.certificates.findIndex(c => c.id === cleanedCert.id);
       if (idx !== -1) {
         this.state.certificates[idx] = {
           ...this.state.certificates[idx],
-          ...certPayload,
+          ...cleanedCert,
           status: certStatus,
           published: isExplicitlyPublished,
           updatedAt: now
@@ -612,15 +875,21 @@ class PortfolioDataStore {
       }
     }
     const created = {
-      id: certPayload.id || `cert-${crypto.randomBytes(4).toString('hex')}`,
-      title: certPayload.title,
-      issuer: certPayload.issuer,
-      issueDate: certPayload.issueDate || '',
-      credentialId: certPayload.credentialId || '',
-      credentialUrl: certPayload.credentialUrl || '',
-      skillsCovered: certPayload.skillsCovered || '',
-      imageUrl: certPayload.imageUrl || '',
-      downloadUrl: certPayload.downloadUrl || certPayload.imageUrl || '',
+      id: cleanedCert.id || `cert-${crypto.randomBytes(4).toString('hex')}`,
+      title: cleanedCert.title,
+      issuer: cleanedCert.issuer,
+      issueDate: cleanedCert.issueDate || '',
+      category: cleanedCert.category || '',
+      credentialId: cleanedCert.credentialId || '',
+      credentialUrl: cleanedCert.credentialUrl || '',
+      skillsCovered: cleanedCert.skillsCovered || '',
+      description: cleanedCert.description || '',
+      imageUrl: cleanedCert.imageUrl || '',
+      fileUrl: cleanedCert.fileUrl || '',
+      fileType: cleanedCert.fileType || 'image',
+      fileName: cleanedCert.fileName || '',
+      downloadUrl: cleanedCert.downloadUrl || cleanedCert.fileUrl || cleanedCert.imageUrl || '',
+      featured: Boolean(cleanedCert.featured),
       status: certStatus,
       published: isExplicitlyPublished,
       createdAt: now,
@@ -909,13 +1178,14 @@ class PortfolioDataStore {
       }
       if (pCopy.resumeUrl && typeof pCopy.resumeUrl === 'string' && pCopy.resumeUrl.startsWith('data:application/pdf')) {
         pCopy.resumeUrl = this._saveBase64ToUploads(pCopy.resumeUrl, 'resume');
+      } else if (pCopy.resumeUrl === '/images/Ayush_Prajapati_Resume.pdf') {
+        pCopy.resumeUrl = VERIFIED_RESUME_URL;
       }
-      const isLegacyCeiling = (u) => !u || (typeof u === 'string' && (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') || u === '/images/ayush-portrait-new.jpg' || u === '/images/ayush-portrait-new.webp' || u === '/images/ayush-hero-portrait.png'));
-      if (pCopy.photoUrl && isLegacyCeiling(pCopy.photoUrl)) {
-        pCopy.photoUrl = '/uploads/hero_cutout_1794562459704_847.webp';
+      if (pCopy.photoUrl && isDecommissionedPortraitUrl(pCopy.photoUrl)) {
+        pCopy.photoUrl = VERIFIED_PORTRAIT_URL;
       }
-      if (pCopy.portrait && isLegacyCeiling(pCopy.portrait.url)) {
-        pCopy.portrait = { ...pCopy.portrait, url: '/uploads/hero_cutout_1794562459704_847.webp', isTemporaryStandIn: false };
+      if (pCopy.portrait && isDecommissionedPortraitUrl(pCopy.portrait.url)) {
+        pCopy.portrait = { ...pCopy.portrait, url: VERIFIED_PORTRAIT_URL, isTemporaryStandIn: false };
       }
       if (pCopy.particleSlides !== undefined) {
         pCopy.particleSlides = sanitizeParticleSlides(pCopy.particleSlides, { fallbackToDefault: true }).slides;
@@ -926,6 +1196,7 @@ class PortfolioDataStore {
         this.state.profile.particleSlides = sanitizeParticleSlides(null, { fallbackToDefault: true }).slides;
       }
       stripObsoleteProfileFields(this.state.profile);
+      normalizeDecommissionedAssets(this.state);
 
       const effectiveName = pCopy.displayName || pCopy.name;
       if (effectiveName && (effectiveName !== prevDisplayName || effectiveName !== prevProfileName)) {
@@ -949,7 +1220,7 @@ class PortfolioDataStore {
     if (Array.isArray(payload.projects)) {
       const validatedProjects = payload.projects.map((proj) => {
         if (!proj || typeof proj !== 'object') return proj;
-        const check = validateProjectInput(proj, true);
+        const check = validateProjectInput(proj, true, { allowTrash: true });
         if (!check.valid) {
           throw Object.assign(new Error(check.errors.join(' ')), { statusCode: 400 });
         }
@@ -961,14 +1232,7 @@ class PortfolioDataStore {
       this.state.skills = payload.skills;
     }
     if (Array.isArray(payload.certificates)) {
-      this.state.certificates = payload.certificates.map((cert) => {
-        if (!cert || typeof cert !== 'object') return cert;
-        let updatedCert = { ...cert };
-        if (updatedCert.imageUrl && typeof updatedCert.imageUrl === 'string' && updatedCert.imageUrl.startsWith('data:image/')) {
-          updatedCert.imageUrl = this._saveBase64ToUploads(updatedCert.imageUrl, 'cert_img');
-        }
-        return updatedCert;
-      });
+      this.state.certificates = payload.certificates.map((cert) => this._normalizeCertificateMedia(cert));
     }
     if (Array.isArray(payload.resumes)) {
       this.state.resumes = payload.resumes.map((r) => {
@@ -982,6 +1246,9 @@ class PortfolioDataStore {
     }
     if (Array.isArray(payload.messages)) {
       this.state.messages = payload.messages;
+    }
+    if (Array.isArray(payload.media)) {
+      this.state.media = payload.media.filter((item) => item && typeof item === 'object');
     }
     if (payload.uiLabels && typeof payload.uiLabels === 'object') {
       const cleanPatch = sanitizeUiLabelsPatch(payload.uiLabels);
@@ -1040,5 +1307,6 @@ module.exports = {
   PortfolioDataStore,
   stripObsoleteProfileFields,
   stripObsoleteUiLabels,
-  stripObsoleteSettingsCopy
+  stripObsoleteSettingsCopy,
+  normalizeDecommissionedAssets
 };

@@ -162,6 +162,7 @@
   transform: translateY(-2px) !important;
 }
 
+.about-page .about-card h2,
 .about-page .about-card h3 {
   font-family: 'Cormorant Garamond', Georgia, serif !important;
   font-size: 1.55rem !important;

@@ -70,7 +70,7 @@ export function playTick(customPreset = null) {
   if (typeof window === 'undefined') return;
   try {
     const settings = getSoundSettings();
-    if (!settings.enabled) return;
+    if (!settings.enabled || settings.preset === 'mute' || customPreset === 'mute') return;
 
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) return;

@@ -23,6 +23,7 @@ export function SoundscapeStudio() {
   useEffect(() => {
     let lastY = window.scrollY || 0;
     let ticking = false;
+    let idleRestoreTimer = null;
 
     const handleScroll = () => {
       if (!ticking) {
@@ -32,10 +33,14 @@ export function SoundscapeStudio() {
           if (window.innerWidth < 768 && !isOpen) {
             if (diff > 12 && currentY > 80) {
               setIsScrollingDown(true);
+              if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
+              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 900);
             } else if (diff < -8 || currentY <= 80) {
+              if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
               setIsScrollingDown(false);
             }
           } else {
+            if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
             setIsScrollingDown(false);
           }
           lastY = Math.max(0, currentY);
@@ -46,7 +51,10 @@ export function SoundscapeStudio() {
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -111,7 +119,7 @@ export function SoundscapeStudio() {
 
   return (
     <div
-      className={`soundscape-studio-floating fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[9990] font-sans transition-all duration-300 ease-out ${
+      className={`soundscape-studio-floating fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[990] font-sans transition-all duration-300 ease-out ${
         isScrollingDown ? 'translate-y-20 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100 pointer-events-auto'
       }`}
       ref={panelRef}

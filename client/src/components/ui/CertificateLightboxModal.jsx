@@ -1,14 +1,17 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
 import { useScrollLock } from '../../utils/scrollLock';
+import { CertificateDocumentStage } from './CertificateDocumentStage';
+import { resolveCertificateMedia } from '../../utils/certificateMedia';
 
 export function CertificateLightboxModal() {
   const { appState, activeCertLightbox, closeCertificateLightbox } = usePortfolio();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [viewMode, setViewMode] = useState('document');
 
   const modalBoxRef = useRef(null);
   const viewportRef = useRef(null);
@@ -19,11 +22,12 @@ export function CertificateLightboxModal() {
   // Shared scroll-lock coordination
   useScrollLock(Boolean(activeCertLightbox));
 
-  // Reset zoom & pan when active cert changes
+  // Reset zoom, pan & viewer mode when active cert changes
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
+    setViewMode('document');
 
     if (!activeCertLightbox) return;
 
@@ -60,11 +64,17 @@ export function CertificateLightboxModal() {
       ['verified', 'accredited', 'published'].includes(String(c.status || '').toLowerCase())
     );
 
-  // Resolve certificate strictly from published CMS state (no fake reference fallbacks or draft leakage)
+  // Resolve certificate strictly from published CMS state on public ID lookups;
+  // allow explicit Admin preview / inspect objects marked with _adminPreview or preview-temp.
   const cert =
     typeof activeCertLightbox === 'object' && activeCertLightbox !== null
-      ? (isCanonicalCert(activeCertLightbox) ? activeCertLightbox : null)
+      ? (activeCertLightbox._adminPreview || activeCertLightbox.id === 'preview-temp' || isCanonicalCert(activeCertLightbox)
+          ? activeCertLightbox
+          : null)
       : (appState.certificates || []).find((c) => c && c.id === activeCertLightbox && isCanonicalCert(c));
+
+  const media = resolveCertificateMedia(cert || {});
+  const isPdfIframeActive = Boolean(media.isPdf && media.pdfUrl && viewMode === 'document');
 
   // Zoom controls
   const handleZoomIn = () => {
@@ -83,10 +93,10 @@ export function CertificateLightboxModal() {
     setPan({ x: 0, y: 0 });
   };
 
-  // Wheel zoom
+  // Wheel zoom (only when inspecting image / zoom preview, never hijack PDF iframe scroll)
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !activeCertLightbox) return;
+    if (!viewport || !activeCertLightbox || isPdfIframeActive) return;
 
     const handleWheel = (e) => {
       e.preventDefault();
@@ -99,7 +109,7 @@ export function CertificateLightboxModal() {
 
     viewport.addEventListener('wheel', handleWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', handleWheel);
-  }, [activeCertLightbox]);
+  }, [activeCertLightbox, isPdfIframeActive]);
 
   // Mouse drag-to-pan
   const handleMouseDown = (e) => {
@@ -178,11 +188,6 @@ export function CertificateLightboxModal() {
 
   if (!activeCertLightbox || !cert) return null;
 
-  const imgSrc =
-    cert.imageUrl ||
-    cert.downloadUrl ||
-    '/images/apna-college-delta-certificate.webp';
-
   return (
     <div
       role="dialog"
@@ -223,47 +228,89 @@ export function CertificateLightboxModal() {
             </h3>
           </div>
 
-          {/* Controls: Zoom, Actions & Close */}
+          {/* Controls: PDF/Image Toggle, Zoom, Actions & Close */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Zoom Controls */}
-            <div className="flex items-center rounded-xl border border-white/15 bg-black/60 p-0.5">
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                disabled={zoom <= 0.6}
-                className="w-8 h-8 flex items-center justify-center rounded-lg font-mono text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
-                title="Zoom Out (−)"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={handleResetZoom}
-                className="px-2.5 h-8 flex items-center justify-center font-mono text-xs font-medium text-yellow-300 hover:bg-white/10 transition-all border-x border-white/10"
-                title="Reset Zoom (100%)"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                disabled={zoom >= 3.0}
-                className="w-8 h-8 flex items-center justify-center rounded-lg font-mono text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
-                title="Zoom In (+)"
-              >
-                +
-              </button>
-            </div>
+            {/* Switch between interactive PDF viewer and zoomable Page-1 image when both exist */}
+            {media.isPdf && media.pdfUrl && media.previewImageUrl && (
+              <div className="hidden md:flex items-center rounded-xl border border-white/15 bg-black/60 p-0.5 font-mono text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setViewMode('document');
+                  }}
+                  className={`px-2.5 h-8 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                    viewMode === 'document'
+                      ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <i className="fa-solid fa-file-pdf text-[10px]" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                    setViewMode('preview');
+                  }}
+                  className={`px-2.5 h-8 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                    viewMode === 'preview'
+                      ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <i className="fa-solid fa-magnifying-glass text-[10px]" />
+                  <span>Page 1 Zoom</span>
+                </button>
+              </div>
+            )}
 
-            {/* Reset Button */}
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              className="px-3 py-1.5 rounded-xl border border-white/15 bg-black/40 text-xs font-mono text-slate-300 hover:text-white hover:border-white/30 transition-all"
-              title="Reset Zoom and Pan"
-            >
-              ↺ Reset
-            </button>
+            {/* Zoom Controls (for images or Page-1 Zoom mode) */}
+            {!isPdfIframeActive && (
+              <>
+                <div className="flex items-center rounded-xl border border-white/15 bg-black/60 p-0.5">
+                  <button
+                    type="button"
+                    onClick={handleZoomOut}
+                    disabled={zoom <= 0.6}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg font-mono text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+                    title="Zoom Out (−)"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetZoom}
+                    className="px-2.5 h-8 flex items-center justify-center font-mono text-xs font-medium text-yellow-300 hover:bg-white/10 transition-all border-x border-white/10"
+                    title="Reset Zoom (100%)"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleZoomIn}
+                    disabled={zoom >= 3.0}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg font-mono text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+                    title="Zoom In (+)"
+                  >
+                    +
+                  </button>
+                </div>
+
+                {/* Reset Button */}
+                <button
+                  type="button"
+                  onClick={handleResetZoom}
+                  className="px-3 py-1.5 rounded-xl border border-white/15 bg-black/40 text-xs font-mono text-slate-300 hover:text-white hover:border-white/30 transition-all"
+                  title="Reset Zoom and Pan"
+                >
+                  ↺ Reset
+                </button>
+              </>
+            )}
 
             {/* External Verification */}
             {cert.credentialUrl && (
@@ -278,16 +325,16 @@ export function CertificateLightboxModal() {
             )}
 
             {/* Download */}
-            {Boolean(cert.downloadUrl || imgSrc) ? (
+            {Boolean(media.downloadUrl) ? (
               <a
-                href={cert.downloadUrl || imgSrc}
+                href={media.downloadUrl}
                 target="_blank"
                 rel="noreferrer"
-                download={`${(cert.title || 'Certificate').replace(/[^a-z0-9]+/gi, '_')}.jpg`}
+                download={media.downloadFileName}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-yellow-400 to-emerald-400 px-3.5 py-1.5 font-mono text-xs font-bold text-black hover:opacity-90 transition-all shadow-md shadow-cyan-500/20"
               >
                 <i className="fa-solid fa-arrow-down" />
-                <span>Download</span>
+                <span>{media.isPdf ? 'Download PDF' : 'Download'}</span>
               </a>
             ) : (
               <button
@@ -317,17 +364,17 @@ export function CertificateLightboxModal() {
           </div>
         </div>
 
-        {/* Pan & Zoom Viewport */}
+        {/* Pan & Zoom / PDF Document Viewport */}
         <div
           ref={viewportRef}
-          onMouseDown={handleMouseDown}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
+          onMouseDown={isPdfIframeActive ? undefined : handleMouseDown}
+          onTouchStart={isPdfIframeActive ? undefined : handleTouchStart}
+          onTouchMove={isPdfIframeActive ? undefined : handleTouchMove}
+          onTouchEnd={isPdfIframeActive ? undefined : handleTouchEnd}
           style={{
-            cursor: zoom > 0.65 ? (isDragging ? 'grabbing' : 'grab') : 'default'
+            cursor: !isPdfIframeActive && zoom > 0.65 ? (isDragging ? 'grabbing' : 'grab') : 'default'
           }}
-          className="relative flex-1 min-h-[380px] sm:min-h-[460px] max-h-[66vh] overflow-hidden bg-[#03060b] flex items-center justify-center p-4 select-none"
+          className="relative flex-1 min-h-[380px] sm:min-h-[460px] max-h-[68vh] overflow-hidden bg-[#03060b] flex items-center justify-center p-4 select-none"
         >
           {/* Subtle grid pattern background */}
           <div
@@ -339,22 +386,14 @@ export function CertificateLightboxModal() {
             }}
           />
 
-          <div
-            ref={imgContainerRef}
-            style={{
-              transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
-              transformOrigin: 'center center',
-              transition: isDragging ? 'none' : 'transform 0.15s ease-out'
-            }}
-            className="relative will-change-transform max-w-full max-h-full flex items-center justify-center"
-          >
-            <img
-              src={imgSrc}
-              alt={cert.title}
-              draggable={false}
-              className="max-h-[60vh] max-w-[90vw] sm:max-w-4xl w-auto object-contain rounded-xl border border-white/15 shadow-2xl pointer-events-none"
-            />
-          </div>
+          <CertificateDocumentStage
+            cert={cert}
+            viewMode={viewMode}
+            zoom={zoom}
+            pan={pan}
+            isDragging={isDragging}
+            imgContainerRef={imgContainerRef}
+          />
         </div>
 
         {/* Footer Bar */}

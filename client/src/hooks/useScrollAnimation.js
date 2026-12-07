@@ -4,11 +4,13 @@ import { runOnIdle, cancelIdle } from '../utils/idle';
 export function useScrollAnimation(dependencyKey) {
   useEffect(() => {
     // HomePage and Admin dashboard have their own optimized GSAP contexts and entrance animations.
+    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
     if (
       !dependencyKey ||
       dependencyKey === '/' ||
       dependencyKey.startsWith('/admin') ||
       dependencyKey.startsWith('/login') ||
+      isMobileDevice ||
       (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     ) {
       return;
@@ -19,6 +21,11 @@ export function useScrollAnimation(dependencyKey) {
 
     const setupAnimations = async () => {
       try {
+        const hasRevealTargets = document.querySelector(
+          '.scroll-reveal:not(.scroll-animated), .scroll-reveal-stagger:not(.scroll-animated), .stats-grid:not(.scroll-animated), .admin-content-area .grid:not(.scroll-animated), .scroll-reveal-scale:not(.scroll-animated), .scroll-reveal-left:not(.scroll-animated), .scroll-reveal-right:not(.scroll-animated)'
+        );
+        if (!hasRevealTargets) return;
+
         const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
           import('gsap'),
           import('gsap/ScrollTrigger')

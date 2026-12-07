@@ -590,6 +590,17 @@ export function AdminAnalytics({ showToast, openConfirmModal }) {
             <span className="font-mono text-[11px] font-semibold text-amber-400 uppercase tracking-wider">
               {streamPaused ? 'Monitoring Paused' : 'Live Visitor Tracking'}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                playTick();
+                setStreamPaused((prev) => !prev);
+              }}
+              className="ml-2 px-2 py-0.5 rounded-md border border-white/10 bg-white/5 hover:bg-white/10 font-mono text-[10px] text-slate-300 hover:text-white transition"
+              title={streamPaused ? 'Resume 15s live telemetry polling' : 'Pause 15s live telemetry polling'}
+            >
+              {streamPaused ? 'Resume' : 'Pause'}
+            </button>
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-white">
             Visitor Analytics & Insights

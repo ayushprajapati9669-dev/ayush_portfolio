@@ -12,6 +12,17 @@ import { usePortfolio } from '../../app/providers/ThemeProvider';
  * 3. Graceful early scroll handling: if user scrolls before sampling completes, existing batch dissolves seamlessly.
  */
 
+function buildCloudinarySrcSet(url) {
+  if (!url || typeof url !== 'string') return undefined;
+  if (!url.includes('res.cloudinary.com/') || !url.includes('/image/upload/')) return undefined;
+  const marker = '/image/upload/';
+  const idx = url.indexOf(marker);
+  const prefix = url.slice(0, idx + marker.length);
+  const rest = url.slice(idx + marker.length);
+  if (/^(w_|c_|f_|q_)/.test(rest.split('/')[0] || '')) return undefined;
+  return `${prefix}w_360,c_limit,f_auto,q_auto:good/${rest} 360w, ${prefix}w_480,c_limit,f_auto,q_auto:good/${rest} 480w, ${prefix}w_640,c_limit,f_auto,q_auto:good/${rest} 640w, ${prefix}w_800,c_limit,f_auto,q_auto:good/${rest} 800w, ${url} 1200w`;
+}
+
 export function ScrollReactivePortraitParticles({
   imageUrl,
   alt = 'Ayush Prajapati',
@@ -80,28 +91,14 @@ export function ScrollReactivePortraitParticles({
     const imgEl = imgRef.current || (typeof document !== 'undefined' ? document.getElementById('himg') : null);
     if (!imgEl) return;
 
-    const isDefaultCutout = imageUrl.includes('hero_cutout_1794562459704_847.webp');
-    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-
-    if (!isDefaultCutout) {
-      const currentSrc = imgEl.getAttribute('src');
-      if (currentSrc !== imageUrl && !imgEl.src.endsWith(imageUrl)) {
-        imgEl.setAttribute('src', imageUrl);
-        imgEl.src = imageUrl;
-        const pic = imgEl.closest('picture');
-        if (pic) {
-          const sources = pic.querySelectorAll('source');
-          sources.forEach((s) => s.setAttribute('srcset', imageUrl));
-        }
-      }
-    } else {
-      // For default cutout, respect mobile vs desktop picture sources
-      const targetSrc = isMobile
-        ? '/uploads/hero_cutout_1794562459704_847_mobile.webp'
-        : '/uploads/hero_cutout_1794562459704_847.webp';
-      if (!imgEl.src.includes('hero_cutout_1794562459704_847')) {
-        imgEl.setAttribute('src', targetSrc);
-        imgEl.src = targetSrc;
+    const currentSrc = imgEl.getAttribute('src');
+    if (currentSrc !== imageUrl && !imgEl.src.endsWith(imageUrl)) {
+      imgEl.setAttribute('src', imageUrl);
+      imgEl.src = imageUrl;
+      const pic = imgEl.closest('picture');
+      if (pic) {
+        const sources = pic.querySelectorAll('source');
+        sources.forEach((s) => s.setAttribute('srcset', imageUrl));
       }
     }
     if (alt && imgEl.alt !== alt) {
@@ -161,24 +158,23 @@ export function ScrollReactivePortraitParticles({
     let samplingTimer = null;
     let samplingGen = 0; // Generation token to prevent race conditions & stale callbacks
 
-    // Initialize Web Worker for off-thread pixel data processing
+    // Offscreen sampling canvas + lazy Web Worker created only when sampling starts
     let worker = null;
-    try {
-      if (typeof Worker !== 'undefined') {
-        worker = new Worker(new URL('../../workers/portraitParticleWorker.js', import.meta.url), { type: 'module' });
-      }
-    } catch (_workerErr) {
-      worker = null;
-    }
-
-    // Offscreen sampling canvas
     const sampleCanvas = document.createElement('canvas');
     const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
 
     // Bounded-batch sampling function
     const startSampling = () => {
-      if (!particlesEnabledRef.current || isSampling) return;
+      if (!particlesEnabledRef.current || isSampling || prefersReducedMotion) return;
       if (!imgEl.complete || imgEl.naturalWidth === 0) return;
+
+      if (!worker && typeof Worker !== 'undefined') {
+        try {
+          worker = new Worker(new URL('../../workers/portraitParticleWorker.js', import.meta.url), { type: 'module' });
+        } catch (_workerErr) {
+          worker = null;
+        }
+      }
 
       const rect = imgEl.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) {
@@ -423,11 +419,12 @@ export function ScrollReactivePortraitParticles({
       }
       if (samplingTimer) clearTimeout(samplingTimer);
       if (isMobileDevice) {
-        samplingTimer = setTimeout(() => {
-          samplingIdleHandle = runOnIdle(startSampling, { timeout: 3000, minBudget: 12 });
-        }, 8000);
+        // On mobile viewports, sample lazily only if the user scrolls or taps to engage (saves CPU during initial render)
+        return;
       } else {
-        samplingIdleHandle = runOnIdle(startSampling, { timeout: 300, minBudget: 8 });
+        samplingTimer = setTimeout(() => {
+          samplingIdleHandle = runOnIdle(startSampling, { timeout: 2000, minBudget: 10 });
+        }, 11500);
       }
     };
 
@@ -773,6 +770,8 @@ export function ScrollReactivePortraitParticles({
     };
   }, []);
 
+  const responsiveSrcSet = buildCloudinarySrcSet(imageUrl);
+
   return (
     <div ref={containerRef} className={`hero-photo-wrapper relative ${className}`}>
       {/* Original Pristine Photo */}
@@ -780,12 +779,8 @@ export function ScrollReactivePortraitParticles({
         ref={imgRef}
         id="himg"
         src={imageUrl}
-        srcSet={
-          imageUrl && imageUrl.includes('hero_cutout_1794562459704_847.webp')
-            ? '/uploads/hero_cutout_1794562459704_847_mobile.webp 600w, /uploads/hero_cutout_1794562459704_847.webp 1200w'
-            : undefined
-        }
-        sizes="(max-width: 768px) 300px, 600px"
+        srcSet={responsiveSrcSet}
+        sizes="(max-width: 640px) 272px, (max-width: 1000px) 340px, 540px"
         width={1200}
         height={1600}
         alt={alt}

@@ -1,0 +1,7 @@
+# Optional Python runtime dependencies for AI Portrait Background Removal
+# (/api/admin/remove-background -> server/scripts/remove_bg.py)
+# If unavailable in a Node-only production host, background removal
+# gracefully degrades (HTTP 503 BG_REMOVAL_UNAVAILABLE) without crashing Admin.
+rembg>=2.0.50
+pillow>=10.0.0
+onnxruntime>=1.16.0

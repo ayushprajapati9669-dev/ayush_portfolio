@@ -2642,12 +2642,18 @@ a.btn-primary:hover {
   height: 8px !important;
   border-radius: 50% !important;
   background: #4ade80 !important;
-  animation: mobileDrawerPulse 2s infinite !important;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.5) !important;
+  transform: translateZ(0);
+}
+
+.mobile-drawer.open .pulse {
+  will-change: transform, opacity;
+  animation: mobileDrawerPulse 2s infinite ease-in-out !important;
 }
 
 @keyframes mobileDrawerPulse {
-  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 9px rgba(74, 222, 128, 0); }
+  0%, 100% { opacity: 1; transform: translateZ(0) scale(1); }
+  50% { opacity: 0.45; transform: translateZ(0) scale(1.28); }
 }
 
 /* Nav list & wrap */

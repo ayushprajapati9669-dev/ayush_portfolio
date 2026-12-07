@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import '../../styles/components/cards.css';
 
 // Authentic, colorful brand tech icons for top 1% developer portfolio
@@ -102,18 +102,17 @@ export function ProjectCard({
 }) {
   const cardRef = useRef(null);
 
-  const imgSrc =
-    proj.thumbnailUrl ||
-    (indexNum === 1
-      ? '/images/airbnb-clone-preview.webp'
-      : indexNum === 2
-      ? '/images/ai-agentic-preview.webp'
-      : indexNum === 3
-      ? '/images/ai-chat-preview.webp'
-      : '/images/airbnb-clone-preview.webp');
+  const rawThumb = String(proj.thumbnailUrl || '').trim();
+  const deletedLocalThumbs = new Set([
+    '/images/airbnb-clone-preview.webp',
+    '/images/airbnb-clone-preview.jpg',
+    '/images/ai-agentic-preview.webp',
+    '/images/ai-chat-preview.webp'
+  ]);
+  const imgSrc = rawThumb && !deletedLocalThumbs.has(rawThumb) ? rawThumb : '';
 
   const liveHref = proj.liveDemoUrl || '';
-  const githubHref = proj.githubUrl || 'https://github.com/ayushprajapati9669-dev';
+  const githubHref = proj.githubUrl || '';
   const isFlagship = indexNum === 1;
 
   // Normalized category key
@@ -163,26 +162,29 @@ export function ProjectCard({
       const normX = (x / rect.width - 0.5) * 2;
       const normY = (y / rect.height - 0.5) * 2;
 
-      // 3D Card tilt
-      gsap.to(card, {
-        rotateX: normY * -4,
-        rotateY: normX * 4,
-        transformPerspective: 1200,
-        duration: 0.35,
-        ease: 'power2.out'
-      });
+      // 3D Card tilt + window parallax
+      getGsap()
+        .then((gsap) => {
+          gsap.to(card, {
+            rotateX: normY * -4,
+            rotateY: normX * 4,
+            transformPerspective: 1200,
+            duration: 0.35,
+            ease: 'power2.out'
+          });
 
-      // 3D Window Parallax: Image shifts counter-angle
-      const img = card.querySelector('.project-img-wrap img');
-      if (img) {
-        gsap.to(img, {
-          x: normX * -12,
-          y: normY * -8,
-          scale: 1.06,
-          duration: 0.4,
-          ease: 'power2.out'
-        });
-      }
+          const img = card.querySelector('.project-img-wrap img');
+          if (img) {
+            gsap.to(img, {
+              x: normX * -12,
+              y: normY * -8,
+              scale: 1.06,
+              duration: 0.4,
+              ease: 'power2.out'
+            });
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -195,23 +197,27 @@ export function ProjectCard({
     if (!card) return;
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduceMotion) {
-      gsap.to(card, {
-        rotateX: 0,
-        rotateY: 0,
-        duration: 0.8,
-        ease: 'elastic.out(1, 0.4)'
-      });
+      getGsap()
+        .then((gsap) => {
+          gsap.to(card, {
+            rotateX: 0,
+            rotateY: 0,
+            duration: 0.8,
+            ease: 'elastic.out(1, 0.4)'
+          });
 
-      const img = card.querySelector('.project-img-wrap img');
-      if (img) {
-        gsap.to(img, {
-          x: 0,
-          y: 0,
-          scale: 1,
-          duration: 0.6,
-          ease: 'power2.out'
-        });
-      }
+          const img = card.querySelector('.project-img-wrap img');
+          if (img) {
+            gsap.to(img, {
+              x: 0,
+              y: 0,
+              scale: 1,
+              duration: 0.6,
+              ease: 'power2.out'
+            });
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -231,10 +237,7 @@ export function ProjectCard({
         className="project-img-wrap block relative overflow-hidden"
         title={`View ${proj.title} Details`}
       >
-        <picture>
-          {imgSrc && imgSrc.includes('airbnb-clone-preview') && (
-            <source srcSet="/images/airbnb-clone-preview.webp" type="image/webp" />
-          )}
+        {imgSrc ? (
           <img
             src={imgSrc}
             alt={proj.title}
@@ -245,7 +248,16 @@ export function ProjectCard({
             height="340"
             className="w-full h-[200px] object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
           />
-        </picture>
+        ) : (
+          <div className="w-full h-[200px] bg-gradient-to-br from-[#0a0f1d] via-[#101728] to-[#070a12] flex flex-col items-center justify-center text-center p-4 transition-transform duration-500 ease-out group-hover:scale-105">
+            <div className="w-12 h-12 rounded-xl bg-amber-400/10 border border-amber-400/20 flex items-center justify-center text-amber-400 mb-2">
+              <i className="fa-solid fa-code text-lg" />
+            </div>
+            <span className="font-mono text-[10px] font-semibold text-amber-300/80 uppercase tracking-wider">
+              {proj.category || 'Engineering Build'}
+            </span>
+          </div>
+        )}
 
         {/* Gradient shadow over bottom of image */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent" />

@@ -47,12 +47,26 @@ function getEnvConfig() {
     ? process.env.TRUST_PROXY.toLowerCase() === 'true'
     : nodeEnv === 'production';
 
+  const parsedPort = parseInt(process.env.PORT || '5000', 10);
+  const safePort = Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort !== 6000 ? parsedPort : 5000;
+  if (parsedPort === 6000) {
+    console.warn('[env] PORT=6000 is an unsafe X11 port blocked by browsers and fetch; falling back to PORT=5000.');
+  }
+
+  const parsedMaxUploadBytes = parseInt(process.env.MAX_UPLOAD_BYTES || '5242880', 10);
+  const maxUploadBytes = Number.isFinite(parsedMaxUploadBytes) && parsedMaxUploadBytes > 0
+    ? parsedMaxUploadBytes
+    : 5242880;
+  // Accommodate base64 expansion (~4/3x binary) plus JSON envelope fields
+  const maxJsonBodyBytes = Math.max(1024 * 1024, Math.ceil((maxUploadBytes * 4) / 3) + 256 * 1024);
+
   return {
     nodeEnv,
-    port: parseInt(process.env.PORT || '5000', 10),
+    port: safePort,
     clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5174',
     mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ayush_portfolio',
     allowFileFallback: (process.env.ALLOW_FILE_DB_FALLBACK || 'true').toLowerCase() === 'true',
+    allowLocalUploadFallback: (process.env.ALLOW_LOCAL_UPLOAD_FALLBACK || '').toLowerCase() === 'true',
     sessionSecretExplicit: rawSessionSecret.length >= 16,
     sessionSecret: rawSessionSecret || crypto.randomBytes(32).toString('hex'),
     adminRecoveryKey: (process.env.ADMIN_RECOVERY_KEY || '').trim(),
@@ -64,7 +78,8 @@ function getEnvConfig() {
     loginMaxAttempts: parseInt(process.env.LOGIN_RATE_LIMIT_MAX || '5', 10),
     contactWindowMs: parseInt(process.env.CONTACT_RATE_LIMIT_WINDOW_MS || '3600000', 10),
     contactMaxAttempts: parseInt(process.env.CONTACT_RATE_LIMIT_MAX || '5', 10),
-    maxUploadBytes: parseInt(process.env.MAX_UPLOAD_BYTES || '5242880', 10),
+    maxUploadBytes,
+    maxJsonBodyBytes,
     cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
     cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',

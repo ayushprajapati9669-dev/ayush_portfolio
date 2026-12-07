@@ -1,28 +1,27 @@
-# Codebase Verification Notes
+# Verification Notes
 
-Review performed on 2026-11-05 against the checked-in source and package scripts. This is a source inspection, not a penetration test or deployment audit.
+Last verified against the repository on **2026-12-07**.
 
-## Remediated findings
+## Scope Verified
 
-### Critical: admin authentication can be forged
+1. **AI Grounding & Non-Hallucination (`aiAssistantService.js`, `publicController.js`):**
+   - `flattenSkillNames()` filters visible skills (`isVisible !== false`).
+   - `getPublishedCertificates()` and `getPublishedMilestones()` exclude drafts, archived items, and unpublished entries.
+   - `buildPortfolioContextSummary()` cleanly separates `skillsByCategory` / `allSkillNames` (Skills section truth) from `projectTechNotInSkills` (project card technologies not added to Skills), and removes hardcoded fake PII, skills (`Next.js`, `Tailwind CSS`), projects (`Stock Trading`, `ChatGPT Clone`), or certificate defaults.
+   - `extractTagsFromText()` uses full token boundaries so substrings like `NoSQL` never false-match `MySQL`.
+   - `milestone_grammar` local linter now applies spacing and standalone capitalization fixes cleanly to text nodes without corrupting HTML attributes.
+   - Added 3 grounded Admin AI Assist actions (`skills_assist`, `overview_audit`, `appearance_suggest`) plus `tone` support on `message_assist` and real `siteTitle` persistence in `AdminSeo`.
+2. **Client UI, Documentation & Fresh-Clone Readiness:**
+   - Updated `README.md`, `docs/SETUP.md`, `docs/ARCHITECTURE.md`, `docs/features.md`, `docs/API.md`, `.env.example` (root + server), and `package.json` (`install:all`).
+   - Updated `client/src/services/defaultPortfolioState.js` and `server/src/models/seedData.js` to remove contradictory placeholder projects/skills/credentials.
+   - Verified rendered Markdown formatting in `AskAyushAiWidget`, `audio.js` `mute` behavior, `MilestoneSpotlightSlider` gallery wrapping & proof download links, `Toast` severity mapping, and Admin Overview/Skills/Appearance AI panels.
 
-Fixed on 2026-11-05. `server/src/middleware/authMiddleware.js` now accepts only signed server-issued session tokens from the cookie or bearer header. Client-controlled CSRF or admin headers cannot establish a session. `AuthProvider.jsx` now logs in through `/api/auth/login` and stores only the CSRF token needed alongside the HTTP-only session cookie. The backend test suite includes regression checks for forged bearer and CSRF values.
+## Automated & Browser Verification Results
 
-### High: unauthenticated asset write route
+| Check | Result |
+| --- | --- |
+| `npm test` (`server/tests/run-tests.js`) | Passed: **41/41** isolated backend, security, PDF certificate, and Ask Ayush AI regression tests |
+| `npm run build:client` (`vite build`) | Passed: production bundle built into `client/dist/` |
+| Ask Ayush AI Regression & Chromium E2E (`Local` + `gemini-3.5-flash-lite`) | Passed (`CONSOLE_ERRORS_COUNT=0`, `PAGE_ERRORS_COUNT=0`): verified 43 grounded Q&A scenarios across Skills/Projects/Certificates/Personal/Negative/Hindi/Hinglish/Follow-ups, boundary/security/rate-limit checks, desktop (`1440x900`) & mobile (`390x844`) responsive drawer/retry/z-index layout, early project-page queuing, and `/admin` AI Overview/Skills panels |
 
-Fixed on 2026-11-05. The unused `POST /api/admin/optimize-asset` handler was removed. It previously wrote caller-controlled data beneath `client/public/images` without authentication or validated file content.
-
-### Documentation/config mismatch
-
-- No `.env.example` is present in the repository, despite older setup instructions referring to it.
-- The project stores data locally by default and attempts MongoDB using a default local URI; MongoDB is therefore optional only when fallback behavior is allowed.
-- The backend uses a native Node HTTP server even though `express` is present in server dependencies.
-- The frontend auth flow and backend auth flow are separate implementations; do not assume the frontend login proves the backend session is authenticated.
-
-## Verification coverage available in repository
-
-`server/tests/run-tests.js` exercises password hashing, public project filtering, contact validation, admin auth/session behavior, forged-token rejection, project CRUD, media validation, and login rate limiting. On 2026-11-05, `npm test` completed with 11/11 checks passing and `npm run build:client` completed successfully.
-
-## Review scope
-
-Inspected package scripts/dependencies, router, API client, environment config, server entry/app, route dispatch, authentication middleware/provider, persistence initialization, and backend tests. The remediations above updated source code and test coverage.
+For local setup and environment variable documentation, see [SETUP.md](./SETUP.md). For endpoints, see [API.md](./API.md).

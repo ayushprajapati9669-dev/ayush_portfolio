@@ -8,29 +8,29 @@ const QUICK_TEMPLATES = [
     id: 'call',
     label: '📅 Schedule Call',
     icon: 'fa-calendar',
-    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
+    getText: (name, _subject, senderName = 'Portfolio Owner') =>
       `Hi ${name || 'there'},\n\nThank you for reaching out! I would love to connect and discuss your project in detail.\n\nPlease share a few time slots that work well for you, and I will send across a meeting invite.\n\nLooking forward to speaking with you!\n\nBest regards,\n${senderName}`
   },
   {
     id: 'ack',
     label: '👋 Quick Acknowledgment',
     icon: 'fa-hand',
-    getText: (name, subject, senderName = 'Ayush Prajapati') =>
-      `Hi ${name || 'there'},\n\nThank you for getting in touch regarding ${subject || 'your inquiry'}.\n\nI have received your message and am reviewing the details. I will get back to you with complete information within 24 hours.\n\nBest regards,\n${senderName}`
+    getText: (name, subject, senderName = 'Portfolio Owner') =>
+      `Hi ${name || 'there'},\n\nThank you for getting in touch regarding ${subject || 'your inquiry'}.\n\nI have received your message and am reviewing the details carefully. I will follow up shortly.\n\nBest regards,\n${senderName}`
   },
   {
     id: 'collab',
     label: '🚀 Project Collaboration',
     icon: 'fa-rocket',
-    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
-      `Hi ${name || 'there'},\n\nThank you for your message! This project sounds exciting and aligns well with my full-stack engineering expertise.\n\nCould you please share your target timeline and preferred tech stack or repository details? That will help us get started quickly.\n\nBest regards,\n${senderName}`
+    getText: (name, _subject, senderName = 'Portfolio Owner') =>
+      `Hi ${name || 'there'},\n\nThank you for your message! This project sounds interesting and aligns well with my full-stack engineering background.\n\nCould you share your target timeline, scope, or repository details so I can review and suggest next steps?\n\nBest regards,\n${senderName}`
   },
   {
     id: 'specs',
     label: '📄 Request Details',
     icon: 'fa-file-lines',
-    getText: (name, _subject, senderName = 'Ayush Prajapati') =>
-      `Hi ${name || 'there'},\n\nThanks for reaching out! To provide an accurate estimate and architectural plan, could you please share any existing wireframes, documentation, or core feature requirements?\n\nLooking forward to hearing from you!\n\nBest regards,\n${senderName}`
+    getText: (name, _subject, senderName = 'Portfolio Owner') =>
+      `Hi ${name || 'there'},\n\nThanks for reaching out! To provide an accurate plan, could you share any existing wireframes, documentation, or core feature requirements?\n\nLooking forward to hearing from you!\n\nBest regards,\n${senderName}`
   }
 ];
 
@@ -50,6 +50,7 @@ export function AdminMessages({
   const [isSendingReply, setIsSendingReply] = useState(false);
   const [isGeneratingAiReply, setIsGeneratingAiReply] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiReplyTone, setAiReplyTone] = useState('professional');
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'detail' for mobile screens
 
   useEffect(() => {
@@ -936,41 +937,54 @@ export function AdminMessages({
                       <i className="fa-solid fa-wand-magic-sparkles text-yellow-400" />
                       <span>Quick Response Templates</span>
                     </div>
-                    <button
-                      type="button"
-                      disabled={isGeneratingAiReply}
-                      onClick={async () => {
-                        if (isGeneratingAiReply || !activeMail) return;
-                        playTick();
-                        setIsGeneratingAiReply(true);
-                        try {
-                          const res = await adminAiAssist('message_assist', {
-                            name: activeMail.name,
-                            subject: activeMail.subject,
-                            message: activeMail.message
-                          });
-                          setAiAnalysis({
-                            intent: res.intent,
-                            priority: res.priority,
-                            summary: res.summary,
-                            source: res.source
-                          });
-                          if (res.replyDraft) setReplyText(res.replyDraft);
-                          showToast(
-                            res.source === 'gemini' ? 'AI reply draft crafted with Gemini!' : 'Smart reply draft prepared!',
-                            'fa-wand-magic-sparkles'
-                          );
-                        } catch (_err) {
-                          showToast('Unable to analyze message right now.', 'fa-triangle-exclamation');
-                        } finally {
-                          setIsGeneratingAiReply(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 font-mono text-[11px] font-bold transition disabled:opacity-50"
-                    >
-                      <i className={`fa-solid ${isGeneratingAiReply ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
-                      <span>{isGeneratingAiReply ? 'Drafting...' : 'AI Analyze & Reply'}</span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <select
+                        value={aiReplyTone}
+                        onChange={(e) => setAiReplyTone(e.target.value)}
+                        aria-label="AI reply tone"
+                        className="rounded-lg border border-white/10 bg-black/50 px-2 py-1 font-mono text-[10px] text-slate-300 outline-none focus:border-amber-400/50 cursor-pointer"
+                      >
+                        <option value="professional">Professional</option>
+                        <option value="concise">Concise</option>
+                        <option value="warm">Warm</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isGeneratingAiReply}
+                        onClick={async () => {
+                          if (isGeneratingAiReply || !activeMail) return;
+                          playTick();
+                          setIsGeneratingAiReply(true);
+                          try {
+                            const res = await adminAiAssist('message_assist', {
+                              name: activeMail.name,
+                              subject: activeMail.subject,
+                              message: activeMail.message,
+                              tone: aiReplyTone
+                            });
+                            setAiAnalysis({
+                              intent: res.intent,
+                              priority: res.priority,
+                              summary: res.summary,
+                              source: res.source
+                            });
+                            if (res.replyDraft) setReplyText(res.replyDraft);
+                            showToast(
+                              res.source === 'gemini' ? 'AI reply draft crafted with Gemini!' : 'Smart reply draft prepared!',
+                              'fa-wand-magic-sparkles'
+                            );
+                          } catch (_err) {
+                            showToast('Unable to analyze message right now.', 'fa-triangle-exclamation');
+                          } finally {
+                            setIsGeneratingAiReply(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 font-mono text-[11px] font-bold transition disabled:opacity-50"
+                      >
+                        <i className={`fa-solid ${isGeneratingAiReply ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'} text-[10px]`} />
+                        <span>{isGeneratingAiReply ? 'Drafting...' : 'AI Analyze & Reply'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {aiAnalysis && (

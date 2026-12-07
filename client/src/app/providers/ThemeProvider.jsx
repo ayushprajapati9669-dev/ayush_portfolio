@@ -41,22 +41,45 @@ export function ThemeProvider({ children }) {
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       if (!parsed.profile) return defaults;
-      // Auto-purge legacy stand-in images and bloated base64 resumes from client localStorage
-      const isLegacyCeiling = (u) => !u || (typeof u === 'string' && (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') || u === '/images/ayush-portrait-new.jpg' || u === '/images/ayush-portrait-new.webp' || u === '/images/ayush-hero-portrait.png'));
+      // Auto-purge deleted local asset refs, legacy stand-in images, and bloated base64 resumes from client localStorage
+      const verifiedPortraitUrl = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
+      const verifiedResumeUrl = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf';
+      const verifiedResumePreviewUrl = 'https://res.cloudinary.com/drbehqnnv/image/upload/pg_1/v1796208013/nxpjpjapizzcl3xh6qs9.jpg';
+      const isLegacyCeiling = (u) =>
+        !u ||
+        (typeof u === 'string' &&
+          (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') ||
+            u === '/images/ayush-portrait-new.jpg' ||
+            u === '/images/ayush-portrait-new.webp' ||
+            u === '/images/ayush-hero-portrait.png' ||
+            u === '/images/ayush-hero-portrait.webp' ||
+            u === '/images/ayush-hero-portrait.jpg' ||
+            u === '/uploads/portrait_transparent.png' ||
+            u.includes('hero_cutout_1794562459704_847')));
       if (parsed.profile.photoUrl && isLegacyCeiling(parsed.profile.photoUrl)) {
-        parsed.profile.photoUrl = '/uploads/hero_cutout_1794562459704_847.webp';
+        parsed.profile.photoUrl = verifiedPortraitUrl;
       }
       if (parsed.profile.portrait && isLegacyCeiling(parsed.profile.portrait.url)) {
-        parsed.profile.portrait.url = '/uploads/hero_cutout_1794562459704_847.webp';
+        parsed.profile.portrait.url = verifiedPortraitUrl;
         parsed.profile.portrait.isTemporaryStandIn = false;
       }
-      if (parsed.profile.resumeUrl && typeof parsed.profile.resumeUrl === 'string' && parsed.profile.resumeUrl.startsWith('data:application/pdf')) {
-        parsed.profile.resumeUrl = '/images/Ayush_Prajapati_Resume.pdf';
+      if (
+        typeof parsed.profile.resumeUrl === 'string' &&
+        (parsed.profile.resumeUrl.startsWith('data:application/pdf') || parsed.profile.resumeUrl === '/images/Ayush_Prajapati_Resume.pdf')
+      ) {
+        parsed.profile.resumeUrl = verifiedResumeUrl;
+      }
+      if (parsed.profile.resumePreviewUrl === '/images/ayush-resume-preview.jpg') {
+        parsed.profile.resumePreviewUrl = verifiedResumePreviewUrl;
       }
       if (Array.isArray(parsed.resumes)) {
         parsed.resumes.forEach((r) => {
-          if (r && typeof r.fileUrl === 'string' && r.fileUrl.startsWith('data:application/pdf')) {
-            r.fileUrl = '/images/Ayush_Prajapati_Resume.pdf';
+          if (
+            r &&
+            typeof r.fileUrl === 'string' &&
+            (r.fileUrl.startsWith('data:application/pdf') || r.fileUrl === '/images/Ayush_Prajapati_Resume.pdf')
+          ) {
+            r.fileUrl = verifiedResumeUrl;
           }
         });
       }
@@ -391,7 +414,8 @@ export function ThemeProvider({ children }) {
 
   const downloadOrPrintResume = useCallback(() => {
     const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
-    const pdfHref = appState.profile?.resumeUrl || activeResume?.fileUrl || '/images/Ayush_Prajapati_Resume.pdf';
+    const rawHref = appState.profile?.resumeUrl || activeResume?.fileUrl || '';
+    const pdfHref = rawHref === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawHref;
     const fileName = activeResume?.fileName || 'Ayush_Prajapati_Resume.pdf';
 
     if (!pdfHref || !pdfHref.trim()) {

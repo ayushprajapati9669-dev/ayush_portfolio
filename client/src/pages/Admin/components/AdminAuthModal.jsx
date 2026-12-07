@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import gsap from 'gsap';
+import { getGsap } from '../../../utils/lazyGsap';
 import { playTick } from '../../../utils/audio';
 
 function FormErrorMessage({ message }) {
@@ -36,22 +36,39 @@ export function AdminAuthModal({
 
   const cardRef = useRef(null);
 
-  // GSAP Entrance
+  // GSAP Entrance (deferred cleanly via lazyGsap on desktop; instant paint on mobile)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduceMotion && cardRef.current) {
-      gsap.fromTo(
-        cardRef.current,
-        { scale: 0.98, y: 15 },
-        { scale: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'all' }
-      );
-    }
+    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobileDevice || !cardRef.current) return;
+
+    let cancelled = false;
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !cardRef.current) return;
+        gsap.fromTo(
+          cardRef.current,
+          { scale: 0.98, y: 15 },
+          { scale: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'all' }
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [authMode]);
 
   const shakeCard = () => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduceMotion && cardRef.current) {
-      gsap.fromTo(cardRef.current, { x: -8 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)' });
+      getGsap()
+        .then((gsap) => {
+          if (cardRef.current) {
+            gsap.fromTo(cardRef.current, { x: -8 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)' });
+          }
+        })
+        .catch(() => {});
     }
   };
 

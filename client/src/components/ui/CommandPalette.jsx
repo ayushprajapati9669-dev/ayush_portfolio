@@ -27,7 +27,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
   const profilePhone = appState.profile?.phone || appState.settings?.contactPhone || '(+91) 9669802554';
   const eduCollege = appState.profile?.education?.college || 'SISTec, Bhopal';
   const eduDegree = appState.profile?.education?.degree || 'B.Tech CSE';
-  const eduCgpa = appState.profile?.education?.cgpa || '8.42 CGPA';
+  const eduCgpa = appState.profile?.education?.cgpa || '';
   const skillNamesSample = (appState.skills || [])
     .flatMap((c) => (Array.isArray(c?.items) ? c.items.filter((i) => i && i.isVisible !== false).map((i) => i.name) : []))
     .slice(0, 5)
@@ -47,7 +47,7 @@ export function CommandPalette({ isOpen, onClose, onOpenAddProject }) {
       {
         id: 'nav-about',
         title: 'About & Academic Milestones',
-        subtitle: `${eduCollege} · ${eduDegree} (${eduCgpa})`,
+        subtitle: `${eduCollege} · ${eduDegree}${eduCgpa ? ` (${eduCgpa})` : ''}`,
         icon: 'fa-user',
         category: 'Navigation',
         action: () => navigate('/about')

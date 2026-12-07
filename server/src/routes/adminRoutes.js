@@ -28,7 +28,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
   }
 
   if (req.method === 'GET' && pathname === '/api/admin/summary') {
-    adminController.getSummary(req, res);
+    await adminController.getSummary(req, res);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/analytics') {
@@ -44,7 +44,7 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/admin/ai/status') {
-    adminController.getAiStatus(req, res);
+    await adminController.getAiStatus(req, res);
     return true;
   }
   if (req.method === 'POST' && pathname === '/api/admin/ai/assist') {

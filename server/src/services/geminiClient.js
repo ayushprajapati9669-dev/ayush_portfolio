@@ -17,11 +17,11 @@ function isGeminiConfigured(customConfig = {}) {
 
 function parseImageDataUrl(dataUrl) {
   if (typeof dataUrl !== 'string') return null;
-  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf)(?:;[a-zA-Z0-9=+-]+)*;base64,([A-Za-z0-9+/=]+)$/i);
   if (!match) return null;
   const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
   const data = match[2];
-  if (data.length > 6 * 1024 * 1024) return null;
+  if (data.length > 8 * 1024 * 1024) return null;
   return { mimeType, data };
 }
 
@@ -90,55 +90,69 @@ async function callGemini({
     payload.systemInstruction = { parts: [{ text: String(systemInstruction) }] };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
-    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
+    try {
+      const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
 
-    if (!response.ok) {
-      return { ok: false, reason: `http_${response.status}` };
-    }
-
-    const data = await response.json();
-    const candidateParts = data?.candidates?.[0]?.content?.parts || [];
-    const text = candidateParts
-      .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-      .join('\n')
-      .trim();
-
-    if (!text) {
-      return { ok: false, reason: 'empty_response' };
-    }
-
-    if (expectJson) {
-      const json = extractJsonObject(text);
-      if (!json || typeof json !== 'object') {
-        return { ok: false, reason: 'invalid_json', text };
+      if (!response.ok) {
+        const isTransient = response.status === 503 || response.status === 429;
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        return { ok: false, reason: `http_${response.status}` };
       }
-      return { ok: true, text, json, model };
-    }
 
-    return { ok: true, text, json: null, model };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: err?.name === 'AbortError' ? 'timeout' : 'network_error'
-    };
-  } finally {
-    clearTimeout(timer);
+      const data = await response.json();
+      const candidateParts = data?.candidates?.[0]?.content?.parts || [];
+      const text = candidateParts
+        .map((p) => (typeof p?.text === 'string' ? p.text : ''))
+        .join('\n')
+        .trim();
+
+      if (!text) {
+        return { ok: false, reason: 'empty_response' };
+      }
+
+      if (expectJson) {
+        const json = extractJsonObject(text);
+        if (!json || typeof json !== 'object') {
+          return { ok: false, reason: 'invalid_json', text };
+        }
+        return { ok: true, text, json, model };
+      }
+
+      return { ok: true, text, json: null, model };
+    } catch (err) {
+      if (attempt < maxAttempts && err?.name !== 'AbortError') {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+      return {
+        ok: false,
+        reason: err?.name === 'AbortError' ? 'timeout' : 'network_error'
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return { ok: false, reason: 'unavailable' };
 }
 
 module.exports = {
   isGeminiConfigured,
   resolveGeminiConfig,
+  parseImageDataUrl,
   callGemini,
   extractJsonObject
 };

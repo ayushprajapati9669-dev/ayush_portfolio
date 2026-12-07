@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import '../../styles/pages/about.css';
 import { useNavigate } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
 import { personSchema } from '../../utils/seo';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { normalizeDisplayName } from '../../utils/editorialText';
 
 export function AboutPage() {
   const { appState } = usePortfolio();
@@ -18,6 +19,9 @@ export function AboutPage() {
   const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
   const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
   const containerRef = useRef(null);
+  const mainNameRef = useRef(null);
+  const word1Ref = useRef(null);
+  const word2Ref = useRef(null);
 
   // 3D Card Tilt Physics
   const handleCardMouseMove = (e) => {
@@ -32,23 +36,27 @@ export function AboutPage() {
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
-    gsap.to(card, {
-      rotateX: ((y - rect.height / 2) / rect.height) * -3.5,
-      rotateY: ((x - rect.width / 2) / rect.width) * 3.5,
-      transformPerspective: 1500,
-      duration: 0.4,
-      ease: 'power2.out'
-    });
+    getGsap().then((gsap) => {
+      gsap.to(card, {
+        rotateX: ((y - rect.height / 2) / rect.height) * -3.5,
+        rotateY: ((x - rect.width / 2) / rect.width) * 3.5,
+        transformPerspective: 1500,
+        duration: 0.4,
+        ease: 'power2.out'
+      });
+    }).catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 1,
-      ease: 'elastic.out(1, 0.3)'
-    });
+    getGsap().then((gsap) => {
+      gsap.to(card, {
+        rotateX: 0,
+        rotateY: 0,
+        duration: 1,
+        ease: 'elastic.out(1, 0.3)'
+      });
+    }).catch(() => {});
   };
 
   // Magnetic Button Physics
@@ -61,124 +69,78 @@ export function AboutPage() {
     const x = (e.clientX - rect.left - rect.width / 2) * 0.25;
     const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
 
-    gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+    getGsap().then((gsap) => {
+      gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+    }).catch(() => {});
   };
 
   const handleMagneticMouseLeave = (e) => {
     const el = e.currentTarget;
-    gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+    getGsap().then((gsap) => {
+      gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+    }).catch(() => {});
   };
 
-  // Entrance Animations
+  // Entrance Animations (desktop non-LCP transform polish; keep header immediately painted for instant LCP)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion || !containerRef.current) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobile || !containerRef.current) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo('.page-header > *', 
-        { y: 30, opacity: 0 }, 
-        { y: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: 'power2.out', clearProps: 'all' }
-      );
+    let cancelled = false;
+    let ctx = null;
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !containerRef.current) return;
+        ctx = gsap.context(() => {
+          gsap.fromTo(
+            '.education-card',
+            { y: 24, scale: 0.98 },
+            { y: 0, scale: 1, duration: 0.55, ease: 'power2.out', delay: 0.1, clearProps: 'transform' }
+          );
 
-      gsap.fromTo('.top-section .about-card', 
-        { y: 30, opacity: 0 }, 
-        { y: 0, opacity: 1, duration: 0.6, stagger: 0.1, ease: 'power2.out', clearProps: 'all' }
-      );
+          gsap.fromTo(
+            '.about-journey-cta-card',
+            { y: 24, scale: 0.98 },
+            { y: 0, scale: 1, duration: 0.55, ease: 'power2.out', delay: 0.16, clearProps: 'transform' }
+          );
+        }, containerRef);
+      })
+      .catch(() => {});
 
-      gsap.fromTo('.education-card', 
-        { y: 35, opacity: 0, scale: 0.96 }, 
-        { y: 0, opacity: 1, scale: 1, duration: 0.65, ease: 'power2.out', delay: 0.15, clearProps: 'all' }
-      );
-
-      gsap.fromTo('.about-journey-cta-card',
-        { y: 35, opacity: 0, scale: 0.96 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.65, ease: 'power2.out', delay: 0.22, clearProps: 'all' }
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
+    return () => {
+      cancelled = true;
+      if (ctx) ctx.revert();
+    };
   }, []);
 
-  const fullName = (p.displayName || p.name || 'Ayush Prajapati').trim();
+  const fullName = normalizeDisplayName(p.displayName || p.name, 'Ayush Prajapati');
   const nameParts = fullName ? fullName.split(/\s+/) : ['Ayush', 'Prajapati'];
   const firstWord = nameParts[0] || 'Ayush';
   const secondWord = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
 
-  // 3D Cinzel Infinite Loop Reveal + Mouse Parallax Tilt for Name Heading
+  // 3D Cinzel Infinite Loop Reveal (Desktop + Mobile) + Desktop Mouse 3D Tilt
   useEffect(() => {
-    function splitTextIntoChars(element, textContent) {
-      if (!element) return [];
-      const text = textContent !== undefined ? textContent : element.innerText;
-      element.innerHTML = '';
-      if (!text) return [];
-      const wordSpan = document.createElement('span');
-      wordSpan.style.display = 'inline-block';
-      wordSpan.style.overflow = 'hidden';
-      [...text].forEach((char) => {
-        const charSpan = document.createElement('span');
-        charSpan.innerText = char;
-        charSpan.className = 'char';
-        if (char === ' ') charSpan.innerHTML = '&nbsp;';
-        wordSpan.appendChild(charSpan);
-      });
-      element.appendChild(wordSpan);
-      return wordSpan.querySelectorAll('.char');
-    }
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nameHeading = mainNameRef.current;
+    const word1El = word1Ref.current;
+    const word2El = word2Ref.current;
+    if (reduceMotion || !nameHeading || !word1El) return undefined;
 
-    const word1El = document.getElementById('word1');
-    const word2El = document.getElementById('word2');
-    if (!word1El) return undefined;
+    let cancelled = false;
+    let activeGsap = null;
+    let tl = null;
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
 
-    const charsAyush = splitTextIntoChars(word1El, firstWord);
-    const charsPrajapati = word2El && secondWord ? splitTextIntoChars(word2El, secondWord) : [];
-
+    const charsAyush = Array.from(word1El.querySelectorAll('.char'));
+    const charsPrajapati = word2El ? Array.from(word2El.querySelectorAll('.char')) : [];
     const animatableChars = [...charsAyush, ...charsPrajapati];
-    if (animatableChars.length > 0) {
-      gsap.set(animatableChars, { y: '100%', opacity: 0, rotateX: -90 });
-    }
 
-    const tl = gsap.timeline({
-      delay: 0.2,
-      repeat: -1,
-      repeatDelay: 2.5
-    });
-
-    if (charsAyush.length > 0) {
-      tl.to(charsAyush, {
-        y: '0%',
-        opacity: 1,
-        rotateX: 0,
-        duration: 1.2,
-        stagger: 0.05,
-        ease: 'power4.out'
-      });
-    }
-
-    if (charsPrajapati && charsPrajapati.length > 0) {
-      tl.to(
-        charsPrajapati,
-        {
-          y: '0%',
-          opacity: 1,
-          rotateX: 0,
-          duration: 1.2,
-          stagger: 0.05,
-          ease: 'power4.out'
-        },
-        '-=1.0'
-      );
-    }
-
-    if (animatableChars.length > 0) {
-      tl.to(animatableChars, { duration: 1.5 });
-    }
-
-    const nameHeading = document.getElementById('mainName');
     const handleMouseMove = (e) => {
-      if (!nameHeading) return;
+      if (!activeGsap || !nameHeading) return;
       const xAxis = (window.innerWidth / 2 - e.pageX) / 50;
       const yAxis = (window.innerHeight / 2 - e.pageY) / 50;
-      gsap.to(nameHeading, {
+      activeGsap.to(nameHeading, {
         rotationY: xAxis,
         rotationX: -yAxis,
         ease: 'power2.out',
@@ -186,15 +148,57 @@ export function AboutPage() {
       });
     };
 
-    document.addEventListener('mousemove', handleMouseMove);
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !nameHeading) return;
+        activeGsap = gsap;
+
+        if (animatableChars.length > 0) {
+          tl = gsap.timeline({
+            delay: 0.2,
+            repeat: -1,
+            repeatDelay: 2.5
+          });
+
+          if (charsAyush.length > 0) {
+            tl.fromTo(
+              charsAyush,
+              { y: '100%', opacity: 0, rotateX: -90 },
+              { y: '0%', opacity: 1, rotateX: 0, duration: 1.2, stagger: 0.05, ease: 'power4.out' }
+            );
+          }
+
+          if (charsPrajapati.length > 0) {
+            tl.fromTo(
+              charsPrajapati,
+              { y: '100%', opacity: 0, rotateX: -90 },
+              { y: '0%', opacity: 1, rotateX: 0, duration: 1.2, stagger: 0.05, ease: 'power4.out' },
+              charsAyush.length > 0 ? '-=1.0' : 0
+            );
+          }
+
+          tl.to(animatableChars, { duration: 1.5 });
+        }
+
+        if (isDesktop) {
+          document.addEventListener('mousemove', handleMouseMove, { passive: true });
+        }
+      })
+      .catch(() => {});
 
     return () => {
-      tl.kill();
-      gsap.killTweensOf([nameHeading, ...animatableChars]);
+      cancelled = true;
+      if (tl) tl.kill();
       document.removeEventListener('mousemove', handleMouseMove);
-      if (word1El) word1El.textContent = firstWord;
-      if (word2El) word2El.textContent = secondWord;
-      if (nameHeading) gsap.set(nameHeading, { clearProps: 'transform,rotationX,rotationY' });
+      if (activeGsap) {
+        activeGsap.killTweensOf([nameHeading, ...animatableChars]);
+        if (animatableChars.length > 0) {
+          activeGsap.set(animatableChars, { clearProps: 'transform,opacity,rotateX' });
+        }
+        if (nameHeading) {
+          activeGsap.set(nameHeading, { clearProps: 'transform,rotationX,rotationY' });
+        }
+      }
     };
   }, [fullName, firstWord, secondWord]);
 
@@ -220,12 +224,24 @@ export function AboutPage() {
         >
           {p.aboutEyebrow || '01 · BACKGROUND & PHILOSOPHY'}
         </ScrollWriteText>
-        <h1 className="name-heading" id="mainName">
-          <span className="word-wrapper" id="word1">{firstWord}</span>
+        <h1 className="name-heading" id="mainName" ref={mainNameRef} aria-label={fullName}>
+          <span className="word-wrapper" id="word1" ref={word1Ref} aria-hidden="true">
+            {[...firstWord].map((char, idx) => (
+              <span key={idx} className="char">
+                {char === ' ' ? '\u00A0' : char}
+              </span>
+            ))}
+          </span>
           {secondWord ? (
-            <span className="word-wrapper gold-text" id="word2">{secondWord}</span>
+            <span className="word-wrapper gold-text" id="word2" ref={word2Ref} aria-hidden="true">
+              {[...secondWord].map((char, idx) => (
+                <span key={idx} className="char">
+                  {char === ' ' ? '\u00A0' : char}
+                </span>
+              ))}
+            </span>
           ) : (
-            <span className="word-wrapper gold-text" id="word2" style={{ display: 'none' }} />
+            <span className="word-wrapper gold-text" id="word2" ref={word2Ref} style={{ display: 'none' }} aria-hidden="true" />
           )}
         </h1>
         <div className="page-contact-info">
@@ -277,12 +293,12 @@ export function AboutPage() {
           onMouseMove={handleCardMouseMove}
           onMouseLeave={handleCardMouseLeave}
         >
-          <h3>
+          <h2>
             <span className="realistic-icon">
               <i className="fa-solid fa-user-astronaut" />
             </span>{' '}
             <span>About & Academic Profile</span>
-          </h3>
+          </h2>
 
           {p.aboutBio && Array.isArray(p.aboutBio) && p.aboutBio.length > 0 ? (
             p.aboutBio.map((paragraph, i) => (
@@ -292,7 +308,7 @@ export function AboutPage() {
             <>
               <p>
                 I am {fullName}, a {p.education?.degree || 'B.Tech Computer Science & Engineering'} student at{' '}
-                {p.education?.college || 'SISTec, Bhopal'} maintaining {p.education?.cgpa || '8.42 CGPA'}.
+                {p.education?.college || 'SISTec, Bhopal'}{p.education?.cgpa ? ` (${p.education.cgpa})` : ''}.
               </p>
               <p>
                 My core technical stack spans programming in C, Java, JavaScript, and Python alongside
@@ -317,8 +333,8 @@ export function AboutPage() {
           <div className="profile-details">
             <h2>{fullName}</h2>
             <p>
-              {p.education?.degree || 'B.Tech CSE'} | {p.education?.college || 'SISTec'} (
-              {p.education?.cgpa || '8.42 CGPA'})
+              {p.education?.degree || 'B.Tech CSE'} | {p.education?.college || 'SISTec'}
+              {p.education?.cgpa ? ` (${p.education.cgpa})` : ''}
             </p>
             {p.location && (
               <p className="text-xs text-slate-400 mt-1 flex items-center justify-center gap-1.5">
@@ -376,18 +392,18 @@ export function AboutPage() {
           onMouseMove={handleCardMouseMove}
           onMouseLeave={handleCardMouseLeave}
         >
-          <h3>
+          <h2>
             <span className="realistic-icon">
               <i className="fa-solid fa-graduation-cap" />
             </span>{' '}
             <span>Education Qualifications</span>
-          </h3>
+          </h2>
 
           <div className="edu-grid">
             <div className="edu-item">
               <div className="edu-score">
-                {(p.education?.cgpa || '').match(/(\d+\.?\d*)/)?.[1] || '8.42'}{' '}
-                <span>CGPA</span>
+                {(p.education?.cgpa || '').match(/(\d+\.?\d*)/)?.[1] || '—'}{' '}
+                <span>{(p.education?.cgpa || '').match(/(\d+\.?\d*)/)?.[1] ? 'CGPA' : 'Verified'}</span>
               </div>
               <div className="edu-title">
                 {p.education?.degree || 'B.Tech in Computer Science and Engineering'}
@@ -399,14 +415,14 @@ export function AboutPage() {
 
             <div className="edu-item">
               <div className="edu-score">
-                {(p.education?.schoolScore || '83.5%').split('|')[0].trim()}{' '}
-                <span>{(p.education?.schoolScore || '').includes('2022') ? '2022' : 'Completed'}</span>
+                {(p.education?.schoolScore || '').split('|')[0].trim() || '—'}{' '}
+                <span>{(p.education?.schoolScore || '').includes('|') ? p.education.schoolScore.split('|')[1].trim() : ((p.education?.schoolScore || '').trim() ? 'Completed' : 'Verified')}</span>
               </div>
               <div className="edu-title">
-                {p.education?.schoolBoard || 'MP board'}
+                {p.education?.schoolBoard || 'Higher Secondary'}
               </div>
               <div className="edu-subtitle">
-                {p.education?.schoolXII || 'Higher Secondary (Class XII)'}
+                {p.education?.schoolXII || 'Higher Secondary School'}
               </div>
             </div>
           </div>

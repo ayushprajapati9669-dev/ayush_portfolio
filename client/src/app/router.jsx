@@ -12,8 +12,26 @@ const SkillsPage = React.lazy(() => import('../pages/Skills/Skills').then(m => (
 const CertificatesPage = React.lazy(() => import('../pages/Certificates/Certificates').then(m => ({ default: m.CertificatesPage })));
 const ContactPage = React.lazy(() => import('../pages/Contact/Contact').then(m => ({ default: m.ContactPage })));
 const AdminPage = React.lazy(() => import('../pages/Admin/Admin').then(m => ({ default: m.AdminPage })));
-if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.pathname.startsWith('/login'))) {
-  import('../pages/Admin/Admin');
+// Preload only the matching lazy route chunk in parallel so initial render never hits a secondary waterfall
+if (typeof window !== 'undefined') {
+  const path = window.location.pathname || '/';
+  if (path.startsWith('/admin') || path.startsWith('/login')) {
+    import('../pages/Admin/Admin');
+  } else if (path === '/projects') {
+    import('../pages/Projects/Projects');
+  } else if (path.startsWith('/projects/')) {
+    import('../pages/Projects/ProjectDetail');
+  } else if (path === '/about') {
+    import('../pages/About/About');
+  } else if (path === '/journey' || path === '/achievements') {
+    import('../pages/Journey/Journey');
+  } else if (path === '/skills') {
+    import('../pages/Skills/Skills');
+  } else if (path === '/certificates') {
+    import('../pages/Certificates/Certificates');
+  } else if (path === '/contact' || path === '/connect' || path === '/hire') {
+    import('../pages/Contact/Contact');
+  }
 }
 const NotFoundPage = React.lazy(() => import('../pages/NotFound/NotFound').then(m => ({ default: m.NotFoundPage })));
 

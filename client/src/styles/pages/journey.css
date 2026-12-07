@@ -310,6 +310,7 @@
   box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(212, 175, 55, 0.18) !important;
 }
 
+.journey-page .about-card h2,
 .journey-page .about-card h3 {
   font-family: 'Cinzel', serif !important;
   font-size: 1.35rem !important;

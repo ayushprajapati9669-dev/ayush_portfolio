@@ -40,9 +40,11 @@ if (mongoose) {
     skills: [mongoose.Schema.Types.Mixed],
     certificates: [CertificateSchema],
     resumes: [mongoose.Schema.Types.Mixed],
+    media: [mongoose.Schema.Types.Mixed],
     messages: [mongoose.Schema.Types.Mixed],
     settings: mongoose.Schema.Types.Mixed,
     uiLabels: { type: mongoose.Schema.Types.Mixed, default: {} },
+    hydratedCollections: { type: mongoose.Schema.Types.Mixed, default: {} },
     adminConfig: {
       username: { type: String, default: 'ayushprajapati9669@gmail.com' },
       passwordHash: { type: String, default: '' },

@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 
 export function Toast() {
-  const { toastData, toastMessage, hideToast } = usePortfolio();
-  const currentMsg = toastData?.message || toastMessage;
+  const { toastData, hideToast } = usePortfolio();
+  const currentMsg = toastData?.message;
   const toastRef = useRef(null);
 
   useEffect(() => {
@@ -23,7 +23,15 @@ export function Toast() {
 
   if (!currentMsg) return null;
 
-  const type = toastData?.type || 'info';
+  const rawType = String(toastData?.type || 'info').toLowerCase();
+  const type =
+    rawType === 'success' || rawType === 'fa-check' || rawType === 'fa-wand-magic-sparkles' || rawType === 'fa-circle-check'
+      ? 'success'
+      : rawType === 'error' || rawType === 'danger' || rawType === 'fa-triangle-exclamation' || rawType === 'fa-exclamation-triangle' || rawType === 'fa-circle-exclamation'
+        ? 'error'
+        : rawType === 'warn' || rawType === 'warning'
+          ? 'warning'
+          : 'info';
 
   const typeConfig = {
     success: {
@@ -42,6 +50,16 @@ export function Toast() {
       badgeClass: 'border-vermilion/30 bg-vermilion/10 text-vermilion',
       icon: (
         <svg className="h-5 w-5 text-vermilion" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      )
+    },
+    warning: {
+      badgeText: 'Warning',
+      borderClass: 'border-amber-400/50 shadow-amber-400/10',
+      badgeClass: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+      icon: (
+        <svg className="h-5 w-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
         </svg>
       )

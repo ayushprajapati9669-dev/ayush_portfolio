@@ -1,4 +1,9 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '';
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+
+export function buildApiUrl(pathname) {
+  const path = typeof pathname === 'string' && pathname.startsWith('/') ? pathname : `/${pathname || ''}`;
+  return API_BASE ? `${API_BASE}${path}` : path;
+}
 const SESSION_STORAGE_KEY = 'ayush_modern_portfolio_admin_session_v4';
 
 let csrfTokenMemory = null;
@@ -304,6 +309,31 @@ export async function uploadImageViaCloudinary(file, optionsOrSettings = {}) {
 
 export async function uploadPdfViaCloudinary(file, optionsOrSettings = {}) {
   return uploadFileUrl(file, optionsOrSettings, 'resume', 'application/pdf');
+}
+
+export async function uploadCertificateFile(file, optionsOrSettings = {}) {
+  if (!file) return null;
+  const dataUrl = await fileToDataUrl(file);
+  const opts = normalizeUploadOptions(optionsOrSettings, 'certificates');
+  const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+  const detectedMime = isPdf
+    ? 'application/pdf'
+    : (file.type === 'image/jpg' ? 'image/jpeg' : (file.type || inferMimeFromDataUrl(dataUrl)));
+  const uploaded = await uploadDataUrlAsset(dataUrl, {
+    ...opts,
+    role: opts.role || 'certificates',
+    filename: file.name,
+    mimeType: detectedMime
+  });
+  if (!uploaded?.url) {
+    throw new Error('Server did not return an uploaded certificate asset URL.');
+  }
+  return {
+    ...uploaded,
+    fileUrl: uploaded.url,
+    fileName: file.name,
+    fileType: isPdf ? 'pdf' : 'image'
+  };
 }
 
 export async function uploadResumeFile(file, optionsOrSettings = {}) {

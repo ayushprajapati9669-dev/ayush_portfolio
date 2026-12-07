@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import '../../styles/pages/certificates.css';
 import { createPortal } from 'react-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { CertificateCard } from '../../components/projects/CertificateCard';
+import { CertificateDocumentStage } from '../../components/ui/CertificateDocumentStage';
+import { resolveCertificateMedia } from '../../utils/certificateMedia';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
@@ -35,6 +37,7 @@ export function CertificatesPage() {
 
   // Modal Lightbox state
   const [activeCert, setActiveCert] = useState(null);
+  const [viewMode, setViewMode] = useState('document');
   const [zoom, setZoom] = useState(1.0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -46,6 +49,7 @@ export function CertificatesPage() {
   const openModal = (cert) => {
     playTick();
     setActiveCert(cert);
+    setViewMode('document');
     setZoom(1.0);
     setPan({ x: 0, y: 0 });
     document.body.style.overflow = 'hidden';
@@ -83,10 +87,13 @@ export function CertificatesPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeCert, closeModal]);
 
-  // Wheel zoom on modal body
+  const activeMedia = activeCert ? resolveCertificateMedia(activeCert) : null;
+  const isPdfIframeActive = Boolean(activeMedia?.isPdf && activeMedia?.pdfUrl && viewMode === 'document');
+
+  // Wheel zoom on modal body (disabled when desktop PDF iframe is active)
   useEffect(() => {
     const bodyEl = modalBodyRef.current;
-    if (!bodyEl || !activeCert) return;
+    if (!bodyEl || !activeCert || isPdfIframeActive) return;
 
     const handleWheel = (e) => {
       e.preventDefault();
@@ -101,7 +108,7 @@ export function CertificatesPage() {
 
     bodyEl.addEventListener('wheel', handleWheel, { passive: false });
     return () => bodyEl.removeEventListener('wheel', handleWheel);
-  }, [activeCert]);
+  }, [activeCert, isPdfIframeActive]);
 
   // Drag handlers
   const handleMouseDown = (e) => {
@@ -178,56 +185,69 @@ export function CertificatesPage() {
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
-    gsap.to(card, {
-      rotateX: ((y - rect.height / 2) / rect.height) * -4,
-      rotateY: ((x - rect.width / 2) / rect.width) * 4,
-      transformPerspective: 1500,
-      duration: 0.4,
-      ease: 'power2.out'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: ((y - rect.height / 2) / rect.height) * -4,
+          rotateY: ((x - rect.width / 2) / rect.width) * 4,
+          transformPerspective: 1500,
+          duration: 0.4,
+          ease: 'power2.out'
+        });
+      })
+      .catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 1,
-      ease: 'elastic.out(1, 0.3)'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: 0,
+          rotateY: 0,
+          duration: 1,
+          ease: 'elastic.out(1, 0.3)'
+        });
+      })
+      .catch(() => {});
   };
 
-  // GSAP entrance animation
+  // GSAP entrance animation (desktop non-header cards only so header & empty-state paint immediately)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobile || !containerRef.current) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo('.page-header > *', 
-        { y: 30, opacity: 0 }, 
-        { y: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: 'power2.out', clearProps: 'all' }
-      );
+    let cancelled = false;
+    let ctx = null;
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !containerRef.current) return;
+        ctx = gsap.context(() => {
+          gsap.fromTo(
+            '.cert-card',
+            { y: 24, scale: 0.96 },
+            {
+              y: 0,
+              scale: 1,
+              duration: 0.45,
+              stagger: {
+                each: 0.06,
+                from: 'start',
+                ease: 'power2.out'
+              },
+              ease: 'power2.out',
+              clearProps: 'transform'
+            }
+          );
+        }, containerRef);
+      })
+      .catch(() => {});
 
-      gsap.fromTo('.cert-card', 
-        { y: 35, opacity: 0, scale: 0.93, filter: 'blur(4px)' }, 
-        { 
-          y: 0, 
-          opacity: 1, 
-          scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.55, 
-          stagger: {
-            each: 0.07,
-            from: 'start',
-            ease: 'power2.out'
-          }, 
-          ease: 'back.out(1.2)', 
-          clearProps: 'all' 
-        }
-      );
-    }, containerRef);
-
-    return () => ctx.revert();
+    return () => {
+      cancelled = true;
+      if (ctx) ctx.revert();
+    };
   }, []);
 
   const skillsText = activeCert ? (activeCert.skillsCovered || activeCert.skills || '').trim() : '';
@@ -292,9 +312,9 @@ export function CertificatesPage() {
               <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
             </svg>
           </div>
-          <h3 className="font-display text-xl sm:text-2xl font-bold text-white mb-2">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-white mb-2">
             Accreditations in Progress
-          </h3>
+          </h2>
           <p className="font-sans text-sm sm:text-base text-slate-400 leading-relaxed max-w-md mx-auto">
             Verified course completions and technical accreditations will appear here once published.
           </p>
@@ -334,33 +354,81 @@ export function CertificatesPage() {
                     <h2 className="modal-title">{activeCert.title || 'Certificate'}</h2>
                   </div>
                   <div className="modal-controls">
-                    <div className="zoom-controls">
-                      <button type="button" className="zoom-btn" onClick={zoomOut} title="Zoom Out">
-                        <i className="fa-solid fa-minus" />
-                      </button>
-                      <span className="zoom-level">{Math.round(zoom * 100)}%</span>
-                      <button type="button" className="zoom-btn" onClick={zoomIn} title="Zoom In">
-                        <i className="fa-solid fa-plus" />
-                      </button>
-                      <button
-                        type="button"
-                        className="zoom-btn"
-                        onClick={resetZoom}
-                        title="Reset Zoom"
-                        style={{ borderLeft: '1px solid rgba(255,255,255,0.1)' }}
-                      >
-                        <i className="fa-solid fa-rotate-left" />
-                      </button>
-                    </div>
-                    {Boolean(activeCert.downloadUrl || activeCert.imageUrl) ? (
+                    {activeMedia?.isPdf && activeMedia?.pdfUrl && activeMedia?.previewImageUrl && (
+                      <div className="hidden md:flex items-center rounded-lg border border-white/15 bg-black/50 p-0.5 font-mono text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTick();
+                            setViewMode('document');
+                          }}
+                          className={`px-2.5 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
+                            viewMode === 'document'
+                              ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <i className="fa-solid fa-file-pdf text-[10px]" />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playTick();
+                            resetZoom();
+                            setViewMode('preview');
+                          }}
+                          className={`px-2.5 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
+                            viewMode === 'preview'
+                              ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/40'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <i className="fa-solid fa-magnifying-glass text-[10px]" />
+                          <span>Page 1 Zoom</span>
+                        </button>
+                      </div>
+                    )}
+                    {!isPdfIframeActive && (
+                      <div className="zoom-controls">
+                        <button type="button" className="zoom-btn" onClick={zoomOut} title="Zoom Out">
+                          <i className="fa-solid fa-minus" />
+                        </button>
+                        <span className="zoom-level">{Math.round(zoom * 100)}%</span>
+                        <button type="button" className="zoom-btn" onClick={zoomIn} title="Zoom In">
+                          <i className="fa-solid fa-plus" />
+                        </button>
+                        <button
+                          type="button"
+                          className="zoom-btn"
+                          onClick={resetZoom}
+                          title="Reset Zoom"
+                          style={{ borderLeft: '1px solid rgba(255,255,255,0.1)' }}
+                        >
+                          <i className="fa-solid fa-rotate-left" />
+                        </button>
+                      </div>
+                    )}
+                    {Boolean(activeCert.credentialUrl) && (
                       <a
-                        href={activeCert.downloadUrl || activeCert.imageUrl}
-                        download
+                        href={activeCert.credentialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-modal"
+                        title="Verify external credential link"
+                      >
+                        <i className="fa-solid fa-arrow-up-right-from-square" /> Verify
+                      </a>
+                    )}
+                    {Boolean(activeMedia?.downloadUrl) ? (
+                      <a
+                        href={activeMedia.downloadUrl}
+                        download={activeMedia.downloadFileName}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn-modal"
                       >
-                        <i className="fa-solid fa-download" /> Download
+                        <i className="fa-solid fa-download" /> {activeMedia.isPdf ? 'Download PDF' : 'Download'}
                       </a>
                     ) : (
                       <button
@@ -379,27 +447,25 @@ export function CertificatesPage() {
                   </div>
                 </div>
 
-                {/* Modal Body / Pan & Zoom Area */}
+                {/* Modal Body / Pan & Zoom or PDF Area */}
                 <div
                   ref={modalBodyRef}
                   className="modal-body"
-                  style={{ cursor: zoom > 1.0 ? (isDragging ? 'grabbing' : 'grab') : 'default' }}
-                  onMouseDown={handleMouseDown}
-                  onMouseMove={handleMouseMove}
-                  onMouseUp={handleMouseUp}
-                  onTouchStart={handleTouchStart}
-                  onTouchMove={handleTouchMove}
-                  onTouchEnd={handleTouchEnd}
+                  style={{ cursor: !isPdfIframeActive && zoom > 1.0 ? (isDragging ? 'grabbing' : 'grab') : 'default' }}
+                  onMouseDown={isPdfIframeActive ? undefined : handleMouseDown}
+                  onMouseMove={isPdfIframeActive ? undefined : handleMouseMove}
+                  onMouseUp={isPdfIframeActive ? undefined : handleMouseUp}
+                  onTouchStart={isPdfIframeActive ? undefined : handleTouchStart}
+                  onTouchMove={isPdfIframeActive ? undefined : handleTouchMove}
+                  onTouchEnd={isPdfIframeActive ? undefined : handleTouchEnd}
                 >
-                  <div
-                    className="modal-img-container"
-                    style={{
-                      transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`
-                    }}
-                  >
-                    <img
-                      src={activeCert.imageUrl || activeCert.downloadUrl || '/images/apna-college-delta-certificate.webp'}
-                      alt={activeCert.title || 'Certificate'}
+                  <div className={`modal-img-container ${isPdfIframeActive ? 'w-full h-full flex items-center justify-center' : ''}`}>
+                    <CertificateDocumentStage
+                      cert={activeCert}
+                      viewMode={viewMode}
+                      zoom={zoom}
+                      pan={pan}
+                      isDragging={isDragging}
                     />
                   </div>
                 </div>

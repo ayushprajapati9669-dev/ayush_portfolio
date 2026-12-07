@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/pages/projects.css';
 import { useParams } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { ProjectCard } from '../../components/projects/ProjectCard';
 const LazyCertificatesPage = React.lazy(() => import('../Certificates/Certificates').then(m => ({ default: m.CertificatesPage })));
@@ -77,28 +77,6 @@ export function ProjectsPage({ viewMode = 'projects' }) {
     return matchesCategory && matchesQuery;
   });
 
-  // Magnetic button physics
-  const handleMagneticMouseMove = (e) => {
-    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
-
-    const el = e.currentTarget;
-    const rect = el.getBoundingClientRect();
-    const x = (e.clientX - rect.left - rect.width / 2) * 0.25;
-    const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
-
-    gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
-    if (el.classList.contains('filter-btn')) {
-      el.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
-      el.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
-    }
-  };
-
-  const handleMagneticMouseLeave = (e) => {
-    const el = e.currentTarget;
-    gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
-  };
-
   // 3D Card tilt physics
   const handleCardMouseMove = (e) => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,82 +90,95 @@ export function ProjectsPage({ viewMode = 'projects' }) {
     card.style.setProperty('--mouse-x', `${x}px`);
     card.style.setProperty('--mouse-y', `${y}px`);
 
-    gsap.to(card, {
-      rotateX: ((y - rect.height / 2) / rect.height) * -4,
-      rotateY: ((x - rect.width / 2) / rect.width) * 4,
-      transformPerspective: 1500,
-      duration: 0.4,
-      ease: 'power2.out'
-    });
+    getGsap().then((gsap) => {
+      gsap.to(card, {
+        rotateX: ((y - rect.height / 2) / rect.height) * -4,
+        rotateY: ((x - rect.width / 2) / rect.width) * 4,
+        transformPerspective: 1500,
+        duration: 0.4,
+        ease: 'power2.out'
+      });
+    }).catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 1,
-      ease: 'elastic.out(1, 0.3)'
-    });
+    getGsap().then((gsap) => {
+      gsap.to(card, {
+        rotateX: 0,
+        rotateY: 0,
+        duration: 1,
+        ease: 'elastic.out(1, 0.3)'
+      });
+    }).catch(() => {});
   };
 
-  // Initial Entrance Animation
-  useEffect(() => {
+  // Magnetic button physics
+  const handleMagneticMouseMove = (e) => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) return;
 
-    const ctx = gsap.context(() => {
-      // Let ScrollWriteText handle header typography cleanly without double-transform conflict
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left - rect.width / 2) * 0.25;
+    const y = (e.clientY - rect.top - rect.height / 2) * 0.25;
 
-      gsap.from(".project-card:not(:first-child)", {
-        y: 20,
-        opacity: 0.3,
-        duration: 0.35,
-        stagger: 0.05,
-        ease: "power2.out",
-        onComplete: () => {
-          document.querySelectorAll('.project-card').forEach((c) => {
-            c.style.transform = '';
-          });
-        }
-      });
-    }, containerRef);
+    getGsap().then((gsap) => {
+      gsap.to(el, { x, y, duration: 0.4, ease: 'power2.out' });
+    }).catch(() => {});
+    if (el.classList.contains('filter-btn')) {
+      el.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+      el.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+    }
+  };
 
-    return () => ctx.revert();
-  }, []);
+  const handleMagneticMouseLeave = (e) => {
+    const el = e.currentTarget;
+    getGsap().then((gsap) => {
+      gsap.to(el, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.3)' });
+    }).catch(() => {});
+  };
+
+  // Skip entrance hide on initial load so first frame renders immediately; animate filter transitions dynamically
+  const hasInteractedFilterRef = useRef(false);
 
   // Filter Change Stagger Animation
   const handleFilterClick = (filterKey) => {
     playTick();
+    hasInteractedFilterRef.current = true;
     setActiveFilter(filterKey);
   };
 
   useEffect(() => {
+    if (!hasInteractedFilterRef.current && !searchQuery) return;
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion || !gridRef.current) return;
 
     const visibleCards = gridRef.current.querySelectorAll('.project-card');
     if (visibleCards.length > 0) {
-      gsap.killTweensOf(visibleCards);
-      gsap.fromTo(
-        visibleCards,
-        { y: 35, opacity: 0, scale: 0.93, filter: 'blur(4px)' },
-        {
-          y: 0,
-          opacity: 1,
-          scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.55,
-          stagger: {
-            each: 0.075,
-            from: 'start',
-            ease: 'power2.out'
-          },
-          ease: 'back.out(1.2)',
-          overwrite: true,
-          clearProps: 'transform,filter,opacity'
-        }
-      );
+      getGsap()
+        .then((gsap) => {
+          gsap.killTweensOf(visibleCards);
+          gsap.fromTo(
+            visibleCards,
+            { y: 24, opacity: 0.4, scale: 0.96 },
+            {
+              y: 0,
+              opacity: 1,
+              scale: 1,
+              duration: 0.45,
+              stagger: {
+                each: 0.06,
+                from: 'start',
+                ease: 'power2.out'
+              },
+              ease: 'power2.out',
+              overwrite: true,
+              clearProps: 'transform,opacity'
+            }
+          );
+        })
+        .catch(() => {});
     }
   }, [activeFilter, searchQuery]);
 
@@ -264,16 +255,16 @@ export function ProjectsPage({ viewMode = 'projects' }) {
           <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-2xl shadow-lg shadow-amber-500/5">
             <i className="fa-solid fa-layer-group text-2xl" />
           </div>
-          <h3 className="font-display text-xl sm:text-2xl font-bold text-white mb-2">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-white mb-2">
             Projects In Development
-          </h3>
+          </h2>
           <p className="font-sans text-sm sm:text-base text-slate-400 leading-relaxed max-w-md mx-auto">
             Featured projects and applications will appear here soon.
           </p>
         </div>
       ) : filteredProjects.length === 0 ? (
         <div className="project-card text-center p-12 space-y-4">
-          <h3 className="project-title text-2xl">No matching projects found</h3>
+          <h2 className="project-title text-2xl">No matching projects found</h2>
           <p className="project-desc">
             No projects matched your search criteria. Try a different technology or keyword.
           </p>

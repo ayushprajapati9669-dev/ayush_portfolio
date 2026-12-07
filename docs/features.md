@@ -1,31 +1,24 @@
-# Features
+# Feature Overview
 
-This page summarizes capabilities represented in the current client and server source. Content and enabled services can vary with local portfolio data and environment configuration.
+This document summarizes the live capabilities across the public portfolio and the Admin CMS.
 
-## Public portfolio
+## Public Portfolio
 
-- Home, About, Journey/Achievements, Skills, Projects, Certificates, and Contact pages.
-- Responsive navigation, animated backgrounds and cards, reduced-motion support, and portrait particle effects.
-- Project listing and detail content, certificate previews and QR support, and skill categories.
-- Contact form backed by the public API, with server-side validation and rate limiting.
-- Interactive widgets include the developer workbench, architecture diagrams, API sandbox, LeetCode metrics, audio controls, and Ask Ayush AI.
-- SEO utilities and sitemap output are implemented in the client and server.
+- **Editorial Landing & About:** Dynamic hero section, animated particle portrait, interactive 3D mesh wave, academic education cards, and direct contact actions.
+- **Interactive Skills Matrix:** Category filtering (`Languages`, `Frontend`, `Backend`, `Databases`, `Tools & Workflow`, `Problem Solving`), visibility toggles synced from CMS, and Devicon / custom SVG icons.
+- **Projects & Case Studies (`/projects`, `/projects/:slug`):** Category filtering, rendered markdown architecture case studies, screenshots gallery, live demo / repository links, and direct "Ask AI about this project" handoff.
+- **Verified Certificates (`/certificates`):** Dual image and multi-page PDF support (`CertificateMediaThumbnail`, `CertificateDocumentStage`) with full PDF viewer + Page-1 Zoom mode switcher, external verification links, QR code share modal, and direct download.
+- **Journey & Algorithmic Telemetry (`/journey`, `/achievements`):** Interactive Spotlight Milestone slider, proof viewer, timeline, and live LeetCode GraphQL metrics badge.
+- **Ask Ayush AI & Developer CLI:** Floating drawer (`AskAyushAiWidget`) with Markdown rendering, route-aware prompts, JD Role-Fit prompt helper, and Unix-style terminal overlay (`Ctrl + ~`).
+- **Contact Form (`/contact`):** Client + server input validation, rate limiting, and optional **AI Polish Draft** helper (`/api/public/ai/contact-polish`).
 
-## Admin interface
+## Admin CMS (`/admin`)
 
-The admin area contains overview and analytics views, profile, hero portrait, project, certificate, skill, media, message, and settings management, plus security and user-guide views. Admin UI also contains milestone and activity-related interfaces. Available backend persistence and routes should be checked for each feature; frontend presence alone does not establish server-side persistence.
-
-## Server capabilities
-
-- Native Node HTTP server and explicit route dispatch.
-- JSON document store with atomic temporary-file replacement and optional MongoDB connection/synchronization.
-- Project visibility filtering so public project routes return published projects.
-- Admin CRUD endpoints for profile, projects, certificates, skills, media, messages, and settings.
-- Login/contact rate limiters, security response headers, upload validation, and signed-token helpers.
-- Optional Cloudinary support, AI assistant/case-study service hooks, and LeetCode data service.
-
-## Implementation notes
-
-- Some portfolio state is held in browser local storage and synchronized to the server; the browser upload helper may store base64 data URLs when Cloudinary unsigned uploads are not configured.
-- Authentication fixes and the associated regression checks are recorded in [VERIFICATION.md](./VERIFICATION.md).
-- Performance figures, Lighthouse scores, and benchmark numbers previously listed in this document were not reproducible from repository evidence and have been removed.
+- **Overview:** Real-time project/certificate/message metrics, live `/api/health` + AI engine status indicator, recent activity filters, and **AI Portfolio Readiness Audit** (`overview_audit`) highlighting actionable gaps.
+- **Projects Studio:** 5-step creation/editing wizard supporting `draft`, `published`, `archived`, `trash`, restore (to `draft` or `archived`), permanent deletion, and **AI Autofill** + **AI Case Study Generator**.
+- **Certificates Manager:** Image & PDF upload pipeline (Cloudinary `resource_type: 'auto'` + derived `pg_1` preview JPG or local fallback), verification status filters, and **AI Extract** (supports text & attached files via Gemini multimodal).
+- **Skills Manager:** Category creation, Devicon autocomplete, drag/sort visibility toggles, and **AI Skill Sync & Gaps** (`skills_assist`) comparing live Projects & Certificates against listed Skills for 1-click syncing.
+- **Milestones Studio:** Rich-text timeline editor, spotlight configuration, and **AI Description**, **Grammar**, **Summary**, and **Tag Extraction**.
+- **Appearance & SEO:** Live accent/background/typography preview, WCAG contrast checker + **AI Palette Pairing** (`appearance_suggest`), editable `siteTitle`, **AI SEO Metadata Generator** (`seo_generate`), and live Google/Social preview cards.
+- **Inbox & Analytics:** Message search, status/star filters, conversation thread replies, **AI Analyze & Reply** with selectable tone, and live visitor telemetry dashboard with **AI Insights** & stream pause/resume toggle.
+- **Voice Assistant & Security:** Web Speech API command navigation (`voice_intent`) across all Admin tabs/wizards, password rotation, and optional `ADMIN_RECOVERY_KEY` reset.

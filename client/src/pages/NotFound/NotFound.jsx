@@ -122,13 +122,13 @@ export function NotFoundPage() {
 
         <div className="space-y-2">
           <p className="nf-anim-item font-mono text-xs uppercase tracking-[0.2em] text-vermilion font-bold">
-            ROUTE NOT FOUND · SYSTEM ERROR
+            404 · PAGE NOT FOUND
           </p>
           <h1 className="nf-anim-item font-display text-3xl sm:text-4xl font-extrabold text-alabaster">
-            Lost in Cyberspace?
+            Page Not Found
           </h1>
           <p className="nf-anim-item text-sm sm:text-base text-stonewarm max-w-md mx-auto leading-relaxed">
-            The page or resource you requested does not exist in {displayName}'s portfolio. Let's get you back on track.
+            The page or resource you requested could not be found in {displayName}'s portfolio.
           </p>
         </div>
 

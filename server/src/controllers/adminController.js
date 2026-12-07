@@ -11,11 +11,80 @@ const {
   validateSettingsPatch
 } = require('../validators/portfolioValidators');
 const { persistMediaUpload, uploadExistingFileToCloudinary } = require('../services/mediaService');
+const { isCloudinaryConfigured } = require('../config/cloudinary');
 const analyticsService = require('../services/analyticsService');
 const { generateCaseStudyDraft, runAdminAiAssist } = require('../services/aiAssistantService');
 const { isGeminiConfigured, resolveGeminiConfig } = require('../services/geminiClient');
 
+const BG_REMOVAL_SCRIPT_PATH = path.join(__dirname, '../../scripts/remove_bg.py');
+let cachedBgCapability = null;
+let cachedBgCapabilityAt = 0;
+let pendingBgCapabilityCheck = null;
+
+async function detectBackgroundRemovalCapability(force = false) {
+  const now = Date.now();
+  const ttlMs = cachedBgCapability?.available ? 5 * 60 * 1000 : 60 * 1000;
+  if (!force && cachedBgCapability && now - cachedBgCapabilityAt < ttlMs) {
+    return cachedBgCapability;
+  }
+  if (!force && pendingBgCapabilityCheck) {
+    return pendingBgCapabilityCheck;
+  }
+
+  pendingBgCapabilityCheck = (async () => {
+    if (!fs.existsSync(BG_REMOVAL_SCRIPT_PATH)) {
+      cachedBgCapability = {
+        available: false,
+        reason: 'Background removal script is not configured on this server.'
+      };
+      cachedBgCapabilityAt = Date.now();
+      return cachedBgCapability;
+    }
+
+    const candidates = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+    for (const pythonCmd of candidates) {
+      const ok = await new Promise((resolve) => {
+        execFile(pythonCmd, ['-c', 'import rembg; print("ok")'], { timeout: 6000 }, (err, stdout) => {
+          resolve(!err && String(stdout || '').includes('ok'));
+        });
+      });
+      if (ok) {
+        cachedBgCapability = {
+          available: true,
+          pythonCmd,
+          reason: ''
+        };
+        cachedBgCapabilityAt = Date.now();
+        return cachedBgCapability;
+      }
+    }
+
+    cachedBgCapability = {
+      available: false,
+      reason: 'Python rembg dependency is not installed in this runtime. Upload a transparent PNG instead.'
+    };
+    cachedBgCapabilityAt = Date.now();
+    return cachedBgCapability;
+  })().finally(() => {
+    pendingBgCapabilityCheck = null;
+  });
+
+  return pendingBgCapabilityCheck;
+}
+
 function createAdminController({ store, config }) {
+  async function getCapabilitiesPayload() {
+    const backgroundRemoval = await detectBackgroundRemovalCapability();
+    return {
+      backgroundRemoval: {
+        available: Boolean(backgroundRemoval.available),
+        reason: backgroundRemoval.reason || ''
+      },
+      cloudinary: isCloudinaryConfigured(config),
+      aiConfigured: isGeminiConfigured(config)
+    };
+  }
+
   async function flushMongoPersistence(context = 'mutation') {
     try {
       if (typeof store.flushMongo === 'function') {
@@ -29,8 +98,12 @@ function createAdminController({ store, config }) {
   }
 
   return {
-    getSummary(req, res) {
-      return sendJson(res, 200, { summary: store.getAdminSummary() });
+    async getSummary(req, res) {
+      const capabilities = await getCapabilitiesPayload();
+      return sendJson(res, 200, {
+        summary: store.getAdminSummary(),
+        capabilities
+      });
     },
 
     getBootstrap(req, res) {
@@ -56,20 +129,22 @@ function createAdminController({ store, config }) {
       return sendJson(res, 200, { success: true, analytics });
     },
 
-    getAiStatus(req, res) {
+    async getAiStatus(req, res) {
       const resolved = resolveGeminiConfig(config);
       const configured = isGeminiConfigured(config);
+      const capabilities = await getCapabilitiesPayload();
       return sendJson(res, 200, {
         success: true,
         aiConfigured: configured,
         model: configured ? resolved.model : 'local-smart-fallback',
-        mode: configured ? 'gemini' : 'local-fallback'
+        mode: configured ? 'gemini' : 'local-fallback',
+        capabilities
       });
     },
 
     async postAdminAiAssist(req, res) {
       try {
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(req, config.maxJsonBodyBytes);
         const action = typeof body?.action === 'string' ? body.action.trim() : '';
         if (!action) {
           return sendJson(res, 400, { success: false, error: 'AI assist action is required.' });
@@ -88,13 +163,13 @@ function createAdminController({ store, config }) {
     },
 
     async generateAiCaseStudy(req, res) {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
       const draft = await generateCaseStudyDraft({ ...(body || {}), portfolioState: store.state || {} }, config);
       return sendJson(res, 200, { success: true, draft });
     },
 
     async updateProfile(req, res) {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
       const patch = {};
       if (body.name !== undefined) patch.name = sanitizeText(body.name, 120);
       if (body.displayName !== undefined) patch.displayName = sanitizeText(body.displayName, 120);
@@ -185,7 +260,7 @@ function createAdminController({ store, config }) {
     },
 
     async createProject(req, res) {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
       const validation = validateProjectInput(body, false);
       if (!validation.valid) {
         return sendJson(res, 400, { error: 'Project validation failed', details: validation.errors });
@@ -197,8 +272,8 @@ function createAdminController({ store, config }) {
 
     async updateProject(req, res, pathname) {
       const id = safeDecodeURIComponent(pathname.replace('/api/admin/projects/', ''));
-      const body = await readJsonBody(req);
-      const validation = validateProjectInput(body, true);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
+      const validation = validateProjectInput(body, true, { allowTrash: true });
       if (!validation.valid) {
         return sendJson(res, 400, { error: 'Project validation failed', details: validation.errors });
       }
@@ -221,7 +296,7 @@ function createAdminController({ store, config }) {
     },
 
     async upsertCertificate(req, res) {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
       const title = sanitizeText(body?.title, 180);
       const issuer = sanitizeText(body?.issuer, 180);
       if (!title || !issuer) {
@@ -232,11 +307,17 @@ function createAdminController({ store, config }) {
         title,
         issuer,
         issueDate: sanitizeText(body?.issueDate || '', 40),
+        category: body?.category !== undefined ? sanitizeText(body.category, 80) : undefined,
         credentialId: sanitizeText(body?.credentialId || '', 120),
         credentialUrl: sanitizeText(body?.credentialUrl || '', 400),
         skillsCovered: sanitizeText(body?.skillsCovered || '', 400),
+        description: body?.description !== undefined ? sanitizeText(body.description, 2000) : undefined,
         imageUrl: sanitizeText(body?.imageUrl || '', 2000000),
+        fileUrl: body?.fileUrl !== undefined ? sanitizeText(body.fileUrl, 2000000) : undefined,
+        fileType: body?.fileType !== undefined ? sanitizeText(body.fileType, 20).toLowerCase() : undefined,
+        fileName: body?.fileName !== undefined ? sanitizeText(body.fileName, 180) : undefined,
         downloadUrl: sanitizeText(body?.downloadUrl || '', 2000000),
+        featured: typeof body?.featured === 'boolean' ? body.featured : undefined,
         status: body?.status ? sanitizeText(body.status, 40) : undefined,
         published: typeof body?.published === 'boolean' ? body.published : undefined
       });
@@ -290,12 +371,20 @@ function createAdminController({ store, config }) {
     },
 
     async uploadMedia(req, res) {
-      const body = await readJsonBody(req);
-      const check = validateMediaUpload(body);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
+      const check = validateMediaUpload(body, { maxBytes: config.maxUploadBytes });
       if (!check.valid) {
-        return sendJson(res, 400, { error: 'Invalid media upload', details: check.errors });
+        const statusCode = check.oversized && check.errors.length === 1 ? 413 : 400;
+        return sendJson(res, statusCode, { error: 'Invalid media upload', details: check.errors });
       }
-      const persisted = await persistMediaUpload(body, config);
+      let persisted;
+      try {
+        persisted = await persistMediaUpload(body, config);
+      } catch (uploadErr) {
+        return sendJson(res, uploadErr?.statusCode || 500, {
+          error: uploadErr?.message || 'Failed to upload media asset.'
+        });
+      }
       const record = store.addMediaRecord({
         filename: persisted.filename,
         originalName: sanitizeText(body.filename, 120),
@@ -317,8 +406,8 @@ function createAdminController({ store, config }) {
             isTemporaryStandIn: Boolean(body.isTemporaryStandIn)
           }
         });
-        await flushMongoPersistence('uploadMedia');
       }
+      await flushMongoPersistence('uploadMedia');
       return sendJson(res, 201, {
         media: record,
         profile: store.getProfile(),
@@ -367,11 +456,37 @@ function createAdminController({ store, config }) {
     },
 
     async removeBackground(req, res) {
+      let responded = false;
+      const replyOnce = (status, payload) => {
+        if (responded || res.headersSent || res.writableEnded) return;
+        responded = true;
+        return sendJson(res, status, payload);
+      };
+
       try {
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(req, config.maxJsonBodyBytes);
         const image = body?.image;
         if (!image || typeof image !== 'string') {
-          return sendJson(res, 400, { error: 'Image data URL or file path is required.' });
+          return replyOnce(400, { error: 'Image data URL or file path is required.' });
+        }
+        if (image.startsWith('data:image/')) {
+          const b64Part = image.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
+          const binaryBytes = Buffer.from(b64Part, 'base64').length;
+          if (binaryBytes > config.maxUploadBytes) {
+            return replyOnce(413, {
+              error: `Image payload exceeds maximum upload size (${Math.round((config.maxUploadBytes / (1024 * 1024)) * 10) / 10}MB).`
+            });
+          }
+        }
+
+        const capability = await detectBackgroundRemovalCapability();
+        if (!capability.available || !capability.pythonCmd) {
+          return replyOnce(503, {
+            success: false,
+            available: false,
+            code: 'BG_REMOVAL_UNAVAILABLE',
+            error: capability.reason || 'AI background removal is unavailable on this server. Upload a transparent PNG directly.'
+          });
         }
 
         const uploadsDir = config.uploadsDir || path.resolve(__dirname, '../../uploads');
@@ -380,62 +495,86 @@ function createAdminController({ store, config }) {
         }
         const outFilename = `hero_cutout_${Date.now()}_${Math.floor(Math.random() * 1000)}.webp`;
         const outFilePath = path.join(uploadsDir, outFilename);
-
-        const scriptPath = path.join(__dirname, '../../scripts/remove_bg.py');
-        if (!fs.existsSync(scriptPath)) {
-          return sendJson(res, 501, { error: 'Python background removal script is not configured on this server.' });
-        }
-        const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+        const scriptPath = BG_REMOVAL_SCRIPT_PATH;
 
         let child;
         try {
-          child = execFile(pythonCmd, [scriptPath, '-', outFilePath], { maxBuffer: 40 * 1024 * 1024 }, async (err, stdout, stderr) => {
-            if (err) {
-              console.error('[RemoveBg] Execution error:', err.message || err, stderr);
-              return sendJson(res, 500, { error: 'Failed to process image background removal. Please upload a transparent PNG directly.' });
-            }
-            const cleanOutput = stdout.trim();
-            // Fallback: If python printed base64 to stdout, write it to outFilePath
-            if (!fs.existsSync(outFilePath) && cleanOutput.startsWith('data:image/')) {
-              const match = cleanOutput.match(/^data:image\/[a-zA-Z0-9+]+;base64,(.+)$/);
-              if (match) {
-                fs.writeFileSync(outFilePath, Buffer.from(match[1], 'base64'));
+          child = execFile(
+            capability.pythonCmd,
+            [scriptPath, '-', outFilePath],
+            { timeout: 60000, maxBuffer: 40 * 1024 * 1024 },
+            async (err, stdout, stderr) => {
+              if (err) {
+                console.error('[RemoveBg] Execution error:', err.message || err, stderr);
+                fs.promises.unlink(outFilePath).catch(() => {});
+                return replyOnce(503, {
+                  success: false,
+                  code: 'BG_REMOVAL_FAILED',
+                  error: 'Failed to process image background removal. Please upload a transparent PNG directly.'
+                });
+              }
+              try {
+                const cleanOutput = stdout.trim();
+                // Fallback: If python printed base64 to stdout, write it to outFilePath
+                if (!fs.existsSync(outFilePath) && cleanOutput.startsWith('data:image/')) {
+                  const match = cleanOutput.match(/^data:image\/[a-zA-Z0-9+]+;base64,(.+)$/);
+                  if (match) {
+                    fs.writeFileSync(outFilePath, Buffer.from(match[1], 'base64'));
+                  }
+                }
+                if (!fs.existsSync(outFilePath)) {
+                  return replyOnce(502, {
+                    success: false,
+                    code: 'BG_REMOVAL_FAILED',
+                    error: 'Background removal produced no output image. Please upload a transparent PNG directly.'
+                  });
+                }
+
+                const uploadedCutout = await uploadExistingFileToCloudinary(outFilePath, {
+                  mimeType: 'image/webp',
+                  role: 'profile',
+                  config
+                });
+                const finalCutoutUrl = uploadedCutout.url || `/uploads/${outFilename}`;
+                if (body.setAsHeroPortrait !== false) {
+                  store.updateProfile({
+                    photoUrl: finalCutoutUrl,
+                    portrait: {
+                      ...(store.getProfile().portrait || {}),
+                      url: finalCutoutUrl,
+                      isTemporaryStandIn: false
+                    }
+                  });
+                  await flushMongoPersistence('removeBackground');
+                }
+
+                return replyOnce(200, {
+                  success: true,
+                  url: finalCutoutUrl,
+                  image: finalCutoutUrl,
+                  storage: uploadedCutout.storage,
+                  cloudinaryAssetFolder: uploadedCutout.assetFolder,
+                  profile: store.getProfile()
+                });
+              } catch (postErr) {
+                fs.promises.unlink(outFilePath).catch(() => {});
+                return replyOnce(postErr?.statusCode || 502, {
+                  success: false,
+                  error: postErr?.message || 'Failed to persist cutout image.'
+                });
               }
             }
-
-            const uploadedCutout = await uploadExistingFileToCloudinary(outFilePath, {
-              mimeType: 'image/webp',
-              role: 'profile',
-              config
-            });
-            const finalCutoutUrl = uploadedCutout.url || `/uploads/${outFilename}`;
-            if (body.setAsHeroPortrait !== false) {
-              store.updateProfile({
-                photoUrl: finalCutoutUrl,
-                portrait: {
-                  ...(store.getProfile().portrait || {}),
-                  url: finalCutoutUrl,
-                  isTemporaryStandIn: false
-                }
-              });
-              await flushMongoPersistence('removeBackground');
-            }
-
-            return sendJson(res, 200, {
-              success: true,
-              url: finalCutoutUrl,
-              image: finalCutoutUrl,
-              storage: uploadedCutout.storage,
-              cloudinaryAssetFolder: uploadedCutout.assetFolder,
-              profile: store.getProfile()
-            });
-          });
+          );
 
           child.on('error', (spawnErr) => {
             console.error('[RemoveBg] Process spawn error:', spawnErr.message);
-            if (!res.headersSent) {
-              sendJson(res, 500, { error: 'Python runtime is unavailable for background removal. Please upload a PNG with transparency.' });
-            }
+            fs.promises.unlink(outFilePath).catch(() => {});
+            replyOnce(503, {
+              success: false,
+              available: false,
+              code: 'BG_REMOVAL_UNAVAILABLE',
+              error: 'Python runtime is unavailable for background removal. Please upload a PNG with transparency.'
+            });
           });
 
           if (child.stdin) {
@@ -447,16 +586,21 @@ function createAdminController({ store, config }) {
           }
         } catch (execErr) {
           console.error('[RemoveBg] Spawn invocation error:', execErr.message);
-          return sendJson(res, 500, { error: 'Unable to start background removal process.' });
+          fs.promises.unlink(outFilePath).catch(() => {});
+          return replyOnce(503, {
+            success: false,
+            code: 'BG_REMOVAL_UNAVAILABLE',
+            error: 'Unable to start background removal process.'
+          });
         }
       } catch (err) {
         console.error('[RemoveBg] Exception:', err);
-        return sendJson(res, 500, { error: err.message });
+        return replyOnce(err?.statusCode || 500, { error: err.message });
       }
     },
 
     async syncPortfolio(req, res) {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, config.maxJsonBodyBytes);
       const synced = store.syncPortfolioState(body || {});
       await flushMongoPersistence('syncPortfolio');
       return sendJson(res, 200, { synced: true, state: synced });

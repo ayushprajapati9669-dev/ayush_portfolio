@@ -16,7 +16,8 @@ export function ResumeModal() {
 
   const p = appState.profile || {};
   const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
-  const pdfUrl = p.resumeUrl || activeResume?.fileUrl || '/images/Ayush_Prajapati_Resume.pdf';
+  const rawPdfUrl = p.resumeUrl || activeResume?.fileUrl || '';
+  const pdfUrl = rawPdfUrl === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawPdfUrl;
   const displayName = p.displayName || p.name || 'Ayush Prajapati';
   const downloadFileName = activeResume?.fileName || `${displayName.replace(/[^a-zA-Z0-9]+/g, '_')}_Resume.pdf`;
 
@@ -92,17 +93,19 @@ export function ResumeModal() {
 
           <div className="flex items-center gap-3">
             {/* Download PDF button */}
-            <a
-              href={pdfUrl}
-              download={downloadFileName}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleDownload}
-              className="inline-flex items-center gap-2 bg-[#d4af37] text-black font-semibold text-xs sm:text-sm px-4 py-2 rounded-full border border-[#d4af37] hover:bg-[#e8c84a] transition-all active:scale-95 no-underline shadow-[0_2px_12px_rgba(212,175,55,0.3)]"
-            >
-              <i className="fa-solid fa-download text-xs" />
-              <span>Download PDF</span>
-            </a>
+            {pdfUrl && (
+              <a
+                href={pdfUrl}
+                download={downloadFileName}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleDownload}
+                className="inline-flex items-center gap-2 bg-[#d4af37] text-black font-semibold text-xs sm:text-sm px-4 py-2 rounded-full border border-[#d4af37] hover:bg-[#e8c84a] transition-all active:scale-95 no-underline shadow-[0_2px_12px_rgba(212,175,55,0.3)]"
+              >
+                <i className="fa-solid fa-download text-xs" />
+                <span>Download PDF</span>
+              </a>
+            )}
 
             {/* Close button */}
             <button
@@ -118,32 +121,44 @@ export function ResumeModal() {
 
         {/* Modal Body */}
         <div className="flex-1 bg-[#121216] relative flex flex-col min-h-0">
-          {/* Desktop Iframe Viewer */}
-          <iframe
-            src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0`}
-            className="w-full h-full border-none hidden md:block bg-white"
-            title="Resume PDF"
-          />
+          {pdfUrl ? (
+            <>
+              {/* Desktop Iframe Viewer */}
+              <iframe
+                src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0`}
+                className="w-full h-full border-none hidden md:block bg-white"
+                title="Resume PDF"
+              />
 
-          {/* Mobile Fallback */}
-          <div className="md:hidden absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0c] text-center p-8 z-5">
-            <i className="fa-regular fa-file-pdf text-5xl text-[#d4af37] mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">Resume Preview</h3>
-            <p className="text-slate-400 text-sm max-w-sm mb-6 leading-relaxed">
-              Mobile browsers do not support direct PDF embedding. Please click the button below to download or view the full resume.
-            </p>
-            <a
-              href={pdfUrl}
-              download={downloadFileName}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleDownload}
-              className="inline-flex items-center gap-2 bg-[#d4af37] text-black font-semibold text-sm px-6 py-3 rounded-full hover:bg-[#e8c84a] transition-all no-underline shadow-[0_2px_15px_rgba(212,175,55,0.3)]"
-            >
-              <i className="fa-solid fa-download text-sm" />
-              <span>Download Resume</span>
-            </a>
-          </div>
+              {/* Mobile Fallback */}
+              <div className="md:hidden absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0c] text-center p-8 z-5">
+                <i className="fa-regular fa-file-pdf text-5xl text-[#d4af37] mb-4" />
+                <h3 className="text-xl font-bold text-white mb-2">Resume Preview</h3>
+                <p className="text-slate-400 text-sm max-w-sm mb-6 leading-relaxed">
+                  Mobile browsers do not support direct PDF embedding. Please click the button below to download or view the full resume.
+                </p>
+                <a
+                  href={pdfUrl}
+                  download={downloadFileName}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleDownload}
+                  className="inline-flex items-center gap-2 bg-[#d4af37] text-black font-semibold text-sm px-6 py-3 rounded-full hover:bg-[#e8c84a] transition-all no-underline shadow-[0_2px_15px_rgba(212,175,55,0.3)]"
+                >
+                  <i className="fa-solid fa-download text-sm" />
+                  <span>Download Resume</span>
+                </a>
+              </div>
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center bg-[#0a0a0c] text-center p-8">
+              <i className="fa-regular fa-file-pdf text-5xl text-[#d4af37]/60 mb-4" />
+              <h3 className="text-xl font-bold text-white mb-2">Resume Unavailable</h3>
+              <p className="text-slate-400 text-sm max-w-sm leading-relaxed">
+                No active resume PDF is currently configured. Upload one in Admin CMS under About, Contact &amp; Resume.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>,

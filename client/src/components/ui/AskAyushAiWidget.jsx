@@ -1,18 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { playTick } from '../../utils/audio';
 import { useSmoothScroll } from '../common/SmoothScrollProvider';
+import { MarkdownView } from '../common/MarkdownView';
+import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { askPortfolioAi } from '../../services/api';
-
-const SUGGESTIONS = [
-  "Tell me about his full-stack projects",
-  "What is his academic background & CGPA?",
-  "Check fit for a Full-Stack MERN Intern role",
-  "What are his LeetCode problem solving stats?"
-];
 
 export function AskAyushAiWidget() {
   const location = useLocation();
+  const { appState } = usePortfolio();
   const isAdmin = location.pathname.startsWith('/admin') || location.pathname.startsWith('/login');
   const lenis = useSmoothScroll();
   const [isOpen, setIsOpen] = useState(false);
@@ -21,9 +17,50 @@ export function AskAyushAiWidget() {
   const [activeProjectContext, setActiveProjectContext] = useState(null);
   const [aiModeBadge, setAiModeBadge] = useState('AI Assistant');
 
+  const routeSuggestions = useMemo(() => {
+    const publishedProjects = (appState.projects || []).filter((p) => !p.status || p.status === 'published');
+    const firstProj = publishedProjects[0]?.title;
+    const path = location.pathname || '/';
+    if (path.startsWith('/skills')) {
+      return [
+        'What are all the skills listed in his portfolio?',
+        'Check fit for a Backend / MERN Developer role',
+        firstProj ? `Tell me about ${firstProj}` : 'What projects has he built?'
+      ];
+    }
+    if (path.startsWith('/certificates')) {
+      return [
+        'Which verified certificates has he earned?',
+        'What skills are covered across his credentials?',
+        'What is his academic background & CGPA?'
+      ];
+    }
+    if (path.startsWith('/projects')) {
+      return [
+        firstProj ? `Tell me about ${firstProj}` : 'Show all published projects',
+        'What backend technologies does he use?',
+        'How can I contact him?'
+      ];
+    }
+    if (path.startsWith('/journey') || path.startsWith('/about')) {
+      return [
+        'What is his academic background & CGPA?',
+        'What are his LeetCode problem solving stats?',
+        'Summarize his milestones and highlights'
+      ];
+    }
+    return [
+      firstProj ? `Tell me about ${firstProj}` : 'What projects has he built?',
+      'What skills are listed in his portfolio?',
+      'What is his academic background & CGPA?',
+      'What are his LeetCode problem solving stats?'
+    ];
+  }, [appState.projects, location.pathname]);
+
   useEffect(() => {
     let lastY = window.scrollY || 0;
     let ticking = false;
+    let idleRestoreTimer = null;
 
     const handleScroll = () => {
       const currentScroll = window.scrollY || 0;
@@ -35,10 +72,14 @@ export function AskAyushAiWidget() {
           if (window.innerWidth < 768 && !isOpen) {
             if (diff > 12 && currentScroll > 80) {
               setIsScrollingDown(true);
+              if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
+              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 900);
             } else if (diff < -8 || currentScroll <= 80) {
+              if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
               setIsScrollingDown(false);
             }
           } else {
+            if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
             setIsScrollingDown(false);
           }
           lastY = Math.max(0, currentScroll);
@@ -48,8 +89,12 @@ export function AskAyushAiWidget() {
       }
     };
 
+    setShowScrollTop((window.scrollY || 0) > 80);
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, [isOpen]);
 
   const scrollToTop = () => {
@@ -64,13 +109,13 @@ export function AskAyushAiWidget() {
     }
   };
 
-  const [messages, setMessages] = useState([
+  const [messages, setMessages] = useState(() => [
     {
       id: 'msg-init',
       sender: 'ai',
-      text: "👋 Hi! I'm Ayush's AI Assistant, powered by his live portfolio knowledge base. Ask me about projects, tech stack, certificates, LeetCode stats, or role fit!",
+      text: "Hi! I'm **Ask Ayush AI**, grounded strictly in his live published portfolio data. Ask about his skills, projects, certificates, LeetCode stats, or paste a job description to check role fit.",
       timestamp: 'Just now',
-      followUps: SUGGESTIONS
+      followUps: routeSuggestions
     }
   ]);
   const [inputVal, setInputVal] = useState('');
@@ -97,6 +142,11 @@ export function AskAyushAiWidget() {
       }
     };
     window.addEventListener('ams-open-ask-ai', handleOpenAi);
+    if (typeof window !== 'undefined' && window.__pendingAskAiDetail) {
+      const pendingDetail = window.__pendingAskAiDetail;
+      delete window.__pendingAskAiDetail;
+      handleOpenAi({ detail: pendingDetail });
+    }
     return () => window.removeEventListener('ams-open-ask-ai', handleOpenAi);
   }, []);
 
@@ -154,14 +204,18 @@ export function AskAyushAiWidget() {
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
-    } catch (_err) {
+    } catch (err) {
+      const errMsg = err?.message && /too many ai requests/i.test(err.message)
+        ? err.message
+        : 'Unable to reach the portfolio AI assistant right now. Please try again in a moment, or explore the Projects, Skills, and Contact pages directly.';
       setMessages((prev) => [
         ...prev,
         {
           id: 'msg-err-' + Date.now(),
           sender: 'ai',
-          text: "Ayush is specialized in Full-Stack MERN (React, Node.js, Express, MongoDB) and algorithmic problem-solving. Feel free to explore his Projects or use the Contact form!",
-          followUps: ["Is Ayush available for immediate joining?", "What is his primary tech stack?"],
+          text: errMsg,
+          retryPayload: { question: q, projectSlug: targetSlug },
+          followUps: routeSuggestions.slice(0, 2),
           timestamp: 'Just now'
         }
       ]);
@@ -230,33 +284,49 @@ export function AskAyushAiWidget() {
       {isOpen && (
         <div className="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-[995] w-[calc(100vw-24px)] max-w-[420px] h-[560px] max-h-[85vh] flex flex-col rounded-2xl bg-[#070c16]/95 border border-yellow-500/30 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(0,240,255,0.15)] backdrop-blur-2xl overflow-hidden font-sans animate-fadeIn">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-[#0c1424] border-b border-yellow-500/20">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-yellow-500/20 to-blue-600/20 border border-yellow-500/30 flex items-center justify-center text-yellow-400 shadow-inner">
+          <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 bg-[#0c1424] border-b border-yellow-500/20">
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden" data-testid="ai-header-left">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-gradient-to-br from-yellow-500/20 to-blue-600/20 border border-yellow-500/30 flex items-center justify-center text-yellow-400 shadow-inner">
                 <i className="fa-solid fa-brain text-xs" />
               </div>
-              <div>
-                <h4 className="text-white text-xs font-bold flex items-center gap-1.5">
-                  Ask Ayush AI
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <h4 className="text-white text-xs font-bold flex items-center gap-1.5 min-w-0">
+                  <span className="truncate">Ask Ayush AI</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
                     {aiModeBadge}
                   </span>
                 </h4>
-                <p className="text-[10px] text-white/40 font-mono">
+                <p
+                  className="text-[10px] text-white/40 font-mono truncate"
+                  title={activeProjectContext ? `Focus: ${activeProjectContext.title}` : 'Live Portfolio Context'}
+                >
                   {activeProjectContext ? `Focus: ${activeProjectContext.title}` : 'Live Portfolio Context'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0" data-testid="ai-header-right">
+              <button
+                type="button"
+                onClick={() => {
+                  playTick('click');
+                  setInputVal('Check fit for this job description: ');
+                  setTimeout(() => inputRef.current?.focus(), 40);
+                }}
+                className="px-2 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-mono text-cyan-300 hover:bg-cyan-500/20 transition whitespace-nowrap shrink-0"
+                title="Paste a Job Description to check grounded skills match & gaps"
+              >
+                JD Fit
+              </button>
               {activeProjectContext && (
                 <button
                   type="button"
                   onClick={() => setActiveProjectContext(null)}
-                  className="px-1.5 py-0.5 rounded bg-yellow-500/10 border border-yellow-500/25 text-[9px] font-mono text-yellow-300 hover:bg-yellow-500/20 transition"
+                  className="px-1.5 py-0.5 rounded bg-yellow-500/10 border border-yellow-500/25 text-[9px] font-mono text-yellow-300 hover:bg-yellow-500/20 transition whitespace-nowrap shrink-0"
                   title="Clear focused project filter"
                 >
-                  Clear Focus ✕
+                  <span className="hidden sm:inline">Clear Focus ✕</span>
+                  <span className="sm:hidden">Clear ✕</span>
                 </button>
               )}
               <button
@@ -264,7 +334,7 @@ export function AskAyushAiWidget() {
                   playTick('click');
                   setIsOpen(false);
                 }}
-                className="w-7 h-7 rounded-lg hover:bg-white/10 text-white/50 hover:text-white transition flex items-center justify-center"
+                className="w-7 h-7 shrink-0 rounded-lg hover:bg-white/10 text-white/50 hover:text-white transition flex items-center justify-center"
                 title="Close AI Assistant"
                 aria-label="Close AI Assistant"
               >
@@ -278,8 +348,10 @@ export function AskAyushAiWidget() {
             className="flex-1 p-4 overflow-y-auto space-y-3.5 text-xs"
             style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,240,255,0.15) transparent' }}
           >
-            {messages.map((m) => {
+            {messages.map((m, mIdx) => {
               const isAi = m.sender === 'ai';
+              const activeFollowUps = m.id === 'msg-init' ? routeSuggestions : (m.followUps || []);
+              const isLatestAiMsg = mIdx === messages.length - 1;
               return (
                 <div key={m.id} className={`flex flex-col ${isAi ? 'items-start' : 'items-end'}`}>
                   <div
@@ -289,7 +361,14 @@ export function AskAyushAiWidget() {
                         : 'bg-gradient-to-r from-yellow-500 to-blue-600 text-black font-medium rounded-tr-sm shadow-md'
                     }`}
                   >
-                    <p className="whitespace-pre-wrap">{m.text}</p>
+                    {isAi ? (
+                      <MarkdownView
+                        content={m.text}
+                        className="ask-ai-markdown !text-xs !leading-relaxed text-slate-200 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_ul]:my-1.5 [&_ul]:pl-4 [&_ul]:list-disc [&_ol]:my-1.5 [&_ol]:pl-4 [&_ol]:list-decimal [&_li]:my-0.5 [&_h1]:text-sm [&_h1]:font-bold [&_h1]:text-white [&_h1]:mt-2 [&_h1]:mb-1 [&_h2]:text-xs [&_h2]:font-bold [&_h2]:text-white [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-yellow-300 [&_h3]:mt-1.5 [&_h3]:mb-1 [&_a]:text-yellow-300 [&_a]:underline [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_strong]:text-white"
+                      />
+                    ) : (
+                      <p className="whitespace-pre-wrap">{m.text}</p>
+                    )}
 
                     {/* Related Project Preview Pill */}
                     {m.relatedProject && (
@@ -316,11 +395,21 @@ export function AskAyushAiWidget() {
                   </span>
 
                   {/* Follow-up / Suggestion Chips for latest AI message */}
-                  {isAi && m.followUps && m.followUps.length > 0 && (
+                  {isAi && isLatestAiMsg && (activeFollowUps.length > 0 || m.retryPayload) && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      {m.followUps.map((chip, idx) => (
+                      {m.retryPayload && (
+                        <button
+                          type="button"
+                          onClick={() => handleSend(m.retryPayload.question, m.retryPayload.projectSlug)}
+                          className="text-[10px] font-mono px-2 py-1 rounded-lg bg-yellow-500/15 hover:bg-yellow-500/25 border border-yellow-500/35 text-yellow-300 transition text-left"
+                        >
+                          Retry ↻
+                        </button>
+                      )}
+                      {activeFollowUps.map((chip, idx) => (
                         <button
                           key={idx}
+                          type="button"
                           onClick={() => handleSend(chip)}
                           className="text-[10px] font-mono px-2 py-1 rounded-lg bg-white/5 hover:bg-yellow-500/15 border border-white/10 hover:border-yellow-500/30 text-white/70 hover:text-yellow-300 transition text-left"
                         >

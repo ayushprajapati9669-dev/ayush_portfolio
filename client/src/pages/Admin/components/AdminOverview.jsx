@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { getGsap, getGsapWithScrollTrigger } from '../../../utils/lazyGsap';
 import { playTick } from '../../../utils/audio';
+import { apiRequest, adminAiAssist, getAdminAiStatus } from '../../../services/api';
 
 export function AdminOverview({
   appState,
@@ -13,6 +13,63 @@ export function AdminOverview({
   const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(4);
+  const [systemStatus, setSystemStatus] = useState({ health: 'Checking...', db: '', aiLabel: '' });
+  const [auditResult, setAuditResult] = useState(null);
+  const [isAuditing, setIsAuditing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/api/health')
+      .then((healthVal) => {
+        if (!active) return;
+        const healthOk = healthVal?.status === 'ok';
+        setSystemStatus((prev) => ({
+          ...prev,
+          health: healthOk ? 'Healthy' : 'Degraded',
+          db: healthOk ? 'API & Store Connected' : 'Check server connection'
+        }));
+      })
+      .catch(() => {
+        if (!active) return;
+        setSystemStatus((prev) => ({
+          ...prev,
+          health: 'Degraded',
+          db: 'Check server connection'
+        }));
+      });
+
+    getAdminAiStatus()
+      .then((aiVal) => {
+        if (!active) return;
+        const aiLabel = aiVal?.aiConfigured
+          ? `Gemini (${aiVal.model || 'active'})`
+          : 'Local Rule Engine';
+        setSystemStatus((prev) => ({ ...prev, aiLabel }));
+      })
+      .catch(() => {
+        if (!active) return;
+        setSystemStatus((prev) => ({ ...prev, aiLabel: prev.aiLabel || 'AI Status Unavailable' }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleRunReadinessAudit = async () => {
+    if (isAuditing) return;
+    playTick();
+    setIsAuditing(true);
+    try {
+      const res = await adminAiAssist('overview_audit', {});
+      setAuditResult(res);
+      showToast(`Portfolio readiness check complete (${res.score}/100).`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to run AI readiness audit right now.', 'error');
+    } finally {
+      setIsAuditing(false);
+    }
+  };
 
   const statsGridRef = useRef(null);
   const recentActivityRef = useRef(null);
@@ -27,84 +84,97 @@ export function AdminOverview({
   const certCount = certificates.length;
   const unreadMsgCount = messages.filter((m) => m.status === 'unread').length;
 
-  // ScrollTrigger & GSAP Entrance Animations (matching reference HTML file)
+  // ScrollTrigger & GSAP Entrance Animations (lazy-loaded post-first-paint on tablet/desktop; instant render on mobile)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) return;
+    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobileDevice) return;
 
-    try {
-      gsap.registerPlugin(ScrollTrigger);
-    } catch (_e) {}
+    let cancelled = false;
+    let ctx = null;
+    let refreshTimer = null;
+    const isMobileOrTablet = typeof window !== 'undefined' && window.innerWidth < 1024;
 
-    const ctx = gsap.context(() => {
-      // On mobile/tablet or touchscreens, ensure cards are immediately visible with zero delay or scroll-blocking
-      const isMobileOrTablet = typeof window !== 'undefined' && window.innerWidth < 1024;
+    const loader = isMobileOrTablet
+      ? getGsap().then((gsap) => ({ gsap, ScrollTrigger: null }))
+      : getGsapWithScrollTrigger();
 
-      // 1. Stat cards entrance stagger
-      if (statsGridRef.current) {
-        const cards = statsGridRef.current.querySelectorAll('.stat-card');
-        gsap.fromTo(
-          cards,
-          { y: 20, opacity: 0.7 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.5,
-            stagger: 0.08,
-            ease: 'power2.out',
-            clearProps: 'all'
+    loader
+      .then(({ gsap, ScrollTrigger }) => {
+        if (cancelled) return;
+        ctx = gsap.context(() => {
+          // 1. Stat cards entrance stagger
+          if (statsGridRef.current) {
+            const cards = statsGridRef.current.querySelectorAll('.stat-card');
+            if (cards.length > 0) {
+              gsap.fromTo(
+                cards,
+                { y: 20, opacity: 0.7 },
+                {
+                  y: 0,
+                  opacity: 1,
+                  duration: 0.5,
+                  stagger: 0.08,
+                  ease: 'power2.out',
+                  clearProps: 'all'
+                }
+              );
+            }
           }
-        );
-      }
 
-      // 2. Recent Activity glass card entrance
-      if (recentActivityRef.current) {
-        if (isMobileOrTablet) {
-          gsap.set(recentActivityRef.current, { clearProps: 'all' });
-        } else {
-          gsap.from(recentActivityRef.current, {
-            y: 20,
-            opacity: 0.8,
-            duration: 0.5,
-            ease: 'power2.out',
-            clearProps: 'all',
-            scrollTrigger: {
-              trigger: recentActivityRef.current,
-              start: 'top 95%',
-              once: true
+          // 2. Recent Activity glass card entrance
+          if (recentActivityRef.current) {
+            if (isMobileOrTablet || !ScrollTrigger) {
+              gsap.set(recentActivityRef.current, { clearProps: 'all' });
+            } else {
+              gsap.from(recentActivityRef.current, {
+                y: 20,
+                opacity: 0.8,
+                duration: 0.5,
+                ease: 'power2.out',
+                clearProps: 'all',
+                scrollTrigger: {
+                  trigger: recentActivityRef.current,
+                  start: 'top 95%',
+                  once: true
+                }
+              });
             }
-          });
-        }
-      }
+          }
 
-      // 3. Quick Actions glass card entrance
-      if (quickActionsRef.current) {
-        if (isMobileOrTablet) {
-          gsap.set(quickActionsRef.current, { clearProps: 'all' });
-        } else {
-          gsap.from(quickActionsRef.current, {
-            y: 20,
-            opacity: 0.8,
-            duration: 0.5,
-            ease: 'power2.out',
-            clearProps: 'all',
-            scrollTrigger: {
-              trigger: quickActionsRef.current,
-              start: 'top 98%',
-              once: true
+          // 3. Quick Actions glass card entrance
+          if (quickActionsRef.current) {
+            if (isMobileOrTablet || !ScrollTrigger) {
+              gsap.set(quickActionsRef.current, { clearProps: 'all' });
+            } else {
+              gsap.from(quickActionsRef.current, {
+                y: 20,
+                opacity: 0.8,
+                duration: 0.5,
+                ease: 'power2.out',
+                clearProps: 'all',
+                scrollTrigger: {
+                  trigger: quickActionsRef.current,
+                  start: 'top 98%',
+                  once: true
+                }
+              });
             }
-          });
-        }
-      }
-    });
+          }
+        });
 
-    const refreshTimer = setTimeout(() => {
-      ScrollTrigger.refresh();
-    }, 150);
+        if (ScrollTrigger) {
+          refreshTimer = setTimeout(() => {
+            if (!cancelled) ScrollTrigger.refresh();
+          }, 150);
+        }
+      })
+      .catch(() => {});
 
     return () => {
-      clearTimeout(refreshTimer);
-      ctx.revert();
+      cancelled = true;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      if (ctx) ctx.revert();
     };
   }, []);
 
@@ -119,40 +189,58 @@ export function AdminOverview({
     const rotateX = ((y - rect.height / 2) / rect.height) * -8;
     const rotateY = ((x - rect.width / 2) / rect.width) * 8;
 
-    gsap.to(card, {
-      rotateX,
-      rotateY,
-      transformPerspective: 1000,
-      duration: 0.3,
-      ease: 'power2.out'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX,
+          rotateY,
+          transformPerspective: 1000,
+          duration: 0.3,
+          ease: 'power2.out'
+        });
+      })
+      .catch(() => {});
   };
 
   const handleCardMouseLeave = (e) => {
     const card = e.currentTarget;
-    gsap.to(card, {
-      rotateX: 0,
-      rotateY: 0,
-      duration: 0.6,
-      ease: 'elastic.out(1, 0.4)'
-    });
+    getGsap()
+      .then((gsap) => {
+        gsap.to(card, {
+          rotateX: 0,
+          rotateY: 0,
+          duration: 0.6,
+          ease: 'elastic.out(1, 0.4)'
+        });
+      })
+      .catch(() => {});
   };
 
   // Animate activity items when filters change or more items are loaded
   useEffect(() => {
-    if (activityListRef.current) {
-      const items = activityListRef.current.querySelectorAll('.activity-item');
-      if (items.length > 0) {
-        gsap.from(items, {
-          opacity: 0,
-          y: 10,
-          duration: 0.35,
-          stagger: 0.04,
-          ease: 'power2.out',
-          clearProps: 'all'
-        });
-      }
+    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (isMobileDevice || reduceMotion || !activityListRef.current) return;
+    let cancelled = false;
+    const items = activityListRef.current.querySelectorAll('.activity-item');
+    if (items.length > 0) {
+      getGsap()
+        .then((gsap) => {
+          if (cancelled || !activityListRef.current) return;
+          gsap.from(items, {
+            opacity: 0,
+            y: 10,
+            duration: 0.35,
+            stagger: 0.04,
+            ease: 'power2.out',
+            clearProps: 'all'
+          });
+        })
+        .catch(() => {});
     }
+    return () => {
+      cancelled = true;
+    };
   }, [activeFilter, visibleCount]);
 
   // Assemble dynamic activities strictly from real database entities (zero mock items)
@@ -237,7 +325,7 @@ export function AdminOverview({
         activityListRef.current.scrollBy({ top: 110, behavior: 'smooth' });
       }
       try {
-        ScrollTrigger.refresh();
+        if (typeof window !== 'undefined' && window.ScrollTrigger) window.ScrollTrigger.refresh();
       } catch (_e) {}
     }, 120);
   };
@@ -250,7 +338,7 @@ export function AdminOverview({
     }
     setTimeout(() => {
       try {
-        ScrollTrigger.refresh();
+        if (typeof window !== 'undefined' && window.ScrollTrigger) window.ScrollTrigger.refresh();
       } catch (_e) {}
     }, 120);
   };
@@ -260,12 +348,21 @@ export function AdminOverview({
       {/* 0. TOP ACTION BANNER — consistent with all other admin tabs */}
       <div className="admin-proj-top-banner">
         <div>
-          <h2 className="text-xl font-bold text-white">Portfolio Dashboard</h2>
+          <h1 className="text-xl font-bold text-white">Portfolio Dashboard</h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Overview of portfolio metrics, recent activity, and quick actions.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={handleRunReadinessAudit}
+            disabled={isAuditing}
+            className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2 font-mono text-xs font-semibold text-amber-300 hover:bg-amber-500/20 hover:border-amber-400/60 transition-all inline-flex items-center gap-2 disabled:opacity-50"
+          >
+            <i className={`fa-solid ${isAuditing ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
+            <span>{isAuditing ? 'Auditing...' : 'AI Readiness Audit'}</span>
+          </button>
           <a
             href="/"
             target="_blank"
@@ -368,36 +465,88 @@ export function AdminOverview({
           </div>
         </div>
 
-        {/* Card 4: System Status */}
+        {/* Card 4: System & AI Engine */}
         <div
           className="stat-card"
           onMouseMove={handleCardMouseMove}
           onMouseLeave={handleCardMouseLeave}
         >
           <div className="stat-header">
-            <div className="stat-label">System Status</div>
+            <div className="stat-label">System &amp; AI</div>
             <div className="stat-icon icon-green">
               <i className="fa-solid fa-server" />
             </div>
           </div>
           <div>
-            <div className="stat-value green" style={{ fontSize: '24px' }}>Online</div>
+            <div
+              className={`stat-value ${systemStatus.health === 'Degraded' ? '' : 'green'}`}
+              style={{ fontSize: '22px', color: systemStatus.health === 'Degraded' ? '#f59e0b' : undefined }}
+            >
+              {systemStatus.health}
+            </div>
             <div className="stat-trend">
               <span
                 style={{
                   width: '7px',
                   height: '7px',
-                  background: 'var(--accent-2)',
+                  background: systemStatus.health === 'Degraded' ? '#f59e0b' : 'var(--accent-2)',
                   borderRadius: '50%',
                   display: 'inline-block',
-                  boxShadow: '0 0 10px var(--accent-2)'
+                  boxShadow: systemStatus.health === 'Degraded' ? 'none' : '0 0 10px var(--accent-2)'
                 }}
               />
-              <span>All systems normal</span>
+              <span>{systemStatus.aiLabel || systemStatus.db || 'Verifying...'}</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* AI PORTFOLIO READINESS AUDIT PANEL */}
+      {auditResult && (
+        <div className="glass-card-admin p-5 rounded-2xl border border-amber-400/30 bg-[#0b1120]/90 space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                  Score: {auditResult.score}/100
+                </span>
+                <span className="text-xs font-semibold text-white">{auditResult.headline}</span>
+              </div>
+              {auditResult.topPriority && (
+                <p className="text-xs text-slate-400 mt-1">{auditResult.topPriority}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuditResult(null)}
+              className="text-xs font-mono text-slate-400 hover:text-white px-2.5 py-1 rounded-lg border border-white/10"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {(auditResult.checks || []).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  playTick();
+                  if (c.tab) onSelectTab(c.tab);
+                }}
+                className="text-left rounded-xl border border-white/10 hover:border-amber-400/40 bg-black/35 p-3 transition group"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-white group-hover:text-amber-300 transition">
+                    {c.title}
+                  </span>
+                  <span className="text-[10px] font-mono uppercase text-amber-400">Open →</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">{c.detail}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* RECENT ACTIVITY GLASS CARD */}
       <div className="glass-card-admin" ref={recentActivityRef}>
@@ -418,9 +567,7 @@ export function AdminOverview({
               { id: 'all', label: 'All' },
               { id: 'project', label: 'Projects' },
               { id: 'certificate', label: 'Certificates' },
-              { id: 'commit', label: 'Commits' },
-              { id: 'message', label: 'Messages' },
-              { id: 'view', label: 'Views' },
+              { id: 'message', label: 'Messages' }
             ].map((f) => (
               <button
                 key={f.id}
@@ -546,7 +693,7 @@ export function AdminOverview({
               <i className="fa-solid fa-plus" />
             </div>
             <div className="action-info">
-              <h4>Add New Project</h4>
+              <h3>Add New Project</h3>
               <p>Showcase your latest work</p>
             </div>
           </div>
@@ -571,7 +718,7 @@ export function AdminOverview({
               <i className="fa-regular fa-envelope-open" />
             </div>
             <div className="action-info">
-              <h4>Check Messages</h4>
+              <h3>Check Messages</h3>
               <p>{unreadMsgCount} unread messages</p>
             </div>
           </div>
@@ -596,7 +743,7 @@ export function AdminOverview({
               <i className="fa-solid fa-user-pen" />
             </div>
             <div className="action-info">
-              <h4>Update Profile</h4>
+              <h3>Update Profile</h3>
               <p>Edit bio and social links</p>
             </div>
           </div>
@@ -615,7 +762,7 @@ export function AdminOverview({
               <i className="fa-solid fa-arrow-up-right-from-square" />
             </div>
             <div className="action-info">
-              <h4>View Live Site</h4>
+              <h3>View Live Site</h3>
               <p>Check deployed version</p>
             </div>
           </a>

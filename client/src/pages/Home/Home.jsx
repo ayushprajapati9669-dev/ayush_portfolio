@@ -4,8 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { useSmoothScroll } from '../../components/common/SmoothScrollProvider';
 import { ScrollReactivePortraitParticles } from '../../components/particles/ScrollReactivePortraitParticles';
+import { LazyInView } from '../../components/common/LazyInView';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary';
-import { extractHeroTagline } from '../../utils/editorialText';
+import {
+  extractHeroTagline,
+  normalizeDisplayName,
+  parseHeroTaglineLines,
+  renderHeroHeadlineLine,
+  stripEditorialMarkers
+} from '../../utils/editorialText';
 
 const loadHomeBelowTheFold = () => {
   return import('./components/HomeBelowTheFold')
@@ -74,6 +81,7 @@ export function HomePage() {
   const s = appState.settings || {};
   const [highlightedProjectId, setHighlightedProjectId] = useState(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [forceBelowFold, setForceBelowFold] = useState(false);
 
   const handleCopyEmail = () => {
     const email = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
@@ -110,13 +118,20 @@ export function HomePage() {
     };
   }, []);
 
-  const isLegacyCeiling = (u) => !u || (typeof u === 'string' && (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') || u === '/images/ayush-portrait-new.jpg' || u === '/images/ayush-portrait-new.webp'));
+  const VERIFIED_CLOUDINARY_PORTRAIT = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
+  const isLegacyCeiling = (u) =>
+    !u ||
+    (typeof u === 'string' &&
+      (u.startsWith('data:image/webp;base64,UklGRt5SAABXRUJQV') ||
+        u === '/images/ayush-portrait-new.jpg' ||
+        u === '/images/ayush-portrait-new.webp' ||
+        u.includes('hero_cutout_1794562459704_847')));
   const heroPortraitUrl =
     (p.portrait?.url && !isLegacyCeiling(p.portrait.url))
       ? p.portrait.url
       : (p.photoUrl && !isLegacyCeiling(p.photoUrl))
       ? p.photoUrl
-      : '/uploads/hero_cutout_1794562459704_847.webp';
+      : VERIFIED_CLOUDINARY_PORTRAIT;
   const ui = appState.uiLabels || {};
 
   const publishedProjects = (appState.projects || [])
@@ -148,17 +163,27 @@ export function HomePage() {
 
   const scrollToSection = (id) => {
     playTick();
-    const targetEl = document.getElementById(id) || document.querySelector(`.${id}`);
-    if (lenis && targetEl) {
-      lenis.scrollTo(targetEl, {
-        offset: -70,
-        duration: 1.35,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t))
-      });
-    } else if (targetEl) {
-      targetEl.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      goTo('/projects');
+    setForceBelowFold(true);
+    const tryScroll = () => {
+      const targetEl = document.getElementById(id) || document.querySelector(`.${id}`);
+      if (lenis && targetEl) {
+        lenis.scrollTo(targetEl, {
+          offset: -70,
+          duration: 1.35,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t))
+        });
+        return true;
+      }
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth' });
+        return true;
+      }
+      return false;
+    };
+    if (!tryScroll()) {
+      setTimeout(() => {
+        if (!tryScroll()) goTo('/projects');
+      }, 250);
     }
   };
 
@@ -361,32 +386,19 @@ export function HomePage() {
 
           {/* Hero Editorial Headline & Dynamic Display Name */}
           {(() => {
-            const displayName = (p.displayName || p.name || 'Ayush Prajapati').trim();
+            const displayName = normalizeDisplayName(p.displayName || p.name, 'Ayush Prajapati');
             const heroTagline = extractHeroTagline(p.headline, 'From blank screen to live product.');
-            const isDefaultTagline = !heroTagline || /^from\s+blank\s+screen\s+to\s+live\s+product\.?$/i.test(heroTagline);
-            const accessibleTitle = [heroTagline || 'From blank screen to live product.', `That’s ${displayName}.`].join(' ');
-            const taglineParts = !isDefaultTagline
-              ? heroTagline.split(/\r?\n+|(?<=[.!?])\s+/).filter(Boolean)
-              : [];
+            const taglineLines = parseHeroTaglineLines(p.headline, 'From blank screen to live product.');
+            const accessibleTagline = stripEditorialMarkers(heroTagline || 'From blank screen to live product.');
+            const accessibleTitle = [accessibleTagline, `That’s ${displayName}.`].filter(Boolean).join(' ');
 
             return (
               <h1 className="hero-modern-title hero-editorial-title" aria-label={accessibleTitle}>
-                {isDefaultTagline ? (
-                  <>
-                    <span className="hero-title-line">
-                      From <em className="hero-title-accent">blank screen</em>
-                    </span>
-                    <span className="hero-title-line">
-                      to <em className="hero-title-accent">live product.</em>
-                    </span>
-                  </>
-                ) : (
-                  taglineParts.map((part, idx) => (
-                    <span key={idx} className="hero-title-line">
-                      {part}
-                    </span>
-                  ))
-                )}
+                {taglineLines.map((line, idx) => (
+                  <span key={idx} className="hero-title-line">
+                    {renderHeroHeadlineLine(line)}
+                  </span>
+                ))}
                 <span className="hero-title-name">
                   That’s{' '}
                   <span className="hero-name-shimmer" aria-hidden="true">
@@ -471,12 +483,12 @@ export function HomePage() {
 
 
 
-      {/* Main Home Content Sections — Lazy-loaded so Hero paints instantaneously with zero main-thread contention */}
+      {/* Main Home Content Sections — Viewport-gated so Hero LCP & TBT stay uncontested on initial load */}
       <ErrorBoundary
         title="Portfolio Modules Recovered"
         message="Network constraints interrupted chunk delivery. Click below to retry loading."
       >
-        <React.Suspense fallback={<div className="min-h-[1200px]" />}>
+        <LazyInView rootMargin="60px 0px" minHeight="1200px" forceLoad={forceBelowFold}>
           <HomeBelowTheFold
             ui={ui}
             p={p}
@@ -494,7 +506,7 @@ export function HomePage() {
             handleMagneticMouseMove={handleMagneticMouseMove}
             handleMagneticMouseLeave={handleMagneticMouseLeave}
           />
-        </React.Suspense>
+        </LazyInView>
       </ErrorBoundary>
     </div>
   );

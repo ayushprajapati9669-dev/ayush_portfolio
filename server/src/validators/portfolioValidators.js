@@ -38,7 +38,7 @@ function validateContactInput(body) {
   };
 }
 
-function validateProjectInput(body, isPartial = false) {
+function validateProjectInput(body, isPartial = false, { allowTrash = false } = {}) {
   const errors = [];
   const data = {};
 
@@ -128,11 +128,17 @@ function validateProjectInput(body, isPartial = false) {
 
   if (body.featured !== undefined) data.featured = Boolean(body.featured);
   if (body.status !== undefined) {
-    if (!['draft', 'published'].includes(body.status)) {
-      errors.push('Project status must be "draft" or "published".');
+    const allowedStatuses = allowTrash
+      ? ['draft', 'published', 'archived', 'trash']
+      : ['draft', 'published', 'archived'];
+    if (!allowedStatuses.includes(body.status)) {
+      errors.push(`Project status must be ${allowedStatuses.map((status) => `"${status}"`).join(' or ')}.`);
     } else {
       data.status = body.status;
     }
+  }
+  if (body.previousStatus !== undefined && ['draft', 'published', 'archived'].includes(body.previousStatus)) {
+    data.previousStatus = body.previousStatus;
   }
   if (body.displayOrder !== undefined) {
     const num = Number(body.displayOrder);
@@ -189,8 +195,18 @@ function validateProjectInput(body, isPartial = false) {
   return { valid: errors.length === 0, errors, data };
 }
 
-function validateMediaUpload(payload) {
+function formatByteLimit(bytes) {
+  if (bytes >= 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${Number.isInteger(mb) ? mb : mb.toFixed(1)}MB`;
+  }
+  return `${Math.max(1, Math.ceil(bytes / 1024))}KB`;
+}
+
+function validateMediaUpload(payload, { maxBytes = 5 * 1024 * 1024 } = {}) {
   const errors = [];
+  let oversized = false;
+  const safeMaxBytes = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : 5 * 1024 * 1024;
   const allowedMimes = ['image/png', 'image/webp', 'image/jpeg', 'application/pdf'];
   const filename = String(payload?.filename || '').trim();
   const mimeType = String(payload?.mimeType || '').trim().toLowerCase();
@@ -209,8 +225,9 @@ function validateMediaUpload(payload) {
       ? base64Data.replace(/^data:application\/pdf(?:;[a-zA-Z0-9=+-]+)*;base64,/, '')
       : base64Data.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
     const buf = Buffer.from(rawBase64, 'base64');
-    if (buf.length > 10 * 1024 * 1024) {
-      errors.push('File size exceeds 10MB limit.');
+    if (buf.length > safeMaxBytes) {
+      oversized = true;
+      errors.push(`File size exceeds ${formatByteLimit(safeMaxBytes)} limit.`);
     }
     // Verify magic bytes so client MIME spoofing is rejected
     const isPng = buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
@@ -227,7 +244,7 @@ function validateMediaUpload(payload) {
     }
   }
 
-  return { valid: errors.length === 0, errors };
+  return { valid: errors.length === 0, errors, oversized };
 }
 
 const MAX_PARTICLE_SLIDES = 8;

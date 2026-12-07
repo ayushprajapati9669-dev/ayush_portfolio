@@ -304,6 +304,7 @@ textarea.form-control {
 .contact-status-banner.success .banner-icon { color: #4ade80 !important; }
 .contact-status-banner.error .banner-icon { color: #f87171 !important; }
 
+.contact-status-banner .banner-content h3,
 .contact-status-banner .banner-content h4 {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
   font-size: 14px !important;
@@ -444,6 +445,7 @@ textarea.form-control {
   margin-bottom: 12px !important;
 }
 
+.social-header h2,
 .social-header h4 {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
   font-size: 13px !important;

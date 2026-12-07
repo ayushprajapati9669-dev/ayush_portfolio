@@ -1,10 +1,5 @@
-import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-try {
-  gsap.registerPlugin(ScrollTrigger);
-} catch (_e) {}
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { getGsapWithScrollTrigger } from '../../utils/lazyGsap';
 
 const SCRAMBLE_GLYPHS = '✦01XΔ§#░▓※⟡<>{}[]';
 
@@ -32,12 +27,19 @@ export function ScrollWriteText({
   highlightWords = [],
   cursor = true,
   typewriterSpeed = 32,
-  scrambleDuration = 24
+  scrambleDuration = 24,
+  immediate = false
 }) {
   const content = (typeof children === 'string' ? children : text || '').trim();
   const cleanAria = useMemo(() => content.replace(/\*/g, ''), [content]);
   const containerRef = useRef(null);
-  const [isRevealed, setIsRevealed] = useState(false);
+  const isAboveFoldHeader =
+    Tag === 'h1' ||
+    (typeof className === 'string' && (className.includes('page-desc') || className.includes('page-tagline')));
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+  const skipMobileTokenSplit = Boolean(isMobileViewport && isAboveFoldHeader && mode !== 'scrub');
+  const startRevealed = Boolean(immediate || isAboveFoldHeader);
+  const [isRevealed, setIsRevealed] = useState(startRevealed);
   const [typedLength, setTypedLength] = useState(mode === 'typewriter' ? 0 : cleanAria.length);
   const [scrambledText, setScrambledText] = useState(cleanAria);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -99,29 +101,42 @@ export function ScrollWriteText({
     if (mode === 'scrub') {
       const words = el.querySelectorAll('.scroll-write-token');
       if (words.length > 0) {
-        const tween = gsap.fromTo(
-          words,
-          { opacity: 0.18, y: 6, filter: 'blur(3px)' },
-          {
-            opacity: 1,
-            y: 0,
-            filter: 'blur(0px)',
-            stagger: 0.04,
-            ease: 'power2.out',
-            scrollTrigger: {
-              trigger: el,
-              start: 'top 85%',
-              end: 'bottom 55%',
-              scrub: 0.8
-            }
-          }
-        );
+        let cancelled = false;
+        let tween = null;
+        getGsapWithScrollTrigger()
+          .then(({ gsap }) => {
+            if (cancelled || !containerRef.current) return;
+            tween = gsap.fromTo(
+              words,
+              { opacity: 0.18, y: 6, filter: 'blur(3px)' },
+              {
+                opacity: 1,
+                y: 0,
+                filter: 'blur(0px)',
+                stagger: 0.04,
+                ease: 'power2.out',
+                scrollTrigger: {
+                  trigger: el,
+                  start: 'top 85%',
+                  end: 'bottom 55%',
+                  scrub: 0.8
+                }
+              }
+            );
+          })
+          .catch(() => {});
 
         return () => {
-          if (tween.scrollTrigger) tween.scrollTrigger.kill();
-          tween.kill();
+          cancelled = true;
+          if (tween?.scrollTrigger) tween.scrollTrigger.kill();
+          if (tween) tween.kill();
         };
       }
+      return;
+    }
+
+    if (startRevealed) {
+      setIsRevealed(true);
       return;
     }
 
@@ -141,12 +156,12 @@ export function ScrollWriteText({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [once, threshold, mode, prefersReducedMotion, cleanAria.length]);
+  }, [once, threshold, mode, prefersReducedMotion, cleanAria.length, startRevealed]);
 
   // Mode: Typewriter Effect
   useEffect(() => {
-    if (mode !== 'typewriter' || !isRevealed || prefersReducedMotion) {
-      if (prefersReducedMotion) setTypedLength(cleanAria.length);
+    if (mode !== 'typewriter' || !isRevealed || prefersReducedMotion || skipMobileTokenSplit) {
+      if (prefersReducedMotion || skipMobileTokenSplit) setTypedLength(cleanAria.length);
       return;
     }
 
@@ -167,11 +182,11 @@ export function ScrollWriteText({
 
     timerId = setTimeout(typeNext, delay * 1000);
     return () => clearTimeout(timerId);
-  }, [mode, isRevealed, cleanAria, typewriterSpeed, prefersReducedMotion, delay]);
+  }, [mode, isRevealed, cleanAria, typewriterSpeed, prefersReducedMotion, delay, skipMobileTokenSplit]);
 
   // Mode: Scramble Decoder Effect
   useEffect(() => {
-    if (mode !== 'scramble' || !isRevealed || prefersReducedMotion) {
+    if (mode !== 'scramble' || !isRevealed || prefersReducedMotion || skipMobileTokenSplit) {
       setScrambledText(cleanAria);
       return;
     }
@@ -214,9 +229,9 @@ export function ScrollWriteText({
       clearTimeout(startTimer);
       cancelAnimationFrame(animId);
     };
-  }, [mode, isRevealed, cleanAria, scrambleDuration, delay, prefersReducedMotion]);
+  }, [mode, isRevealed, cleanAria, scrambleDuration, delay, prefersReducedMotion, skipMobileTokenSplit]);
 
-  if (prefersReducedMotion) {
+  if (prefersReducedMotion || skipMobileTokenSplit) {
     return <Tag className={className}>{cleanAria}</Tag>;
   }
 
@@ -229,8 +244,8 @@ export function ScrollWriteText({
       <Tag
         ref={containerRef}
         className={`scroll-write-container scroll-write-typewriter ${inline ? 'scroll-write-inline' : ''} ${className}`}
-        aria-label={cleanAria}
       >
+        <span className="sr-only">{cleanAria}</span>
         <span aria-hidden="true">
           {displayed}
           {cursor && (
@@ -250,8 +265,8 @@ export function ScrollWriteText({
       <Tag
         ref={containerRef}
         className={`scroll-write-container scroll-write-decoder ${inline ? 'scroll-write-inline' : ''} ${className}`}
-        aria-label={cleanAria}
       >
+        <span className="sr-only">{cleanAria}</span>
         <span aria-hidden="true" className="scroll-decoder-inner font-mono">
           {scrambledText}
         </span>
@@ -264,8 +279,8 @@ export function ScrollWriteText({
     <Tag
       ref={containerRef}
       className={`scroll-write-container ${inline ? 'scroll-write-inline' : ''} ${isRevealed ? 'is-revealed' : ''} ${className}`}
-      aria-label={cleanAria}
     >
+      <span className="sr-only">{cleanAria}</span>
       <span aria-hidden="true" className="scroll-write-inner">
         {parsedTokens.map((tokenObj, index) => {
           const tokenText = tokenObj.text;

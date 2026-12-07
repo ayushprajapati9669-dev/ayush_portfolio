@@ -723,7 +723,7 @@ export function VantaBirdsBackground({ scrollProgress = 0 }) {
     <div
       ref={mountRef}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none transition-opacity duration-700 ease-out"
-      style={{ opacity: Math.max(0.22, 0.98 - scrollProgress * 1.6) }}
+      style={{ opacity: 0.98 }}
       aria-hidden="true"
     />
   );

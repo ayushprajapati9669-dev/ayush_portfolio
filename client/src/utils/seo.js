@@ -4,7 +4,7 @@
 
 export function personSchema(profile = {}, extra = {}) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
-  const rawPhoto = profile.photoUrl || profile.portrait?.url || '/uploads/hero_cutout_1794562459704_847.webp';
+  const rawPhoto = profile.photoUrl || profile.portrait?.url || 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
   const resolvedImage = rawPhoto.startsWith('http') ? rawPhoto : `${origin}${rawPhoto}`;
   const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
   return {

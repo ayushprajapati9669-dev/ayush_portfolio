@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick, setSwitchPreset, getSoundSettings, startLofiAmbient, stopLofiAmbient, isLofiPlaying } from '../../utils/audio';
-import { askPortfolioAi } from '../../services/api';
+import { askPortfolioAi, buildApiUrl } from '../../services/api';
 import { sendTelemetryEvent } from '../../utils/telemetry';
 
 function renderAnsiText(text) {
@@ -177,7 +177,6 @@ export function DeveloperCliDrawer() {
             '  architecture              → High-level microservices & portfolio blueprint',
             '  api                       → Explore interactive API sandbox endpoints',
             '  sudo hire                 → Instant trigger: Hire & Direct Engagement modal',
-            '  theme <name>              → Switch theme: cyberpunk | midnight | ocean | synthwave | tokyo',
             '  sound <preset>            → Switch keyboard preset: blue | brown | cream | default | mute',
             '  lofi <on|off>             → Toggle ambient Lo-Fi generative binaural soundscape',
             '  clear                     → Clear terminal buffer',
@@ -313,9 +312,10 @@ export function DeveloperCliDrawer() {
       }
 
       case 'leetcode': {
-        addLog({ type: 'output', content: 'Fetching live LeetCode stats for @ayush7162...' });
+        const lcUrlFallback = appState.profile?.socialLinks?.leetcode || '';
+        addLog({ type: 'output', content: 'Fetching live LeetCode stats...' });
         try {
-          const res = await fetch('/api/public/leetcode-stats');
+          const res = await fetch(buildApiUrl('/api/public/leetcode-stats'));
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           const s = data.stats;
@@ -323,18 +323,18 @@ export function DeveloperCliDrawer() {
           addLog({
             type: 'output',
             content: [
-              `LEETCODE PROBLEM SOLVING METRICS (Live Profile: ${s.username || 'ayush7162'}):`,
+              `LEETCODE PROBLEM SOLVING METRICS (${s.username ? `Profile: @${s.username}` : 'Live Profile'}):`,
               `  • Problems Solved:     ${s.totalSolved} / ${s.totalQuestions || 'N/A'}`,
               `  • Easy / Med / Hard:   ${s.easySolved ?? '-'} / ${s.mediumSolved ?? '-'} / ${s.hardSolved ?? '-'}`,
               `  • Global Ranking:      ${s.ranking ? `#${Number(s.ranking).toLocaleString()}` : 'N/A'}`,
               `  • Acceptance Rate:     ${s.acceptanceRate !== undefined ? `${s.acceptanceRate}%` : 'N/A'}`,
-              `  • Verified Live URL:   ${s.profileUrl || 'https://leetcode.com/u/ayush7162/'}`
+              `  • Verified Live URL:   ${s.profileUrl || lcUrlFallback || 'N/A'}`
             ].join('\n')
           });
         } catch (_e) {
           addLog({
             type: 'error',
-            content: 'Unable to fetch live LeetCode metrics right now. View profile directly: https://leetcode.com/u/ayush7162/'
+            content: `Unable to fetch live LeetCode metrics right now.${lcUrlFallback ? ` Profile: ${lcUrlFallback}` : ''}`
           });
         }
         break;
@@ -538,7 +538,7 @@ export function DeveloperCliDrawer() {
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const available = ['help', 'whoami', 'cat bio.txt', 'projects', 'ask ', 'skills', 'leetcode', 'architecture', 'api', 'sudo hire', 'theme', 'sound', 'lofi', 'clear', 'exit'];
+      const available = ['help', 'whoami', 'cat bio.txt', 'projects', 'ask ', 'skills', 'leetcode', 'architecture', 'api', 'sudo hire', 'sound', 'lofi', 'clear', 'exit'];
       const match = available.find((c) => c.startsWith(inputVal.trim().toLowerCase()));
       if (match) {
         setInputVal(match);

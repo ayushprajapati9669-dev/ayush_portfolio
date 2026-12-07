@@ -10,6 +10,45 @@ function timingSafeKeyEquals(a, b) {
   return crypto.timingSafeEqual(digestA, digestB);
 }
 
+async function persistAdminPasswordChange({ store, adminUser, newPassword }) {
+  const previousHash = adminUser.passwordHash;
+  const newHash = hashPassword(newPassword);
+  store.upsertAdminUser(adminUser.username, newHash);
+
+  try {
+    const mongoose = require('mongoose');
+    if (mongoose.connection?.readyState === 1) {
+      const User = require('../models/User');
+      if (User) {
+        await User.updateOne(
+          { username: adminUser.username },
+          {
+            $set: {
+              username: adminUser.username,
+              passwordHash: newHash,
+              role: adminUser.role || 'admin',
+              updatedAt: new Date().toISOString()
+            }
+          },
+          { upsert: true }
+        );
+      }
+    }
+    if (typeof store.flushMongo === 'function') {
+      await store.flushMongo();
+    }
+  } catch (persistErr) {
+    store.upsertAdminUser(adminUser.username, previousHash);
+    if (typeof store.flushMongo === 'function') {
+      await store.flushMongo().catch(() => {});
+    }
+    const err = new Error('Failed to persist updated password to database.');
+    err.statusCode = 500;
+    err.cause = persistErr;
+    throw err;
+  }
+}
+
 function createAuthController({ store, config, loginLimiter }) {
   return {
     async login(req, res) {
@@ -89,9 +128,9 @@ function createAuthController({ store, config, loginLimiter }) {
         return sendJson(res, 401, { error: 'Current password is incorrect.' });
       }
       try {
-        store.upsertAdminUser(adminUser.username, hashPassword(newPassword));
+        await persistAdminPasswordChange({ store, adminUser, newPassword });
       } catch (err) {
-        return sendJson(res, 400, { error: err.message });
+        return sendJson(res, err.statusCode || 400, { error: err.message });
       }
       return sendJson(res, 200, { updated: true });
     },
@@ -132,28 +171,10 @@ function createAuthController({ store, config, loginLimiter }) {
         return sendJson(res, 403, { error: 'Invalid recovery credentials.' });
       }
 
-      let newHash;
       try {
-        newHash = hashPassword(newPassword);
-        store.upsertAdminUser(adminUser.username, newHash);
+        await persistAdminPasswordChange({ store, adminUser, newPassword });
       } catch (err) {
-        return sendJson(res, 400, { error: err.message });
-      }
-
-      // Sync with MongoDB if available
-      try {
-        const mongoose = require('mongoose');
-        if (mongoose.connection?.readyState === 1) {
-          const User = require('../models/User');
-          if (User) {
-            await User.updateOne(
-              { username: adminUser.username },
-              { $set: { passwordHash: newHash, updatedAt: new Date().toISOString() } }
-            );
-          }
-        }
-      } catch (_mongoErr) {
-        // Non-blocking fallback
+        return sendJson(res, err.statusCode || 400, { error: err.message });
       }
 
       loginLimiter.resetKey(clientIp);

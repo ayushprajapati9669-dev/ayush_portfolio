@@ -182,8 +182,8 @@ async function getLeetCodeMetrics(username = 'ayush7162') {
         recentSubmissions: (restData.recentSubmissions || []).slice(0, 5).map((s) => ({
           title: s.title,
           status: s.statusDisplay,
-          lang: s.lang ? s.lang.charAt(0).toUpperCase() + s.lang.slice(1) : 'Java',
-          difficulty: 'Java',
+          lang: s.lang ? s.lang.charAt(0).toUpperCase() + s.lang.slice(1) : 'Code',
+          difficulty: '',
           time: 'Recently'
         })),
         source: 'live-rest-proxy',

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const { Analytics } = require('../models');
 
 const ANALYTICS_FILE = path.resolve(__dirname, '../../data/analytics.json');
@@ -190,10 +191,16 @@ class AnalyticsService {
 
   async initMongoSync() {
     try {
-      if (Analytics) {
+      if (Analytics && (Analytics.db?.readyState === 1 || mongoose.connection.readyState === 1)) {
         const doc = await Analytics.findOne({ key: 'main_analytics' }).lean();
         if (doc && doc.data && typeof doc.data === 'object') {
           this.data = normalizeAnalyticsData(doc.data);
+        } else {
+          await Analytics.findOneAndUpdate(
+            { key: 'main_analytics' },
+            { $set: { key: 'main_analytics', data: this.data } },
+            { upsert: true, new: true }
+          );
         }
       }
     } catch (_err) {
@@ -229,7 +236,7 @@ class AnalyticsService {
     }
 
     try {
-      if (Analytics && Analytics.db?.readyState === 1) {
+      if (Analytics && (Analytics.db?.readyState === 1 || mongoose.connection.readyState === 1)) {
         await Analytics.findOneAndUpdate(
           { key: 'main_analytics' },
           { $set: { key: 'main_analytics', data: this.data } },

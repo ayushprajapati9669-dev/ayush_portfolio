@@ -6,6 +6,7 @@ import {
   formatEditorialString,
   DEFAULT_HOME_INTRO_EYEBROW,
   DEFAULT_HOME_INTRO_HEADING,
+  DEFAULT_CONTACT_REACH_DESC,
   resolveHomeIntroHeading
 } from '../../../utils/editorialText';
 
@@ -46,6 +47,10 @@ export function HomeBelowTheFold({
   const effectiveEmail = p.email || s.contactEmail || 'ayushprajapati9669@gmail.com';
   const effectivePhone = p.phone || s.contactPhone || '(+91) 9669802554';
   const telHref = effectivePhone.replace(/[^0-9+]/g, '') || effectivePhone;
+  const directReachHeading =
+    (typeof ui.contactReachDesc === 'string' && ui.contactReachDesc.trim()) ||
+    (typeof ui.homeBannerHeading === 'string' && ui.homeBannerHeading.trim()) ||
+    DEFAULT_CONTACT_REACH_DESC;
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -55,7 +60,8 @@ export function HomeBelowTheFold({
 
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion || !foldRef.current) return;
+    const isMobileOrTablet = typeof window !== 'undefined' && (window.innerWidth < 1024 || ('ontouchstart' in window));
+    if (reduceMotion || isMobileOrTablet || !foldRef.current) return;
 
     let ctx = null;
     let cancelled = false;
@@ -68,19 +74,7 @@ export function HomeBelowTheFold({
       gsap.registerPlugin(ScrollTrigger);
       if (typeof window !== 'undefined') window.ScrollTrigger = ScrollTrigger;
 
-      const isMobileOrTablet = typeof window !== 'undefined' && (window.innerWidth < 1024 || ('ontouchstart' in window));
-
       ctx = gsap.context(() => {
-        if (isMobileOrTablet) {
-          // On mobile & touch devices, fail open immediately to prevent stuck opacity:0 during fast touch scrolling
-          gsap.set(
-            foldRef.current.querySelectorAll(
-              '.bento-section .bento-header > *, .bento-bio-card, .particle-container, .home-nav-executive-btn, .home-nav-btn, .home-cta-banner'
-            ),
-            { clearProps: 'opacity,transform,visibility' }
-          );
-          return;
-        }
 
         // 1. Bento Intro & Focus Areas (subtle fail-open entrance so elements never stick invisible)
         gsap.from('.bento-section .bento-header > *', {
@@ -213,7 +207,7 @@ export function HomeBelowTheFold({
             <div className="absolute bottom-3 right-4 z-10 font-mono text-xs text-slate-400 pointer-events-none">
               {isTouchDevice ? 'Touch to ripple' : 'Hover to ripple'}
             </div>
-            <LazyInView minHeight="270px" className="absolute inset-0">
+            <LazyInView rootMargin="80px 0px" minHeight="270px" className="absolute inset-0">
               <InteractiveMeshWave className="absolute inset-0" />
             </LazyInView>
           </div>
@@ -251,7 +245,7 @@ export function HomeBelowTheFold({
           </TiltCard>
 
           <div className="order-2 lg:order-2 lg:col-span-6 flex items-stretch">
-            <LazyInView minHeight="240px" className="h-full w-full">
+            <LazyInView rootMargin="80px 0px" minHeight="240px" className="h-full w-full">
               <CinematicParticleCard className="h-full min-h-[240px] sm:min-h-[300px] lg:min-h-[380px]" />
             </LazyInView>
           </div>
@@ -478,13 +472,13 @@ export function HomeBelowTheFold({
           </div>
 
           <ScrollWriteText
+            key={directReachHeading}
             as="h2"
-            className="font-display text-2xl sm:text-4xl font-extrabold text-alabaster leading-tight"
+            className="font-display text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold text-alabaster leading-tight"
             mode="mask"
-            stagger={0.035}
-            highlightWords={['extraordinary', 'together']}
+            stagger={0.03}
           >
-            {ui.homeBannerHeading || "Let's build something extraordinary together."}
+            {directReachHeading}
           </ScrollWriteText>
 
           <p className="text-sm sm:text-base text-stonewarm leading-relaxed">
@@ -508,12 +502,16 @@ export function HomeBelowTheFold({
           {/* Quick Contact Micro-Row */}
           <div className="pt-2 flex flex-wrap items-center gap-4 text-xs font-mono text-white/60">
             <span className="flex items-center gap-1.5 text-amber-300">
-              <i className="fa-regular fa-clock" /> Usually responds within 24h
+              <i className="fa-regular fa-clock" /> {p.availabilityLabel || 'Open for engineering inquiries'}
             </span>
-            <span>•</span>
-            <span className="flex items-center gap-1.5 text-white/70">
-              <i className="fa-solid fa-location-dot" /> {p.location || p.education?.location || 'Bhopal, India (Open to Remote / Relocation)'}
-            </span>
+            {(p.location || p.education?.location) && (
+              <>
+                <span>•</span>
+                <span className="flex items-center gap-1.5 text-white/70">
+                  <i className="fa-solid fa-location-dot" /> {p.location || p.education?.location}
+                </span>
+              </>
+            )}
           </div>
         </div>
 

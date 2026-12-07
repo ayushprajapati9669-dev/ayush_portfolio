@@ -1,8 +1,14 @@
 import React, {  useState, useMemo, useRef, useEffect  } from 'react';
 import { createPortal } from 'react-dom';
 import gsap from 'gsap';
-import { uploadImageViaCloudinary, adminAiAssist } from '../../../services/api';
-import { validateCertificateForm, isValidUrl } from '../../../utils/validation';
+import { uploadCertificateFile, adminAiAssist } from '../../../services/api';
+import { validateCertificateForm, isValidUrl, isValidAssetUrl } from '../../../utils/validation';
+import {
+  resolveCertificateMedia,
+  isPdfUrl,
+  deriveCloudinaryPdfPreviewUrl
+} from '../../../utils/certificateMedia';
+import { CertificateMediaThumbnail } from '../../../components/ui/CertificateMediaThumbnail';
 import { playTick } from '../../../utils/audio';
 import { usePortfolio } from '../../../app/providers/ThemeProvider';
 import { CertificateQRCodeModal } from '../../../components/ui/CertificateQRCodeModal';
@@ -83,8 +89,8 @@ export function AdminCertificates({
   const [form, setForm] = useState({
     title: '',
     issuer: '',
-    issueDate: '2025',
-    category: 'Full Stack Development',
+    issueDate: '',
+    category: '',
     featured: false,
     credentialId: '',
     credentialUrl: '',
@@ -92,13 +98,17 @@ export function AdminCertificates({
     downloadUrl: '',
     skillsCovered: '',
     description: '',
-    imageUrl: ''
+    imageUrl: '',
+    fileUrl: '',
+    fileType: 'image',
+    fileName: ''
   });
 
   // Skill Tags interactive array state
   const [skillTagInput, setSkillTagInput] = useState('');
   const [errors, setErrors] = useState({});
   const [isUploading, setIsUploading] = useState(false);
+  const [scanDataUrl, setScanDataUrl] = useState('');
 
   // Filter & Search Controls
   const [searchQuery, setSearchQuery] = useState('');
@@ -141,8 +151,12 @@ export function AdminCertificates({
 
   const handleAiExtractCertificate = async () => {
     if (isExtractingAi) return;
-    if (!form.title?.trim() && !(form.imageUrl || '').startsWith('data:image/')) {
-      showToast('Enter a Certificate Title or upload a Certificate Image first.', 'fa-info');
+    const inlineScanData =
+      scanDataUrl ||
+      ((form.fileUrl || '').startsWith('data:') ? form.fileUrl : '') ||
+      ((form.imageUrl || '').startsWith('data:image/') ? form.imageUrl : '');
+    if (!form.title?.trim() && !inlineScanData) {
+      showToast('Enter a Certificate Title or upload a Certificate Image/PDF first.', 'fa-info');
       return;
     }
     playTick();
@@ -153,7 +167,7 @@ export function AdminCertificates({
         issuer: form.issuer,
         issueDate: form.issueDate,
         credentialId: form.credentialId,
-        imageDataUrl: (form.imageUrl || '').startsWith('data:image/') ? form.imageUrl : ''
+        imageDataUrl: inlineScanData
       });
       setForm((prev) => ({
         ...prev,
@@ -184,6 +198,8 @@ export function AdminCertificates({
   const previewCardRef = useRef(null);
   const formTopRef = useRef(null);
   const imageFileInputRef = useRef(null);
+  const coverFileInputRef = useRef(null);
+  const uploadGenRef = useRef(0);
 
   const certificates = appState.certificates || [];
 
@@ -263,12 +279,13 @@ export function AdminCertificates({
       if (form.credentialUrl && !isValidUrl(form.credentialUrl)) {
         errs.credentialUrl = 'Verification URL must begin with https:// or http://';
       }
-      if (form.downloadUrl && !isValidUrl(form.downloadUrl)) {
-        errs.downloadUrl = 'Download URL must begin with https:// or http://';
+      if (form.downloadUrl && !isValidAssetUrl(form.downloadUrl)) {
+        errs.downloadUrl = 'Download URL must be a valid https://, http://, or uploaded asset path.';
       }
     } else if (stepNumber === 4) {
-      if (!form.imageUrl || !form.imageUrl.trim()) {
-        errs.imageUrl = 'Please upload a certificate image or provide an image URL.';
+      const mediaCheck = resolveCertificateMedia(form);
+      if (!mediaCheck.hasMedia) {
+        errs.imageUrl = 'Please upload a certificate image or PDF document, or provide a valid URL.';
       }
     }
 
@@ -312,11 +329,12 @@ export function AdminCertificates({
   const handleOpenCreateForm = () => {
     playTick();
     setEditingId(null);
+    setScanDataUrl('');
     setForm({
       title: '',
       issuer: '',
-      issueDate: '2025',
-      category: 'Full Stack Development',
+      issueDate: '',
+      category: '',
       featured: false,
       credentialId: '',
       credentialUrl: '',
@@ -324,7 +342,10 @@ export function AdminCertificates({
       downloadUrl: '',
       skillsCovered: '',
       description: '',
-      imageUrl: ''
+      imageUrl: '',
+      fileUrl: '',
+      fileType: 'image',
+      fileName: ''
     });
     setErrors({});
     setCurrentStep(1);
@@ -337,7 +358,9 @@ export function AdminCertificates({
   // Open Form for Editing
   const handleEdit = (cert) => {
     playTick();
+    const media = resolveCertificateMedia(cert);
     setEditingId(cert.id);
+    setScanDataUrl('');
     setForm({
       title: cert.title || '',
       issuer: cert.issuer || '',
@@ -347,10 +370,13 @@ export function AdminCertificates({
       credentialId: cert.credentialId || '',
       credentialUrl: cert.credentialUrl || '',
       status: cert.status || 'Verified',
-      downloadUrl: cert.downloadUrl || cert.imageUrl || '',
+      downloadUrl: media.downloadUrl || cert.downloadUrl || '',
       skillsCovered: cert.skillsCovered || '',
       description: cert.description || '',
-      imageUrl: cert.imageUrl || ''
+      imageUrl: media.previewImageUrl || '',
+      fileUrl: media.pdfUrl || '',
+      fileType: media.isPdf ? 'pdf' : 'image',
+      fileName: media.isPdf ? (cert.fileName || media.fileName) : ''
     });
     setErrors({});
     setCurrentStep(1);
@@ -363,7 +389,9 @@ export function AdminCertificates({
   // Duplicate Certificate as New Template
   const handleDuplicate = (cert) => {
     playTick();
+    const media = resolveCertificateMedia(cert);
     setEditingId(null);
+    setScanDataUrl('');
     setForm({
       title: `${cert.title} (Copy)`,
       issuer: cert.issuer || '',
@@ -373,10 +401,13 @@ export function AdminCertificates({
       credentialId: '',
       credentialUrl: cert.credentialUrl || '',
       status: cert.status || 'Verified',
-      downloadUrl: cert.downloadUrl || cert.imageUrl || '',
+      downloadUrl: media.downloadUrl || cert.downloadUrl || '',
       skillsCovered: cert.skillsCovered || '',
       description: cert.description || '',
-      imageUrl: cert.imageUrl || ''
+      imageUrl: media.previewImageUrl || '',
+      fileUrl: media.pdfUrl || '',
+      fileType: media.isPdf ? 'pdf' : 'image',
+      fileName: media.isPdf ? (cert.fileName || media.fileName) : ''
     });
     setErrors({});
     setCurrentStep(1);
@@ -412,11 +443,12 @@ export function AdminCertificates({
     playTick();
     setEditingId(null);
     setIsFormOpen(false);
+    setScanDataUrl('');
     setForm({
       title: '',
       issuer: '',
-      issueDate: '2025',
-      category: 'Full Stack Development',
+      issueDate: '',
+      category: '',
       featured: false,
       credentialId: '',
       credentialUrl: '',
@@ -424,7 +456,10 @@ export function AdminCertificates({
       downloadUrl: '',
       skillsCovered: '',
       description: '',
-      imageUrl: ''
+      imageUrl: '',
+      fileUrl: '',
+      fileType: 'image',
+      fileName: ''
     });
     setErrors({});
     setCurrentStep(1);
@@ -470,10 +505,15 @@ export function AdminCertificates({
       return;
     }
 
+    const resolvedMedia = resolveCertificateMedia(form);
     const certPayload = {
       ...form,
       year: form.issueDate,
-      downloadUrl: form.downloadUrl || form.imageUrl,
+      imageUrl: resolvedMedia.previewImageUrl,
+      fileUrl: resolvedMedia.pdfUrl || '',
+      fileType: resolvedMedia.isPdf ? 'pdf' : 'image',
+      fileName: resolvedMedia.isPdf ? (form.fileName || resolvedMedia.fileName) : '',
+      downloadUrl: form.downloadUrl || resolvedMedia.pdfUrl || resolvedMedia.previewImageUrl,
       status: form.status || 'Verified',
       published: form.status !== 'In Review' && form.status !== 'draft',
       updatedAt: new Date().toISOString()
@@ -507,45 +547,127 @@ export function AdminCertificates({
     }
   };
 
-  // Cloudinary image upload handler with instant local preview
+  // Unified certificate upload handler (supports PNG, JPG, WebP images and PDF documents)
   const handleFileUpload = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file (PNG, JPG, WebP)', 'fa-triangle-exclamation');
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+    const isImage = file.type.startsWith('image/');
+    if (!isPdf && !isImage) {
+      showToast('Please select a valid image (PNG, JPG, WebP) or PDF document.', 'fa-triangle-exclamation');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Certificate file must be 5MB or smaller.', 'fa-triangle-exclamation');
       return;
     }
 
-    // 1. Instant local preview
+    const activeGen = ++uploadGenRef.current;
+
+    // 1. Instant local preview + preserve data URL in memory for AI Scan
     const reader = new FileReader();
     reader.onload = (ev) => {
-      setForm((prev) => ({
-        ...prev,
-        imageUrl: ev.target.result,
-        downloadUrl: prev.downloadUrl || ev.target.result
-      }));
+      if (uploadGenRef.current !== activeGen) return;
+      const resultDataUrl = String(ev.target?.result || '');
+      setScanDataUrl(resultDataUrl);
+      if (isPdf) {
+        setForm((prev) => ({
+          ...prev,
+          fileUrl: resultDataUrl,
+          downloadUrl: resultDataUrl,
+          fileType: 'pdf',
+          fileName: file.name,
+          imageUrl: ''
+        }));
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          imageUrl: resultDataUrl,
+          downloadUrl: resultDataUrl,
+          fileType: 'image',
+          fileUrl: '',
+          fileName: ''
+        }));
+      }
       setErrors((prev) => ({ ...prev, imageUrl: '' }));
     };
     reader.readAsDataURL(file);
 
-    // 2. Cloudinary / cloud upload
+    // 2. Cloud / Server upload to /api/admin/media
     setIsUploading(true);
-    showToast('Uploading certificate image to Cloudinary...', 'fa-cloud-arrow-up');
+    showToast(
+      isPdf ? 'Uploading certificate PDF...' : 'Uploading certificate image...',
+      'fa-cloud-arrow-up'
+    );
     try {
-      const url = await uploadImageViaCloudinary(file, {
+      const uploaded = await uploadCertificateFile(file, {
         role: 'certificates',
-        alt: form.title || 'Certificate Credential'
+        alt: form.title || file.name || 'Certificate Credential'
       });
-      if (url) {
-        setForm((prev) => ({
-          ...prev,
-          imageUrl: url,
-          downloadUrl: prev.downloadUrl || url
-        }));
+      if (uploadGenRef.current !== activeGen) return;
+      const uploadedUrl = uploaded?.fileUrl || uploaded?.url;
+      if (uploadedUrl) {
+        if (isPdf) {
+          const derivedPreview = deriveCloudinaryPdfPreviewUrl(uploadedUrl);
+          setForm((prev) => ({
+            ...prev,
+            fileUrl: uploadedUrl,
+            downloadUrl: uploadedUrl,
+            fileType: 'pdf',
+            fileName: file.name,
+            imageUrl: derivedPreview || (prev.imageUrl && !isPdfUrl(prev.imageUrl) && !prev.imageUrl.startsWith('data:') ? prev.imageUrl : '')
+          }));
+          if (uploaded?.cloudinaryDeliveryBlocked) {
+            showToast('PDF saved locally (/uploads). Enable PDF delivery in Cloudinary Security settings for CDN hosting.', 'fa-circle-info');
+          } else {
+            showToast('Certificate PDF uploaded successfully!', 'fa-file-pdf');
+          }
+        } else {
+          setForm((prev) => ({
+            ...prev,
+            imageUrl: uploadedUrl,
+            downloadUrl: uploadedUrl,
+            fileType: 'image',
+            fileUrl: '',
+            fileName: ''
+          }));
+          showToast('Certificate image uploaded successfully!', 'fa-check');
+        }
         setErrors((prev) => ({ ...prev, imageUrl: '' }));
-        showToast('Certificate badge saved successfully!', 'fa-check');
       }
-    } catch {
-      showToast('Local preview active.', 'fa-info-circle');
+    } catch (err) {
+      if (uploadGenRef.current === activeGen) {
+        showToast(err?.message || 'Upload failed. Local preview remains active until resolved.', 'fa-triangle-exclamation');
+      }
+    } finally {
+      if (uploadGenRef.current === activeGen) {
+        setIsUploading(false);
+      }
+    }
+  };
+
+  // Optional cover thumbnail upload specifically for external/local PDFs
+  const handleCustomCoverUpload = async (file) => {
+    if (!file || !file.type.startsWith('image/')) {
+      showToast('Custom cover must be an image file (PNG, JPG, WebP).', 'fa-triangle-exclamation');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Cover image must be 5MB or smaller.', 'fa-triangle-exclamation');
+      return;
+    }
+    setIsUploading(true);
+    try {
+      const uploaded = await uploadCertificateFile(file, {
+        role: 'certificates',
+        alt: `${form.title || 'Certificate'} cover preview`
+      });
+      const coverUrl = uploaded?.url;
+      if (coverUrl) {
+        setForm((prev) => ({ ...prev, imageUrl: coverUrl }));
+        showToast('Custom cover thumbnail attached!', 'fa-image');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Unable to upload cover thumbnail.', 'fa-triangle-exclamation');
     } finally {
       setIsUploading(false);
     }
@@ -1066,6 +1188,14 @@ export function AdminCertificates({
     (c) => ['verified', 'accredited', 'published'].includes(String(c.status || '').trim().toLowerCase()) || Boolean(c.credentialUrl)
   ).length;
 
+  const formMedia = resolveCertificateMedia(form);
+  const inlineScanData =
+    scanDataUrl ||
+    ((form.fileUrl || '').startsWith('data:') ? form.fileUrl : '') ||
+    ((form.imageUrl || '').startsWith('data:image/') ? form.imageUrl : '');
+  const primaryAssetInputValue =
+    form.fileType === 'pdf' && form.fileUrl ? form.fileUrl : form.imageUrl;
+
   return (
     <div className="space-y-8 w-full max-w-full min-w-0" ref={formTopRef}>
       {/* ========================================================
@@ -1272,7 +1402,7 @@ export function AdminCertificates({
                   {currentStep === 1 && 'Specify certificate title, issuing organization, and credential issue date.'}
                   {currentStep === 2 && 'Set verification credential ID, verification URL, and public publication status.'}
                   {currentStep === 3 && 'Tag acquired skills, key competencies, and highlight summary.'}
-                  {currentStep === 4 && 'Upload certificate badge/image and inspect live 3D certificate card preview.'}
+                  {currentStep === 4 && 'Upload certificate PDF or image and inspect live 3D certificate card preview.'}
                 </div>
 
                 {/* ==========================================
@@ -1424,7 +1554,7 @@ export function AdminCertificates({
                     type="text"
                     value={form.issueDate}
                     onChange={(e) => setForm({ ...form, issueDate: e.target.value })}
-                    placeholder="2025"
+                    placeholder="e.g. 2026"
                     className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-yellow-400 transition-all"
                   />
                   <FormErrorMessage message={errors.issueDate} />
@@ -1599,10 +1729,10 @@ export function AdminCertificates({
                   Direct High-Res Asset URL (Optional)
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   value={form.downloadUrl}
                   onChange={(e) => setForm({ ...form, downloadUrl: e.target.value })}
-                  placeholder="https://... (defaults to the uploaded certificate image if left blank)"
+                  placeholder="https://... (defaults to the uploaded certificate PDF or image if left blank)"
                   className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-yellow-400 transition-all"
                 />
                 <FormErrorMessage message={errors.downloadUrl} />
@@ -1738,11 +1868,11 @@ export function AdminCertificates({
           {currentStep === 4 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-                {/* Image Upload Column (7 cols) */}
+                {/* Document / Image Upload Column (7 cols) */}
                 <div className="lg:col-span-7 space-y-4">
                   <div>
                     <label className="block font-mono text-xs font-semibold text-slate-200 mb-1.5">
-                      Certificate Badge / Certificate Document *
+                      Certificate Document or Image (PDF / PNG / JPG / WebP) *
                     </label>
 
                     {/* Drag & Drop Upload Zone */}
@@ -1768,10 +1898,16 @@ export function AdminCertificates({
                         setIsDraggingFile(false);
                         const file = e.dataTransfer.files?.[0];
                         if (file) {
-                          if (file.type.startsWith('image/')) {
+                          const isDroppedPdf =
+                            file.type === 'application/pdf' ||
+                            file.name?.toLowerCase().endsWith('.pdf');
+                          if (file.type.startsWith('image/') || isDroppedPdf) {
                             handleFileUpload(file);
                           } else {
-                            showToast('Please drop a valid image file (PNG, JPG, WEBP).', 'fa-triangle-exclamation');
+                            showToast(
+                              'Please drop a valid PDF or image file (PDF, PNG, JPG, WEBP).',
+                              'fa-triangle-exclamation'
+                            );
                           }
                         }
                       }}
@@ -1785,11 +1921,12 @@ export function AdminCertificates({
                       <input
                         ref={imageFileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,.pdf,application/pdf"
                         disabled={isUploading}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) handleFileUpload(file);
+                          e.target.value = '';
                         }}
                         className="hidden"
                       />
@@ -1804,54 +1941,123 @@ export function AdminCertificates({
                           className={`fa-solid ${
                             isDraggingFile
                               ? 'fa-arrow-down-to-bracket text-2xl animate-bounce'
+                              : formMedia.isPdf
+                              ? 'fa-file-pdf text-xl text-rose-400'
                               : 'fa-cloud-arrow-up text-xl'
                           }`}
                         />
                       </div>
                       <p className="text-sm font-semibold text-white mb-1">
-                        {isDraggingFile ? 'Drop Certificate Image Here!' : 'Upload Credential Badge'}
+                        {isDraggingFile
+                          ? 'Drop Certificate PDF or Image Here!'
+                          : 'Upload Certificate PDF or Image'}
                       </p>
                       <p className="text-xs text-slate-400 mb-4">
-                        Drag & drop file here or <span className="text-yellow-400 underline">click to browse</span> (PNG, JPG, WEBP).
+                        Drag & drop file here or{' '}
+                        <span className="text-yellow-400 underline">click to browse</span>{' '}
+                        (PDF, PNG, JPG, WEBP up to 5MB).
                       </p>
 
                       <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-yellow-400 to-indigo-500 px-5 py-2.5 font-mono text-xs font-bold text-black hover:opacity-90 shadow-md shadow-cyan-400/20 transition-all">
                         <i className="fa-solid fa-folder-open" />
-                        <span>{isUploading ? 'Uploading...' : 'Choose File'}</span>
+                        <span>{isUploading ? 'Uploading...' : 'Choose PDF or Image'}</span>
                       </div>
                     </div>
                     <FormErrorMessage message={errors.imageUrl} />
                   </div>
 
                   {/* Direct URL Input fallback */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label className="block font-mono text-xs font-semibold text-slate-300">
-                        Or Direct Image URL (HTTPS)
+                        Or Direct Certificate URL (PDF / Image HTTPS)
                       </label>
-                      {(form.imageUrl || '').startsWith('data:image/') && (
+                      {Boolean(inlineScanData) && (
                         <button
                           type="button"
                           onClick={handleAiExtractCertificate}
                           disabled={isExtractingAi}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 transition disabled:opacity-50"
-                          title="Scan uploaded image with AI Vision to extract certificate metadata & skills"
+                          title="Scan uploaded certificate with AI to extract title, issuer & skills"
                         >
                           <i className={`fa-solid ${isExtractingAi ? 'fa-spinner fa-spin' : 'fa-eye'} text-[10px]`} />
-                          <span>{isExtractingAi ? 'Scanning...' : 'AI Scan Image'}</span>
+                          <span>
+                            {isExtractingAi
+                              ? 'Scanning...'
+                              : formMedia.isPdf
+                              ? 'AI Scan PDF'
+                              : 'AI Scan Image'}
+                          </span>
                         </button>
                       )}
                     </div>
                     <input
-                      type="url"
-                      value={form.imageUrl}
+                      type="text"
+                      value={primaryAssetInputValue}
                       onChange={(e) => {
-                        setForm({ ...form, imageUrl: e.target.value });
+                        const val = e.target.value;
+                        setScanDataUrl('');
+                        if (isPdfUrl(val)) {
+                          const derivedPreview = deriveCloudinaryPdfPreviewUrl(val);
+                          setForm((prev) => ({
+                            ...prev,
+                            fileUrl: val,
+                            downloadUrl: val,
+                            fileType: 'pdf',
+                            imageUrl: derivedPreview
+                          }));
+                        } else {
+                          setForm((prev) => ({
+                            ...prev,
+                            imageUrl: val,
+                            fileUrl: '',
+                            fileType: 'image',
+                            fileName: ''
+                          }));
+                        }
                         setErrors((prev) => ({ ...prev, imageUrl: '' }));
                       }}
-                      placeholder="https://images.unsplash.com/... or https://res.cloudinary.com/..."
+                      placeholder="https://res.cloudinary.com/.../certificate.pdf or .webp"
                       className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-yellow-400 transition-all"
                     />
+
+                    {/* Attached PDF status + optional custom cover upload */}
+                    {formMedia.isPdf && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <i className="fa-solid fa-file-pdf text-rose-400 shrink-0" />
+                          <span className="font-mono text-rose-200 truncate">
+                            {form.fileName || formMedia.fileName || 'Certificate.pdf'}
+                          </span>
+                          {formMedia.previewImageUrl && (
+                            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300 shrink-0">
+                              Preview Ready
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            ref={coverFileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const cover = e.target.files?.[0];
+                              if (cover) handleCustomCoverUpload(cover);
+                              e.target.value = '';
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => coverFileInputRef.current?.click()}
+                            className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-200 hover:border-yellow-400/50 hover:text-yellow-300 transition"
+                            title="Optionally upload a custom cover image for PDF cards"
+                          >
+                            {formMedia.previewImageUrl ? 'Replace Cover Image' : '+ Optional Cover Image'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Summary Checklist */}
@@ -1889,12 +2095,19 @@ export function AdminCertificates({
                       <div className="flex items-center gap-2">
                         <i
                           className={`fa-solid ${
-                            form.imageUrl
+                            formMedia.hasMedia
                               ? 'fa-circle-check text-emerald-400'
                               : 'fa-circle-xmark text-red-400'
                           }`}
                         />
-                        <span>Image: {form.imageUrl ? 'Attached' : 'Required'}</span>
+                        <span>
+                          Media:{' '}
+                          {formMedia.isPdf
+                            ? 'PDF Attached'
+                            : formMedia.hasMedia
+                            ? 'Image Attached'
+                            : 'Required'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1923,26 +2136,18 @@ export function AdminCertificates({
                       </div>
                     )}
 
-                    {/* Image / Thumbnail */}
+                    {/* Image / PDF Thumbnail */}
                     <div className="relative aspect-[1.414/1] w-full overflow-hidden rounded-xl border border-white/10 bg-black/60 group">
-                      {form.imageUrl ? (
-                        <img
-                          src={form.imageUrl}
-                          alt={form.title || 'Certificate preview'}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">
-                          <i className="fa-solid fa-certificate text-3xl text-slate-600 mb-2" />
-                          <p className="font-mono text-[11px] text-slate-500">
-                            No image uploaded yet
-                          </p>
-                        </div>
-                      )}
+                      <CertificateMediaThumbnail
+                        cert={form}
+                        alt={form.title || 'Certificate preview'}
+                        imageClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        emptyLabel="No PDF or image uploaded yet"
+                      />
 
-                      {/* Zoom & QR overlay on preview image */}
-                      {form.imageUrl && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity gap-2.5">
+                      {/* Zoom & QR overlay on preview */}
+                      {formMedia.hasMedia && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity gap-2.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -1950,6 +2155,7 @@ export function AdminCertificates({
                               if (openCertificateLightbox) {
                                 openCertificateLightbox({
                                   id: editingId || 'preview-temp',
+                                  _adminPreview: true,
                                   title: form.title || 'Certificate Preview',
                                   issuer: form.issuer || 'Preview Issuer',
                                   issueDate: form.issueDate || '2025',
@@ -1957,15 +2163,18 @@ export function AdminCertificates({
                                   credentialId: form.credentialId,
                                   credentialUrl: form.credentialUrl,
                                   skillsCovered: form.skillsCovered,
-                                  imageUrl: form.imageUrl,
-                                  downloadUrl: form.downloadUrl || form.imageUrl
+                                  imageUrl: formMedia.previewImageUrl,
+                                  fileUrl: formMedia.pdfUrl,
+                                  fileType: formMedia.isPdf ? 'pdf' : 'image',
+                                  fileName: formMedia.fileName,
+                                  downloadUrl: form.downloadUrl || formMedia.downloadUrl
                                 });
                               }
                             }}
                             className="flex h-10 w-10 items-center justify-center rounded-full bg-yellow-400 text-black shadow-lg shadow-cyan-400/50 hover:scale-110 transition-all"
-                            title="Inspect in Lightbox (Pan & Zoom)"
+                            title={formMedia.isPdf ? 'Open PDF Viewer' : 'Inspect in Lightbox (Pan & Zoom)'}
                           >
-                            <i className="fa-solid fa-expand" />
+                            <i className={`fa-solid ${formMedia.isPdf ? 'fa-file-pdf' : 'fa-expand'}`} />
                           </button>
 
                           <button
@@ -1978,8 +2187,11 @@ export function AdminCertificates({
                                 issuer: form.issuer || 'Preview Issuer',
                                 credentialId: form.credentialId,
                                 credentialUrl: form.credentialUrl,
-                                downloadUrl: form.downloadUrl || form.imageUrl,
-                                imageUrl: form.imageUrl
+                                downloadUrl: form.downloadUrl || formMedia.downloadUrl,
+                                imageUrl: formMedia.previewImageUrl,
+                                fileUrl: formMedia.pdfUrl,
+                                fileType: formMedia.isPdf ? 'pdf' : 'image',
+                                fileName: formMedia.fileName
                               });
                             }}
                             className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-500 text-white shadow-lg shadow-purple-500/50 hover:scale-110 transition-all"
@@ -2042,7 +2254,7 @@ export function AdminCertificates({
                 <div className="wizard-footer-left">
                   <span className="wizard-autosave">
                     <i className="fa-solid fa-circle-check text-emerald-400" />
-                    <span>Draft mode ready</span>
+                    <span>Unsaved draft</span>
                   </span>
                   <button
                     type="button"
@@ -2084,7 +2296,7 @@ export function AdminCertificates({
                       {isUploading ? (
                         <>
                           <i className="fa-solid fa-circle-notch fa-spin" />
-                          <span>Uploading Image...</span>
+                          <span>Uploading File...</span>
                         </>
                       ) : (
                         <>
@@ -2366,9 +2578,6 @@ export function AdminCertificates({
               const isDragging = draggedCertIndex === index;
               const isDragOver = dragOverCertIndex === index;
               const isEditing = editingId === cert.id;
-              const certImg =
-                cert.imageUrl ||
-                '/images/apna-college-delta-certificate.webp';
 
               return (
                 <div
@@ -2399,10 +2608,11 @@ export function AdminCertificates({
                   <div className="space-y-3">
                     {/* Thumbnail with overlay inspector */}
                     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10 bg-black/50">
-                      <img
-                        src={certImg}
+                      <CertificateMediaThumbnail
+                        cert={cert}
                         alt={cert.title}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none select-none"
+                        imageClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none select-none"
+                        emptyLabel={cert.issuer || 'Credential'}
                       />
 
                       {/* Click overlay with distinct Inspect and QR buttons */}
@@ -2412,7 +2622,7 @@ export function AdminCertificates({
                           onClick={(e) => {
                             e.stopPropagation();
                             playTick();
-                            openCertificateLightbox(cert);
+                            openCertificateLightbox({ ...cert, _adminPreview: true });
                           }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-yellow-400 px-3.5 py-1.5 font-mono text-xs font-bold text-black shadow-lg shadow-amber-400/30 hover:scale-105 active:scale-95 transition-all"
                           title="Inspect in full Lightbox (Pan & Zoom)"
@@ -2783,7 +2993,7 @@ export function AdminCertificates({
                             onClick={(e) => {
                               e.stopPropagation();
                               playTick();
-                              openCertificateLightbox(cert);
+                              openCertificateLightbox({ ...cert, _adminPreview: true });
                             }}
                             className="font-mono text-[11px] text-yellow-400 hover:underline inline-flex items-center gap-1"
                           >
@@ -2909,7 +3119,7 @@ export function AdminCertificates({
                 label: 'Inspect Lightbox',
                 icon: 'fa-solid fa-expand',
                 iconClass: 'text-yellow-300',
-                onClick: () => openCertificateLightbox(targetCert)
+                onClick: () => openCertificateLightbox({ ...targetCert, _adminPreview: true })
               },
               {
                 id: 'qr',

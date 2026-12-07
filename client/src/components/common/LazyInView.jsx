@@ -11,14 +11,21 @@ import React, { useState, useEffect, useRef } from 'react';
  */
 export function LazyInView({
   children,
-  rootMargin = '600px 0px',
+  rootMargin = '120px 0px',
   minHeight = '300px',
+  forceLoad = false,
   className = '',
   placeholderClassName = '',
   placeholder = null
 }) {
-  const [isInView, setIsInView] = useState(false);
+  const [isInView, setIsInView] = useState(Boolean(forceLoad));
   const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (forceLoad && !isInView) {
+      setIsInView(true);
+    }
+  }, [forceLoad, isInView]);
 
   useEffect(() => {
     // If already triggered or no window, skip

@@ -147,8 +147,8 @@ export function AdminMilestones({
       title: item.title || 'Untitled Milestone',
       desc: item.desc || item.description || item.detail || '',
       description: item.description || item.desc || item.detail || '',
-      year: item.year || item.yearBadge || (idx === 0 ? 'Year 3' : idx === 1 ? 'Year 1-2' : 'Present'),
-      yearBadge: item.yearBadge || item.year || (idx === 0 ? 'Year 3' : idx === 1 ? 'Year 1-2' : 'Present'),
+      year: item.year || item.yearBadge || '',
+      yearBadge: item.yearBadge || item.year || '',
       status: item.status || (idx === 0 ? 'focus' : 'completed'),
       metaLabel: item.metaLabel || item.phase || 'Milestone',
       phase: item.phase || item.metaLabel || 'Milestone',
@@ -187,7 +187,7 @@ export function AdminMilestones({
       published: item.published !== false,
       pinned: !!item.pinned,
       spotlight: item.spotlight !== undefined ? !!item.spotlight : !!item.pinned,
-      views: item.views !== undefined ? Number(item.views) : 100 + (idx * 25),
+      views: item.views !== undefined ? Number(item.views) : 0,
       createdAt: item.createdAt || new Date().toISOString()
     }));
   }, [profile.learningJourney]);
@@ -1910,7 +1910,7 @@ export function AdminMilestones({
   };
 
   // GitHub Commits Sync
-  const [githubUrl, setGithubUrl] = useState('https://github.com/ayushprajapati9669-dev/ayush_portfolio');
+  const [githubUrl, setGithubUrl] = useState(profile.socialLinks?.github || '');
   const [githubCommits, setGithubCommits] = useState([]);
   const [isFetchingCommits, setIsFetchingCommits] = useState(false);
 
@@ -3575,43 +3575,11 @@ export function AdminMilestones({
                         })}
                       </div>
 
-                      {/* Quick Preset Buttons */}
+                      {/* Quick Gallery Slot Actions */}
                       <div className="flex items-center justify-between pt-2 border-t border-white/10 flex-wrap gap-2">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[10px] text-slate-400 font-semibold uppercase font-mono">Quick Demo Presets:</span>
-                          <button
-                            type="button"
-                            className="btn btn-secondary text-[10px] py-0.5 px-2"
-                            onClick={() => {
-                              setWizardGalleryImages([
-                                '/images/ayush-workshop-lead.jpg',
-                                'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200&auto=format&fit=crop',
-                                'https://images.unsplash.com/photo-1498050108023-c5249f4df085?q=80&w=1200&auto=format&fit=crop',
-                                'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=1200&auto=format&fit=crop'
-                              ]);
-                              setWizardImageData('/images/ayush-workshop-lead.jpg');
-                              showToast('Loaded 4 High-Res Workshop Demo Photos!', 'fa-images');
-                            }}
-                          >
-                            <i className="fa-solid fa-chalkboard-user text-yellow-400" /> Workshop Preset
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary text-[10px] py-0.5 px-2"
-                            onClick={() => {
-                              setWizardGalleryImages([
-                                'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=1200&auto=format&fit=crop',
-                                'https://images.unsplash.com/photo-1531482615713-2afd69097998?q=80&w=1200&auto=format&fit=crop',
-                                'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=1200&auto=format&fit=crop',
-                                'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?q=80&w=1200&auto=format&fit=crop'
-                              ]);
-                              setWizardImageData('https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=1200&auto=format&fit=crop');
-                              showToast('Loaded 4 High-Res Hackathon Photos!', 'fa-trophy');
-                            }}
-                          >
-                            <i className="fa-solid fa-trophy text-amber-400" /> Hackathon Preset
-                          </button>
-                        </div>
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          Upload authentic photos above or paste verified Cloudinary URLs into slots 1–4.
+                        </span>
                         <button
                           type="button"
                           className="btn btn-secondary text-[10px] py-0.5 px-2 text-rose-300"
@@ -3901,7 +3869,7 @@ export function AdminMilestones({
               <div className="wizard-footer">
                 <div className="wizard-footer-left">
                   <span className="wizard-autosave">
-                    <i className="fa-solid fa-circle-check text-emerald-400" /> Autosaved
+                    <i className="fa-solid fa-circle-check text-emerald-400" /> Draft in progress
                   </span>
                   <button
                     type="button"

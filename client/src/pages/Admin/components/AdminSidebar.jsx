@@ -11,8 +11,7 @@ export function AdminSidebar({
   onToggleCollapse,
   counts,
   profile,
-  onLogout,
-  onOpenCategoryModal
+  onLogout
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const navRef = useRef(null);
@@ -253,11 +252,6 @@ export function AdminSidebar({
                         } else if (item.modalType === 'shortcuts') {
                           window.dispatchEvent(new CustomEvent('ams-open-shortcuts'));
                           if (isMobileOpen) window.dispatchEvent(new CustomEvent('admin-sidebar-toggle'));
-                        } else {
-                          onSelectTab('milestones');
-                          setTimeout(() => {
-                            window.dispatchEvent(new CustomEvent('ams-open-modal', { detail: { modal: item.modalType } }));
-                          }, 120);
                         }
                       } else {
                         onSelectTab(item.id, item.route);

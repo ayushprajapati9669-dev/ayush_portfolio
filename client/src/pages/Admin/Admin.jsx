@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
+import { runOnIdle, cancelIdle } from '../../utils/idle';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { playTick } from '../../utils/audio';
@@ -129,55 +130,90 @@ export function AdminPage() {
     };
   }, [isMobileSidebarOpen]);
 
-  // Guarantee Devicon icons stylesheet is loaded for Skills, Overview, and Projects CMS
+  // Defer Devicon stylesheet (773KB icon font) strictly to authenticated sessions & icon-heavy tabs after idle
   useEffect(() => {
+    if (!session) return;
+    const needsDevicon = ['dashboard', 'skills', 'projects', 'profile'].includes(activeTab);
+    if (!needsDevicon) return;
+
     const deviconId = 'devicon-stylesheet-admin';
-    if (!document.getElementById(deviconId) && !document.querySelector('link[href*="devicon"]')) {
+    if (document.getElementById(deviconId) || document.querySelector('link[href*="devicon"]')) return;
+
+    let idleHandle = null;
+    const injectDevicon = () => {
+      if (document.getElementById(deviconId) || document.querySelector('link[href*="devicon"]')) return;
       const link = document.createElement('link');
       link.id = deviconId;
       link.rel = 'stylesheet';
       link.href = 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css';
       document.head.appendChild(link);
-    }
-  }, []);
+    };
 
-  // Smooth GSAP tab transition with unified card staggering
+    const delayMs = activeTab === 'skills' ? 50 : 1800;
+    const timer = setTimeout(() => {
+      idleHandle = runOnIdle(injectDevicon, { timeout: 2500 });
+    }, delayMs);
+
+    return () => {
+      clearTimeout(timer);
+      cancelIdle(idleHandle);
+    };
+  }, [Boolean(session), activeTab]);
+
+  // Smooth GSAP tab transition with unified card staggering (lazy-loaded on desktop; instant paint on mobile)
   useEffect(() => {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduceMotion && contentAreaRef.current) {
-      gsap.killTweensOf(contentAreaRef.current);
-      gsap.fromTo(
-        contentAreaRef.current,
-        { opacity: 0, y: 14, scale: 0.995 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }
-      );
+    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (reduceMotion || isMobileDevice || !contentAreaRef.current) return;
 
-      // Stagger child cards consistently across all admin tabs
-      const timer = setTimeout(() => {
-        if (!contentAreaRef.current) return;
-        const cards = contentAreaRef.current.querySelectorAll(
-          '.stats-grid > *, .kpi-hero-card, .grid > div, .glass-card-admin, .stat-card'
+    let cancelled = false;
+    let timer = null;
+    let gsInstance = null;
+
+    getGsap()
+      .then((gsap) => {
+        if (cancelled || !contentAreaRef.current) return;
+        gsInstance = gsap;
+        gsap.killTweensOf(contentAreaRef.current);
+        gsap.fromTo(
+          contentAreaRef.current,
+          { opacity: 0, y: 14, scale: 0.995 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }
         );
-        if (cards.length > 0) {
-          gsap.killTweensOf(cards);
-          gsap.fromTo(
-            cards,
-            { opacity: 0, y: 20, scale: 0.97 },
-            {
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              duration: 0.45,
-              stagger: 0.045,
-              ease: 'power2.out',
-              clearProps: 'transform,opacity'
-            }
-          );
-        }
-      }, 50);
 
-      return () => clearTimeout(timer);
-    }
+        // Stagger child cards consistently across all admin tabs
+        timer = setTimeout(() => {
+          if (cancelled || !contentAreaRef.current) return;
+          const cards = contentAreaRef.current.querySelectorAll(
+            '.stats-grid > *, .kpi-hero-card, .grid > div, .glass-card-admin, .stat-card'
+          );
+          if (cards.length > 0) {
+            gsap.killTweensOf(cards);
+            gsap.fromTo(
+              cards,
+              { opacity: 0, y: 20, scale: 0.97 },
+              {
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                duration: 0.45,
+                stagger: 0.045,
+                ease: 'power2.out',
+                clearProps: 'transform,opacity'
+              }
+            );
+          }
+        }, 50);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (gsInstance && contentAreaRef.current) {
+        gsInstance.killTweensOf(contentAreaRef.current);
+      }
+    };
   }, [activeTab]);
 
   // Sidebar Focus Mode
@@ -336,7 +372,6 @@ export function AdminPage() {
           counts={counts}
           profile={appState.profile}
           onLogout={logoutAdmin}
-          onOpenCategoryModal={handleOpenCategoryModal}
         />
         {isMobileSidebarOpen && (
           <button

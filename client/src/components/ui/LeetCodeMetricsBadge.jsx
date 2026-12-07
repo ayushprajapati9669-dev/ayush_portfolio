@@ -1,27 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { playTick } from '../../utils/audio';
+import { buildApiUrl } from '../../services/api';
+
+const DEFAULT_LEETCODE_PROFILE_URL = 'https://leetcode.com/u/ayush7162/';
 
 export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
   const [stats, setStats] = useState({
     username: 'ayush7162',
-    profileUrl: 'https://leetcode.com/u/ayush7162/',
-    totalSolved: 65,
-    totalQuestions: 4100,
-    easySolved: 15,
-    totalEasy: 975,
-    mediumSolved: 41,
-    totalMedium: 2138,
-    hardSolved: 9,
-    totalHard: 987,
-    acceptanceRate: 59.6,
-    ranking: 2355013,
-    recentSubmissions: [
-      { title: 'Reverse Nodes in k-Group', difficulty: 'Hard' },
-      { title: 'Decode String', difficulty: 'Medium' },
-      { title: 'Odd Even Linked List', difficulty: 'Medium' },
-      { title: 'Palindrome Linked List', difficulty: 'Easy' }
-    ]
+    profileUrl: DEFAULT_LEETCODE_PROFILE_URL,
+    totalSolved: null,
+    totalQuestions: null,
+    easySolved: null,
+    totalEasy: null,
+    mediumSolved: null,
+    totalMedium: null,
+    hardSolved: null,
+    totalHard: null,
+    acceptanceRate: null,
+    ranking: null,
+    recentSubmissions: []
   });
+  const [isLoadingStats, setIsLoadingStats] = useState(true);
+  const [statsError, setStatsError] = useState(false);
 
   const [isAnimated, setIsAnimated] = useState(false);
 
@@ -29,22 +29,28 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
     let isMounted = true;
     async function fetchStats() {
       try {
-        const res = await fetch('/api/public/leetcode-stats');
+        const res = await fetch(buildApiUrl('/api/public/leetcode-stats'));
         if (res.ok) {
           const data = await res.json();
           if (data?.stats && isMounted) {
             setStats((prev) => ({
               ...prev,
               ...data.stats,
-              recentSubmissions:
-                Array.isArray(data.stats.recentSubmissions) && data.stats.recentSubmissions.length > 0
-                  ? data.stats.recentSubmissions
-                  : prev.recentSubmissions
+              recentSubmissions: Array.isArray(data.stats.recentSubmissions)
+                ? data.stats.recentSubmissions
+                : []
             }));
+            setStatsError(false);
+          } else if (isMounted) {
+            setStatsError(true);
           }
+        } else if (isMounted) {
+          setStatsError(true);
         }
       } catch (_e) {
-        // Retain verified baseline
+        if (isMounted) setStatsError(true);
+      } finally {
+        if (isMounted) setIsLoadingStats(false);
       }
     }
     fetchStats();
@@ -59,15 +65,16 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
     };
   }, []);
 
-  const total = Number(stats.totalSolved) || 65;
+  const hasLiveTotals = stats.totalSolved !== null && stats.totalSolved !== undefined;
+  const total = hasLiveTotals ? Number(stats.totalSolved) : 0;
   const target = 100;
-  const easy = Number(stats.easySolved) || 15;
-  const medium = Number(stats.mediumSolved) || 41;
-  const hard = Number(stats.hardSolved) || 9;
+  const easy = hasLiveTotals ? Number(stats.easySolved ?? 0) : 0;
+  const medium = hasLiveTotals ? Number(stats.mediumSolved ?? 0) : 0;
+  const hard = hasLiveTotals ? Number(stats.hardSolved ?? 0) : 0;
 
-  const easyPct = Math.round((easy / total) * 100) || 23;
-  const medPct = Math.round((medium / total) * 100) || 63;
-  const hardPct = Math.round((hard / total) * 100) || 14;
+  const easyPct = total > 0 ? Math.round((easy / total) * 100) : 0;
+  const medPct = total > 0 ? Math.round((medium / total) * 100) : 0;
+  const hardPct = total > 0 ? Math.round((hard / total) * 100) : 0;
 
   // SVG Ring Calculations (circumference = 2 * PI * 76 = 477.52)
   const radius = 76;
@@ -118,7 +125,13 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
             <div className="lmc-meta-info">
               <span className="handle">@{stats.username || 'ayush7162'}</span>
               <span className="dot-sep">●</span>
-              <span>Global Rank #{Number(stats.ranking || 2355013).toLocaleString()}</span>
+              <span>
+                {stats.ranking
+                  ? `Global Rank #${Number(stats.ranking).toLocaleString()}`
+                  : isLoadingStats
+                  ? 'Syncing rank...'
+                  : 'Global Rank live on profile'}
+              </span>
               <span className="dot-sep">●</span>
               <span>Java &amp; C++</span>
             </div>
@@ -183,7 +196,7 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
             />
 
             <div className="lmc-hero-text">
-              <div className="lmc-hero-number">{total}</div>
+              <div className="lmc-hero-number">{hasLiveTotals ? total : isLoadingStats ? '…' : '—'}</div>
               <div className="lmc-hero-label">Solved</div>
               <div className="lmc-hero-target">
                 Target <span>{target}</span>
@@ -205,7 +218,15 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
               <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
-            <span>{stats.acceptanceRate || 59.6}% Acceptance</span>
+            <span>
+              {stats.acceptanceRate !== null && stats.acceptanceRate !== undefined
+                ? `${stats.acceptanceRate}% Acceptance`
+                : isLoadingStats
+                ? 'Syncing acceptance...'
+                : statsError
+                ? 'Live sync paused'
+                : 'Acceptance live on profile'}
+            </span>
           </div>
         </div>
 
@@ -235,8 +256,8 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
                 ))}
               </div>
               <div className="lmc-diff-stats">
-                <span className="solved">{easy}</span>
-                <span className="total">/ {stats.totalEasy || 975}</span>
+                <span className="solved">{hasLiveTotals ? easy : '—'}</span>
+                <span className="total">/ {stats.totalEasy ?? '—'}</span>
               </div>
             </div>
 
@@ -262,8 +283,8 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
                 ))}
               </div>
               <div className="lmc-diff-stats">
-                <span className="solved">{medium}</span>
-                <span className="total">/ {stats.totalMedium || 2138}</span>
+                <span className="solved">{hasLiveTotals ? medium : '—'}</span>
+                <span className="total">/ {stats.totalMedium ?? '—'}</span>
               </div>
             </div>
 
@@ -289,8 +310,8 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
                 ))}
               </div>
               <div className="lmc-diff-stats">
-                <span className="solved">{hard}</span>
-                <span className="total">/ {stats.totalHard || 987}</span>
+                <span className="solved">{hasLiveTotals ? hard : '—'}</span>
+                <span className="total">/ {stats.totalHard ?? '—'}</span>
               </div>
             </div>
           </div>
@@ -334,40 +355,48 @@ export function LeetCodeMetricsBadge({ variant = 'card', className = '' }) {
             </div>
 
             <div className="lmc-sub-list">
-              {(stats.recentSubmissions || []).slice(0, 4).map((sub, idx) => {
-                const diffLower = (sub.difficulty || 'Easy').toLowerCase();
-                const tagClass =
-                  diffLower.includes('hard')
-                    ? 'hard'
-                    : diffLower.includes('med')
-                    ? 'medium'
-                    : 'easy';
+              {(stats.recentSubmissions || []).length > 0 ? (
+                (stats.recentSubmissions || []).slice(0, 4).map((sub, idx) => {
+                  const diffLower = (sub.difficulty || 'Easy').toLowerCase();
+                  const tagClass =
+                    diffLower.includes('hard')
+                      ? 'hard'
+                      : diffLower.includes('med')
+                      ? 'medium'
+                      : 'easy';
 
-                return (
-                  <div key={idx} className="lmc-sub-item">
-                    <div className="lmc-sub-item-left">
-                      <div className="lmc-check-circle">
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                  return (
+                    <div key={idx} className="lmc-sub-item">
+                      <div className="lmc-sub-item-left">
+                        <div className="lmc-check-circle">
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </div>
+                        <span className="lmc-problem-name">{sub.title}</span>
                       </div>
-                      <span className="lmc-problem-name">{sub.title}</span>
+                      <span className={`lmc-tag ${tagClass}`}>
+                        {sub.difficulty || 'Medium'}
+                      </span>
                     </div>
-                    <span className={`lmc-tag ${tagClass}`}>
-                      {sub.difficulty || 'Medium'}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })
+              ) : (
+                <div className="text-xs text-slate-400 py-3">
+                  {isLoadingStats
+                    ? 'Loading recent accepted submissions...'
+                    : 'Recent accepted submissions load live when LeetCode API responds.'}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -266,7 +266,7 @@ export function AdminUserGuide({ onSelectTab, showToast }) {
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">
                   <div className="font-mono text-yellow-300 font-bold">Academic Background</div>
-                  <p className="text-slate-300">College degree (e.g. <em>B.Tech CSE</em>), Institute (<em>SISTec, Bhopal</em>), CGPA (<code className="bg-white/10 px-1 py-0.5 rounded text-yellow-300">8.42</code>), and Class XII school, score &amp; board.</p>
+                  <p className="text-slate-300">College degree (e.g. <em>B.Tech CSE</em>), Institute (<em>SISTec, Bhopal</em>), CGPA (<code className="bg-white/10 px-1 py-0.5 rounded text-yellow-300">8.12</code>), and Class XII school, score &amp; board.</p>
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/40 p-3.5 space-y-1">

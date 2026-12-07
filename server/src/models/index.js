@@ -7,6 +7,7 @@ const Setting = require('./Setting');
 const Resume = require('./Resume');
 const User = require('./User');
 const Analytics = require('./Analytics');
+const Media = require('./Media');
 const PortfolioState = require('./PortfolioState');
 
 module.exports = {
@@ -19,6 +20,7 @@ module.exports = {
   Resume,
   User,
   Analytics,
+  Media,
   PortfolioState
 };
 

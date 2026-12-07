@@ -10,14 +10,16 @@ export function AdminSeo({
 }) {
   const currentSettings = appState.settings || {};
   const currentProfile = appState.profile || {};
+  const fallbackCgpaPart = currentProfile.education?.cgpa ? ` (${currentProfile.education.cgpa})` : '';
+  const defaultSeoDesc = `Portfolio of ${currentProfile.displayName || 'Ayush Prajapati'}, B.Tech CSE student at SISTec, Bhopal${fallbackCgpaPart} specializing in MERN stack development, C, Java, Python, and scalable full-stack architectures.`;
 
   const [form, setForm] = useState({
     siteTitle: currentSettings.siteTitle || 'Ayush Prajapati — Full-Stack Developer Portfolio',
     seoTitle: currentSettings.seoTitle || 'Ayush Prajapati | Full-Stack Developer & Software Engineer',
-    seoDescription: currentSettings.seoDescription || 'Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, and scalable full-stack architectures.',
+    seoDescription: currentSettings.seoDescription || defaultSeoDesc,
     seoKeywords: currentSettings.seoKeywords || 'Ayush Prajapati, Full-Stack Developer, MERN Stack, React.js, Node.js, SISTec Bhopal, Software Engineer, Portfolio',
     ogTitle: currentSettings.ogTitle || 'Ayush Prajapati — Full-Stack Developer & Software Engineer',
-    ogDescription: currentSettings.ogDescription || 'Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, and scalable full-stack architectures.',
+    ogDescription: currentSettings.ogDescription || defaultSeoDesc,
     ogImage: currentSettings.ogImage || '/og-image.png',
     canonicalUrl: currentSettings.canonicalUrl || 'https://ayushprajapati.dev',
     robotsIndex: currentSettings.robotsIndex || 'index, follow',
@@ -60,16 +62,16 @@ export function AdminSeo({
     setForm({
       siteTitle: currentSettings.siteTitle || 'Ayush Prajapati — Full-Stack Developer Portfolio',
       seoTitle: currentSettings.seoTitle || 'Ayush Prajapati | Full-Stack Developer & Software Engineer',
-      seoDescription: currentSettings.seoDescription || 'Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, and scalable full-stack architectures.',
+      seoDescription: currentSettings.seoDescription || defaultSeoDesc,
       seoKeywords: currentSettings.seoKeywords || 'Ayush Prajapati, Full-Stack Developer, MERN Stack, React.js, Node.js, SISTec Bhopal, Software Engineer, Portfolio',
       ogTitle: currentSettings.ogTitle || 'Ayush Prajapati — Full-Stack Developer & Software Engineer',
-      ogDescription: currentSettings.ogDescription || 'Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, and scalable full-stack architectures.',
+      ogDescription: currentSettings.ogDescription || defaultSeoDesc,
       ogImage: currentSettings.ogImage || '/og-image.png',
       canonicalUrl: currentSettings.canonicalUrl || 'https://ayushprajapati.dev',
       robotsIndex: currentSettings.robotsIndex || 'index, follow',
       author: currentSettings.author || currentProfile.displayName || 'Ayush Prajapati'
     });
-  }, [currentSettings, currentProfile.displayName, isDirty, isSaving]);
+  }, [currentSettings, currentProfile.displayName, defaultSeoDesc, isDirty, isSaving]);
 
   const handleChange = (field, value) => {
     setForm((prev) => {
@@ -107,6 +109,7 @@ export function AdminSeo({
     setIsSaving(true);
     try {
       const payload = {
+        siteTitle: form.siteTitle.trim(),
         seoTitle: form.seoTitle.trim(),
         seoDescription: form.seoDescription.trim(),
         seoKeywords: form.seoKeywords.trim(),
@@ -224,6 +227,24 @@ export function AdminSeo({
               <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
                 Defines the title tag, meta description, and indexing rules for Google, Bing, and web spiders.
               </p>
+            </div>
+
+            {/* Website Browser Title (siteTitle) */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300 font-sans">Website Title (Browser Tab)</label>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {(form.siteTitle || '').length} / 70 chars
+                </span>
+              </div>
+              <input
+                type="text"
+                value={form.siteTitle}
+                onChange={(e) => handleChange('siteTitle', e.target.value)}
+                className="w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 focus:border-yellow-400/50 outline-none transition-all"
+                placeholder="Portfolio Owner — Software Developer Portfolio"
+                maxLength={100}
+              />
             </div>
 
             {/* SEO Title */}

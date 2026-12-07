@@ -4,6 +4,9 @@ import { apiRequest, uploadDataUrlAsset, removeImageBackground, adminAiAssist } 
 import { playTick } from '../../../utils/audio';
 import {
   extractHeroTagline,
+  normalizeDisplayName,
+  parseHeroTaglineLines,
+  renderHeroHeadlineLine,
   formatEditorialString,
   renderEditorialText,
   DEFAULT_HOME_INTRO_EYEBROW,
@@ -18,13 +21,25 @@ import {
 } from '../../../utils/particleSlides';
 
 const DEFAULT_PORTRAIT_PRESETS = [
-  '/images/ayush-hero-portrait.png',
-  '/images/ayush-hero-portrait.webp',
-  '/images/ayush-hero-portrait.jpg',
-  '/images/ayush-resume-preview.jpg',
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop&q=80'
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp',
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497244/f4hfvaoy7sk1f8g70joc.webp',
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796496878/dqlx14jtzdwqdtzrwstm.webp',
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796496707/hdoaskadkeicqr6vd3ww.webp',
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796496557/unjjvlr1ew7kfnrmiozv.webp',
+  'https://res.cloudinary.com/drbehqnnv/image/upload/v1796496306/axgpcy2k5c38qgmd9skk.webp'
 ];
+
+function isValidPortraitMediaUrl(url) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.includes('images.unsplash.com')) return false;
+  if (trimmed.includes('/images/ayush-')) return false;
+  if (trimmed.includes('/uploads/hero_cutout_1794562459704_847')) return false;
+  if (trimmed.includes('/uploads/portrait_transparent.png')) return false;
+  if (trimmed.includes('sky20nht4f4cdzlpif88.png') || trimmed.includes('wilx530068lsyot2vltx.png')) return false;
+  return true;
+}
 
 export function AdminHeroPortrait({
   appState,
@@ -39,7 +54,7 @@ export function AdminHeroPortrait({
   const activeAccent = settings.accentColor || '#d4af37';
   const activeFont = settings.fontBody || "'Plus Jakarta Sans', sans-serif";
 
-  const displayName = (p.displayName || p.name || 'Ayush Prajapati').trim();
+  const displayName = normalizeDisplayName(p.displayName || p.name, 'Ayush Prajapati');
 
   // Form State (canonical single source for public Home `/` Hero section & Section 01 Intro)
   const [heroTitle, setHeroTitle] = useState(
@@ -50,7 +65,13 @@ export function AdminHeroPortrait({
   const [secondaryCta, setSecondaryCta] = useState(p.secondaryCtaText || 'Download Resume');
   const [introEyebrow, setIntroEyebrow] = useState(() => ui.homeIntroEyebrow || DEFAULT_HOME_INTRO_EYEBROW);
   const [introHeading, setIntroHeading] = useState(() => resolveHomeIntroHeading(ui.homeIntroHeading));
-  const [photoUrl, setPhotoUrl] = useState(p.photoUrl || p.portrait?.url || '/images/ayush-hero-portrait.jpg');
+  const [photoUrl, setPhotoUrl] = useState(
+    isValidPortraitMediaUrl(p.photoUrl)
+      ? p.photoUrl
+      : isValidPortraitMediaUrl(p.portrait?.url)
+      ? p.portrait.url
+      : DEFAULT_PORTRAIT_PRESETS[0]
+  );
   const [imageAltText, setImageAltText] = useState(p.portrait?.alt || 'Ayush Prajapati - Hero Portrait');
   const [particleSlides, setParticleSlides] = useState(() =>
     normalizeParticleSlides(p.particleSlides, { fallbackToDefault: true })
@@ -65,6 +86,11 @@ export function AdminHeroPortrait({
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isRemovingBg, setIsRemovingBg] = useState(false);
+  const [bgRemovalCapability, setBgRemovalCapability] = useState({
+    checked: false,
+    available: true,
+    reason: ''
+  });
 
   // Undo / Redo history
   const [historyStack, setHistoryStack] = useState([]);
@@ -79,7 +105,7 @@ export function AdminHeroPortrait({
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [mediaLibrary, setMediaLibrary] = useState(() => {
     const dbSaved = Array.isArray(settings.adminWorkspace?.heroMediaLibrary)
-      ? settings.adminWorkspace.heroMediaLibrary
+      ? settings.adminWorkspace.heroMediaLibrary.filter(isValidPortraitMediaUrl)
       : [];
     return Array.from(new Set([...dbSaved, ...DEFAULT_PORTRAIT_PRESETS])).slice(0, 24);
   });
@@ -102,7 +128,11 @@ export function AdminHeroPortrait({
     const nextStatus = p.availabilityLabel || 'Open to SWE Internships';
     const nextPrimary = p.primaryCtaText || 'View Projects';
     const nextSecondary = p.secondaryCtaText || 'Download Resume';
-    const nextPhoto = p.photoUrl || p.portrait?.url || '/images/ayush-hero-portrait.jpg';
+    const nextPhoto = isValidPortraitMediaUrl(p.photoUrl)
+      ? p.photoUrl
+      : isValidPortraitMediaUrl(p.portrait?.url)
+      ? p.portrait.url
+      : DEFAULT_PORTRAIT_PRESETS[0];
     const nextAlt = p.portrait?.alt || 'Ayush Prajapati - Hero Portrait';
     const nextSlides = normalizeParticleSlides(p.particleSlides, { fallbackToDefault: true });
     const nextIntroEyebrow = ui.homeIntroEyebrow || DEFAULT_HOME_INTRO_EYEBROW;
@@ -132,6 +162,24 @@ export function AdminHeroPortrait({
     isDirty,
     isSaving
   ]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/api/admin/summary')
+      .then((res) => {
+        if (!active) return;
+        const bgCap = res?.capabilities?.backgroundRemoval;
+        if (bgCap && typeof bgCap.available === 'boolean') {
+          setBgRemovalCapability({
+            checked: true,
+            available: bgCap.available,
+            reason: bgCap.reason || ''
+          });
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   // Load real uploaded portrait assets from backend media store
   useEffect(() => {
@@ -389,6 +437,10 @@ export function AdminHeroPortrait({
       showToast('Please select or upload an image first.', 'warn');
       return;
     }
+    if (bgRemovalCapability.checked && !bgRemovalStatusAvailable()) {
+      showToast(bgRemovalCapability.reason || 'AI background removal is unavailable in this server environment. Upload a transparent PNG directly.', 'warn');
+      return;
+    }
     playTick();
     setIsRemovingBg(true);
     showToast('Removing background with AI, please wait...', 'info');
@@ -430,9 +482,18 @@ export function AdminHeroPortrait({
         }
         return res.image;
       } else {
-        showToast('Could not remove background. Check Python/rembg service.', 'error');
+        showToast(res?.error || 'Could not remove background. Please upload a transparent PNG directly.', 'warn');
       }
     } catch (err) {
+      if (err?.status === 501 || err?.status === 503 || err?.data?.code === 'BG_REMOVAL_UNAVAILABLE') {
+        setBgRemovalCapability({
+          checked: true,
+          available: false,
+          reason: err?.message || 'AI background removal requires Python + rembg on the server.'
+        });
+        showToast(err?.message || 'AI background removal is unavailable on this server. Please upload a transparent PNG instead.', 'warn');
+        return;
+      }
       console.error('[AdminHeroPortrait] AI cutout failed:', err);
       showToast('AI background removal error: ' + (err.message || 'Server error'), 'error');
     } finally {
@@ -440,13 +501,17 @@ export function AdminHeroPortrait({
     }
   };
 
+  function bgRemovalStatusAvailable() {
+    return !bgRemovalCapability.checked || bgRemovalCapability.available !== false;
+  }
+
   // Direct AI Upload (Bypasses Canvas - 100% Original Resolution & Sharpness)
   const handleDirectCutoutSelect = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 15 * 1024 * 1024) {
-      showToast('File size must be under 15MB.', 'error');
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('File size must be under 5MB.', 'error');
       if (directCutoutInputRef.current) directCutoutInputRef.current.value = '';
       return;
     }
@@ -496,10 +561,10 @@ export function AdminHeroPortrait({
         ctx.drawImage(img, sx, sy, sourceW, sourceH, 0, 0, targetW, targetH);
       }
 
-      // Export as lossless PNG (fall back to high-quality WebP if payload is very large)
+      // Export as lossless PNG (fall back to high-quality WebP if payload approaches 5MB binary limit)
       let finalUrl = canvas.toDataURL('image/png');
-      if (finalUrl.length > 9 * 1024 * 1024) {
-        finalUrl = canvas.toDataURL('image/webp', 0.94);
+      if (finalUrl.length > 6.5 * 1024 * 1024) {
+        finalUrl = canvas.toDataURL('image/webp', 0.92);
       }
 
       if (removeBg) {
@@ -823,7 +888,24 @@ export function AdminHeroPortrait({
 
                 <div className="hero-image-actions-row flex flex-wrap gap-2.5 items-stretch">
                   <div className="hero-file-upload-wrapper flex-1 min-w-[170px]">
-                    <button type="button" className="hero-file-upload-btn min-h-[42px] whitespace-nowrap" onClick={() => { playTick(); directCutoutInputRef.current?.click(); }} title="Upload raw photo and automatically remove background at 100% full original resolution">
+                    <button
+                      type="button"
+                      className={`hero-file-upload-btn min-h-[42px] whitespace-nowrap ${bgRemovalCapability.checked && !bgRemovalCapability.available ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={isRemovingBg || (bgRemovalCapability.checked && !bgRemovalCapability.available)}
+                      onClick={() => {
+                        if (bgRemovalCapability.checked && !bgRemovalCapability.available) {
+                          showToast(bgRemovalCapability.reason || 'AI background removal is unavailable on this server.', 'warn');
+                          return;
+                        }
+                        playTick();
+                        directCutoutInputRef.current?.click();
+                      }}
+                      title={
+                        bgRemovalCapability.checked && !bgRemovalCapability.available
+                          ? bgRemovalCapability.reason || 'AI background removal is unavailable on this server'
+                          : 'Upload raw photo and automatically remove background at 100% full original resolution'
+                      }
+                    >
                       <i className="fa-solid fa-wand-magic-sparkles text-yellow-400" />
                       <span>Upload &amp; Auto Cutout</span>
                     </button>
@@ -831,6 +913,7 @@ export function AdminHeroPortrait({
                       ref={directCutoutInputRef}
                       type="file"
                       accept="image/*"
+                      disabled={isRemovingBg || (bgRemovalCapability.checked && !bgRemovalCapability.available)}
                       onChange={handleDirectCutoutSelect}
                     />
                   </div>
@@ -854,10 +937,14 @@ export function AdminHeroPortrait({
 
                   <button
                     type="button"
-                    className="btn-hero-action px-3.5"
+                    className={`btn-hero-action px-3.5 ${bgRemovalCapability.checked && !bgRemovalCapability.available ? 'opacity-50 cursor-not-allowed' : ''}`}
                     onClick={() => handleRemoveBackground(photoUrl)}
-                    disabled={isRemovingBg || !photoUrl}
-                    title="Remove background from current image using AI"
+                    disabled={isRemovingBg || !photoUrl || (bgRemovalCapability.checked && !bgRemovalCapability.available)}
+                    title={
+                      bgRemovalCapability.checked && !bgRemovalCapability.available
+                        ? bgRemovalCapability.reason || 'AI background removal is unavailable on this server'
+                        : 'Remove background from current image using AI'
+                    }
                     style={{
                       background: 'rgba(212, 175, 55, 0.12)',
                       borderColor: 'rgba(212, 175, 55, 0.4)',
@@ -926,7 +1013,7 @@ export function AdminHeroPortrait({
                   className={`hero-form-control ${titleError ? 'error' : ''}`}
                 />
                 <p className="text-[11px] text-slate-400 mt-1.5 font-sans">
-                  Followed automatically by <strong className="text-slate-200">&ldquo;That&rsquo;s {displayName}.&rdquo;</strong> from About, Contact &amp; Resume.
+                  Wrap phrases in <code className="text-yellow-300">*asterisks*</code> for gold italic accent (use <code className="text-yellow-300">|</code> for line breaks). Followed by <strong className="text-slate-200">&ldquo;That&rsquo;s {displayName}.&rdquo;</strong>
                 </p>
                 {titleError && (
                   <div className="hero-error-msg">
@@ -1256,7 +1343,11 @@ export function AdminHeroPortrait({
                       </div>
 
                       <div className="hero-mockup-title">
-                        <span>{extractHeroTagline(heroTitle, 'From blank screen to live product.') || heroTitle}</span>
+                        {parseHeroTaglineLines(heroTitle, 'From blank screen to live product.').map((line, idx) => (
+                          <span key={idx} className="block">
+                            {renderHeroHeadlineLine(line)}
+                          </span>
+                        ))}
                         <span className="block text-[0.72em] font-semibold mt-1" style={{ color: activeAccent }}>
                           That’s {displayName}.
                         </span>
@@ -1451,10 +1542,14 @@ export function AdminHeroPortrait({
               </button>
               <button
                 type="button"
-                className="btn-hero-action btn-hero-primary text-xs"
+                className={`btn-hero-action btn-hero-primary text-xs ${bgRemovalCapability.checked && !bgRemovalCapability.available ? 'opacity-50 cursor-not-allowed' : ''}`}
                 onClick={() => handleApplyCrop(true)}
-                disabled={isRemovingBg}
-                title="Remove background with AI and make transparent"
+                disabled={isRemovingBg || (bgRemovalCapability.checked && !bgRemovalCapability.available)}
+                title={
+                  bgRemovalCapability.checked && !bgRemovalCapability.available
+                    ? bgRemovalCapability.reason || 'AI background removal is unavailable on this server'
+                    : 'Remove background with AI and make transparent'
+                }
                 style={{
                   background: 'linear-gradient(135deg, #d4af37, #f59e0b)',
                   color: '#000',

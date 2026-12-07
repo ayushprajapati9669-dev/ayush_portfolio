@@ -1,8 +1,10 @@
 import React, { useRef } from 'react';
-import gsap from 'gsap';
+import { getGsap } from '../../utils/lazyGsap';
 import '../../styles/components/cards.css';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
+import { CertificateMediaThumbnail } from '../ui/CertificateMediaThumbnail';
+import { resolveCertificateMedia } from '../../utils/certificateMedia';
 
 export function CertificateCard({
   cert,
@@ -14,8 +16,7 @@ export function CertificateCard({
   const { openCertificateLightbox } = usePortfolio();
   const cardRef = useRef(null);
 
-  // Genuine CMS image or verified local asset fallback (no broken external Unsplash)
-  const imgSrc = cert.imageUrl || '/images/apna-college-delta-certificate.webp';
+  const media = resolveCertificateMedia(cert);
   const issuer = cert.issuer || 'Official Credential';
   const year = cert.issueDate || cert.year || '';
   const rawSkills = cert.skillsCovered || cert.skills || '';
@@ -52,24 +53,28 @@ export function CertificateCard({
       const normX = (x / rect.width - 0.5) * 2;
       const normY = (y / rect.height - 0.5) * 2;
 
-      gsap.to(card, {
-        rotateX: normY * -4.5,
-        rotateY: normX * 4.5,
-        transformPerspective: 1200,
-        duration: 0.35,
-        ease: 'power2.out'
-      });
+      getGsap()
+        .then((gsap) => {
+          gsap.to(card, {
+            rotateX: normY * -4.5,
+            rotateY: normX * 4.5,
+            transformPerspective: 1200,
+            duration: 0.35,
+            ease: 'power2.out'
+          });
 
-      const img = card.querySelector('.cert-img-wrap img');
-      if (img) {
-        gsap.to(img, {
-          x: normX * -10,
-          y: normY * -8,
-          scale: 1.05,
-          duration: 0.4,
-          ease: 'power2.out'
-        });
-      }
+          const img = card.querySelector('.cert-img-wrap img');
+          if (img) {
+            gsap.to(img, {
+              x: normX * -10,
+              y: normY * -8,
+              scale: 1.05,
+              duration: 0.4,
+              ease: 'power2.out'
+            });
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -82,23 +87,27 @@ export function CertificateCard({
     if (!card) return;
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduceMotion) {
-      gsap.to(card, {
-        rotateX: 0,
-        rotateY: 0,
-        duration: 0.8,
-        ease: 'elastic.out(1, 0.4)'
-      });
+      getGsap()
+        .then((gsap) => {
+          gsap.to(card, {
+            rotateX: 0,
+            rotateY: 0,
+            duration: 0.8,
+            ease: 'elastic.out(1, 0.4)'
+          });
 
-      const img = card.querySelector('.cert-img-wrap img');
-      if (img) {
-        gsap.to(img, {
-          x: 0,
-          y: 0,
-          scale: 1,
-          duration: 0.6,
-          ease: 'power2.out'
-        });
-      }
+          const img = card.querySelector('.cert-img-wrap img');
+          if (img) {
+            gsap.to(img, {
+              x: 0,
+              y: 0,
+              scale: 1,
+              duration: 0.6,
+              ease: 'power2.out'
+            });
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -110,14 +119,19 @@ export function CertificateCard({
       onMouseLeave={handleMouseLeave}
     >
       <div className="cert-img-wrap" onClick={handleOpen} title={`View ${cert.title}`}>
-        <img src={imgSrc} alt={cert.title} loading="lazy" decoding="async" width="400" height="280" />
+        <CertificateMediaThumbnail
+          cert={cert}
+          alt={cert.title}
+          imageClassName="w-full h-full object-cover"
+          emptyLabel={issuer}
+        />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 to-transparent z-[2]" />
         <div className="cert-overlay">
           <i className="fa-solid fa-expand" />
         </div>
         <div className="cert-3d-seal">
-          <i className="fa-solid fa-award text-[10px]" />
-          <span>OFFICIAL CREDENTIAL</span>
+          <i className={`fa-solid ${media.isPdf ? 'fa-file-pdf' : 'fa-award'} text-[10px]`} />
+          <span>{media.isPdf ? 'PDF CREDENTIAL' : 'OFFICIAL CREDENTIAL'}</span>
         </div>
       </div>
 

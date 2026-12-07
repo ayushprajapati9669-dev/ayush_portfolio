@@ -1,3 +1,5 @@
+import { buildApiUrl } from '../services/api';
+
 const VISITOR_ID_KEY = 'ams_visitor_id';
 const SESSION_REFERRER_KEY = 'ams_session_referrer_sent';
 
@@ -53,7 +55,7 @@ export function consumeSessionReferrer() {
 export function sendTelemetryEvent({ type = 'page_view', path = '/', title = '', referrer = '' } = {}) {
   if (typeof window === 'undefined' || isAdminOrLoginPath(path)) return;
   const visitorId = getVisitorId();
-  fetch('/api/public/telemetry', {
+  fetch(buildApiUrl('/api/public/telemetry'), {
     method: 'POST',
     keepalive: true,
     headers: { 'Content-Type': 'application/json' },

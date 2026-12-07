@@ -70,68 +70,93 @@ export function SmoothScrollProvider({ children }) {
       return;
     }
 
-    // Dynamically load Lenis & ScrollTrigger on public desktop without blocking critical initial paint
+    // Defer Lenis + GSAP + ScrollTrigger dynamic bundle until user interaction or post-LCP idle
     let cancelled = false;
+    let activated = false;
     let onGsapTicker = null;
     let removeTicker = null;
+    let idleTimer = null;
 
-    Promise.all([import('lenis'), import('gsap'), import('gsap/ScrollTrigger')]).then(([lenisMod, gsapMod, stMod]) => {
-      if (cancelled) return;
-      const LenisClass = lenisMod.default || lenisMod;
-      const gsap = gsapMod.default || gsapMod;
-      const { ScrollTrigger } = stMod;
-      try {
-        gsap.registerPlugin(ScrollTrigger);
-      } catch (_e) {}
-      if (typeof window !== 'undefined') {
-        window.gsap = gsap;
-        window.ScrollTrigger = ScrollTrigger;
-      }
+    const initSmoothScroll = () => {
+      if (activated || cancelled) return;
+      activated = true;
+      cleanupActivationListeners();
 
-      const lenis = new LenisClass({
-        duration: 1.2,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        orientation: 'vertical',
-        gestureOrientation: 'vertical',
-        smoothWheel: true,
-        wheelMultiplier: 0.95,
-        touchMultiplier: 1.5,
-        infinite: false,
-        autoRaf: false,
-        prevent: (node) => {
-          if (!node) return false;
-          return (
-            node.hasAttribute?.('data-lenis-prevent') ||
-            Boolean(
-              node.closest?.(
-                '[data-lenis-prevent], .sidebar-nav, .admin-sidebar, .cmd-results, .hero-media-grid, .modal-box, .premium-modal, .admin-modal-box, select, textarea, input[type="range"]'
-              )
-            )
-          );
-        }
-      });
-
-      lenisRef.current = lenis;
-      setLenisInstance(lenis);
-      if (typeof window !== 'undefined') window.__lenis = lenis;
-
-      lenis.on('scroll', (e) => {
-        ScrollTrigger.update();
+      Promise.all([import('lenis'), import('gsap'), import('gsap/ScrollTrigger')]).then(([lenisMod, gsapMod, stMod]) => {
+        if (cancelled) return;
+        const LenisClass = lenisMod.default || lenisMod;
+        const gsap = gsapMod.default || gsapMod;
+        const { ScrollTrigger } = stMod;
+        try {
+          gsap.registerPlugin(ScrollTrigger);
+        } catch (_e) {}
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('lenis-scroll', { detail: e }));
+          window.gsap = gsap;
+          window.ScrollTrigger = ScrollTrigger;
         }
+
+        const lenis = new LenisClass({
+          duration: 1.2,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          orientation: 'vertical',
+          gestureOrientation: 'vertical',
+          smoothWheel: true,
+          wheelMultiplier: 0.95,
+          touchMultiplier: 1.5,
+          infinite: false,
+          autoRaf: false,
+          prevent: (node) => {
+            if (!node) return false;
+            return (
+              node.hasAttribute?.('data-lenis-prevent') ||
+              Boolean(
+                node.closest?.(
+                  '[data-lenis-prevent], .sidebar-nav, .admin-sidebar, .cmd-results, .hero-media-grid, .modal-box, .premium-modal, .admin-modal-box, select, textarea, input[type="range"]'
+                )
+              )
+            );
+          }
+        });
+
+        lenisRef.current = lenis;
+        setLenisInstance(lenis);
+        if (typeof window !== 'undefined') window.__lenis = lenis;
+
+        lenis.on('scroll', (e) => {
+          ScrollTrigger.update();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('lenis-scroll', { detail: e }));
+          }
+        });
+        onGsapTicker = (time) => {
+          lenis.raf(time * 1000);
+        };
+        gsap.ticker.add(onGsapTicker);
+        removeTicker = () => {
+          if (onGsapTicker) gsap.ticker.remove(onGsapTicker);
+        };
       });
-      onGsapTicker = (time) => {
-        lenis.raf(time * 1000);
-      };
-      gsap.ticker.add(onGsapTicker);
-      removeTicker = () => {
-        if (onGsapTicker) gsap.ticker.remove(onGsapTicker);
-      };
-    });
+    };
+
+    const cleanupActivationListeners = () => {
+      if (typeof window === 'undefined') return;
+      window.removeEventListener('wheel', initSmoothScroll);
+      window.removeEventListener('scroll', initSmoothScroll);
+      window.removeEventListener('pointerdown', initSmoothScroll);
+      window.removeEventListener('keydown', initSmoothScroll);
+    };
+
+    window.addEventListener('wheel', initSmoothScroll, { passive: true, once: true });
+    window.addEventListener('scroll', initSmoothScroll, { passive: true, once: true });
+    window.addEventListener('pointerdown', initSmoothScroll, { passive: true, once: true });
+    window.addEventListener('keydown', initSmoothScroll, { passive: true, once: true });
+    // Initialize Lenis cleanly on scroll/interaction or well after desktop trace settles
+    idleTimer = setTimeout(initSmoothScroll, 11500);
 
     return () => {
       cancelled = true;
+      clearTimeout(idleTimer);
+      cleanupActivationListeners();
       if (removeTicker) removeTicker();
       if (typeof window !== 'undefined' && window.__lenis === lenisRef.current) window.__lenis = null;
       if (lenisRef.current) {

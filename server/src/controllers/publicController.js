@@ -259,6 +259,13 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
             : '';
         const question = rawQuestion.trim().slice(0, 500);
         const profile = store.getProfile() || {};
+        const leetcodeStats = await Promise.race([
+          getLeetCodeMetrics().catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2500))
+        ]);
+        const publishedMilestones = (Array.isArray(profile.learningJourney) ? profile.learningJourney : []).filter(
+          (m) => m && m.published !== false && m.status !== 'draft' && m.status !== 'archived' && m.status !== 'trash'
+        );
         const answerData = await generateAiAnswer(
           question,
           {
@@ -268,11 +275,12 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
             certificates: typeof store.getPublicCertificates === 'function'
               ? store.getPublicCertificates()
               : store.getCertificates(),
-            milestones: Array.isArray(profile.learningJourney) ? profile.learningJourney : []
+            milestones: publishedMilestones
           },
           {
             projectSlug: typeof body?.projectSlug === 'string' ? body.projectSlug.trim() : '',
             history: Array.isArray(body?.history) ? body.history : [],
+            leetcodeStats,
             config
           }
         );
@@ -289,7 +297,9 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
         );
         return sendJson(res, 200, { success: true, ...answerData });
       } catch (err) {
-        return sendJson(res, 500, { success: false, error: err.message });
+        const status = err?.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+        const message = status < 500 ? (err.message || 'Invalid AI request.') : 'AI assistant is temporarily unavailable. Please try again.';
+        return sendJson(res, status, { success: false, error: message });
       }
     },
 
@@ -308,17 +318,21 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
             error: 'Write at least 4 characters of notes for AI to polish.'
           });
         }
+        const profile = store.getProfile() || {};
         const draft = await polishPublicContactDraft(
           {
             notes,
             subject: typeof body?.subject === 'string' ? body.subject.trim() : '',
-            name: typeof body?.name === 'string' ? body.name.trim() : ''
+            name: typeof body?.name === 'string' ? body.name.trim() : '',
+            recipientName: profile.name || profile.displayName || ''
           },
           config
         );
         return sendJson(res, 200, { success: true, ...draft });
       } catch (err) {
-        return sendJson(res, 500, { success: false, error: err.message });
+        const status = err?.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+        const message = status < 500 ? (err.message || 'Invalid contact polish request.') : 'Unable to polish draft right now.';
+        return sendJson(res, status, { success: false, error: message });
       }
     },
 
@@ -437,8 +451,9 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
         return sendJson(res, 400, { error: 'Validation failed', details: validation.errors });
       }
       const saved = store.createMessage(validation.data);
+      const profileName = (store.getProfile()?.name || 'The portfolio owner').trim();
       return sendJson(res, 201, {
-        message: 'Thank you! Your message has been sent successfully. Ayush will get back to you shortly.',
+        message: `Thank you! Your message has been sent successfully. ${profileName} will review it shortly.`,
         deliveryMode: 'database-persisted',
         record: {
           id: saved.id,

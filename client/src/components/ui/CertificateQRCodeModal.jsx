@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import { generateQRCodeMatrix, generateQRCodeSVGPath } from '../../utils/qrCodeGenerator';
 import { playTick } from '../../utils/audio';
+import { resolveCertificateMedia } from '../../utils/certificateMedia';
 
 export function CertificateQRCodeModal({ cert, isOpen, onClose, showToast }) {
   const modalBoxRef = useRef(null);
@@ -42,7 +43,8 @@ export function CertificateQRCodeModal({ cert, isOpen, onClose, showToast }) {
     if (targetType === 'portfolio') {
       return portfolioUrl;
     }
-    return cert.credentialUrl || cert.downloadUrl || cert.imageUrl || portfolioUrl;
+    const media = resolveCertificateMedia(cert);
+    return cert.credentialUrl || media.downloadUrl || media.pdfUrl || media.previewImageUrl || portfolioUrl;
   }, [cert, targetType]);
 
   // Generate QR Code Matrix and SVG path

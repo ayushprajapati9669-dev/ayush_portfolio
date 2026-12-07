@@ -9,6 +9,7 @@
     "setup-admin": "node scripts/setup-admin.js",
     "setup:admin": "node scripts/setup-admin.js",
     "seed": "node scripts/seed-portfolio.js",
+    "clean:demo": "node scripts/clean-demo-data.js",
     "test": "node tests/run-tests.js"
   },
   "dependencies": {

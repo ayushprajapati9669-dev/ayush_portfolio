@@ -269,7 +269,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
     "education": {
       "degree": "B.Tech in Computer Science",
       "college": "SISTec, Bhopal",
-      "cgpa": "8.42"
+      "cgpa": "CGPA: 8.12 | (2026)"
     }
   },
   "projects": [
@@ -328,14 +328,14 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       response: `{
   "projects": [
     {
-      "id": "proj-1729600000",
-      "title": "Real-Time Collaborative Code Studio",
-      "slug": "real-time-collaborative-code-studio",
+      "id": "proj-sample-1",
+      "title": "Sample Full-Stack Web App",
+      "slug": "sample-full-stack-web-app",
       "category": "Full-Stack Web App",
-      "shortDescription": "Cloud IDE with real-time OT sync, terminal execution, and AST linting.",
-      "technologies": ["React", "Node.js", "Socket.io", "Docker"],
-      "liveDemoUrl": "https://studio.ayushdev.in",
-      "githubUrl": "https://github.com/ayushprajapati9669-dev/code-studio",
+      "shortDescription": "Example project schema returned by /api/public/projects.",
+      "technologies": ["React JS", "Node.js", "Express.js", "MongoDB"],
+      "liveDemoUrl": "https://example.com",
+      "githubUrl": "https://github.com/example/repo",
       "featured": true,
       "status": "published"
     }
@@ -350,21 +350,53 @@ export function AdminApiReference({ onSelectTab, showToast }) {
       auth: 'Public',
       description: 'Fetches full technical details for a single published project by its unique URL slug.',
       headers: [],
-      curl: `curl -X GET ${apiBaseUrl}/api/public/projects/real-time-collaborative-code-studio`,
+      curl: `curl -X GET ${apiBaseUrl}/api/public/projects/sample-full-stack-web-app`,
       responseTitle: 'JSON Response (200 OK)',
       response: `{
   "project": {
-    "id": "proj-1729600000",
-    "title": "Real-Time Collaborative Code Studio",
-    "slug": "real-time-collaborative-code-studio",
+    "id": "proj-sample-1",
+    "title": "Sample Full-Stack Web App",
+    "slug": "sample-full-stack-web-app",
     "category": "Full-Stack Web App",
-    "technologies": ["React", "Node.js", "Socket.io"],
-    "keyHighlights": [
-      "Engineered WebSocket room clustering for sub-20ms cursor sync",
-      "Built sandboxed Node.js runner with resource throttling"
-    ],
+    "technologies": ["React JS", "Node.js", "Express.js", "MongoDB"],
     "status": "published"
   }
+}`
+    },
+    {
+      id: 'public-ask-ai',
+      group: 'Public APIs',
+      method: 'POST',
+      path: '/api/public/ask-ai',
+      auth: 'Public',
+      description: 'Context-grounded Ask Ayush AI assistant powered by Gemini REST API with deterministic local fallback. Answers strictly from live published CMS records.',
+      headers: ['Content-Type: application/json'],
+      curl: `curl -X POST ${apiBaseUrl}/api/public/ask-ai \\\n  -H "Content-Type: application/json" \\\n  -d '{"question":"What skills are listed in his portfolio?"}'`,
+      responseTitle: 'JSON Response (200 OK)',
+      response: `{
+  "success": true,
+  "answer": "...",
+  "followUps": ["Tell me about his projects"],
+  "relatedProject": null,
+  "source": "gemini",
+  "model": "gemini-3.5-flash-lite"
+}`
+    },
+    {
+      id: 'public-ai-contact-polish',
+      group: 'Public APIs',
+      method: 'POST',
+      path: '/api/public/ai/contact-polish',
+      auth: 'Public',
+      description: 'Refines rough visitor notes into a structured contact inquiry subject and body.',
+      headers: ['Content-Type: application/json'],
+      curl: `curl -X POST ${apiBaseUrl}/api/public/ai/contact-polish \\\n  -H "Content-Type: application/json" \\\n  -d '{"notes":"looking for full stack intern for summer"}'`,
+      responseTitle: 'JSON Response (200 OK)',
+      response: `{
+  "success": true,
+  "polishedSubject": "Software Engineering Internship Opportunity",
+  "polishedMessage": "...",
+  "source": "gemini"
 }`
     },
     {
@@ -677,8 +709,41 @@ export function AdminApiReference({ onSelectTab, showToast }) {
     "siteTitle": "Ayush Prajapati — Full-Stack Developer",
     "seoDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec Bhopal.",
     "particlesEnabled": true,
-    "accentColor": "#dfb740"
+      "accentColor": "#dfb740"
   }
+}`
+    },
+    {
+      id: 'admin-ai-status',
+      group: 'Admin Operations',
+      method: 'GET',
+      path: '/api/admin/ai/status',
+      auth: 'Admin Bearer',
+      description: 'Returns whether Google Gemini AI is configured and active or running in local deterministic context mode.',
+      headers: ['Authorization: Bearer <admin_token>'],
+      curl: `curl -X GET ${apiBaseUrl}/api/admin/ai/status \\\n  -H "Authorization: Bearer <admin_token>"`,
+      responseTitle: 'JSON Response (200 OK)',
+      response: `{
+  "aiConfigured": true,
+  "mode": "gemini",
+  "model": "gemini-3.5-flash-lite"
+}`
+    },
+    {
+      id: 'admin-ai-assist',
+      group: 'Admin Operations',
+      method: 'POST',
+      path: '/api/admin/ai/assist',
+      auth: 'Admin Bearer + CSRF',
+      description: 'Unified Admin AI Studio dispatcher supporting skills_assist, overview_audit, appearance_suggest, project_autofill, project_case_study, certificate_extract, milestone_*, profile_bio_polish, seo_generate, hero_copy, message_assist, analytics_insights, and voice_intent.',
+      headers: ['Content-Type: application/json', 'Authorization: Bearer <admin_token>', 'X-CSRF-Token: <csrf_token>'],
+      curl: `curl -X POST ${apiBaseUrl}/api/admin/ai/assist \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <admin_token>" \\\n  -H "X-CSRF-Token: <csrf_token>" \\\n  -d '{"action":"overview_audit","payload":{}}'`,
+      responseTitle: 'JSON Response (200 OK)',
+      response: `{
+  "success": true,
+  "score": 92,
+  "headline": "...",
+  "checks": []
 }`
     }
   ];

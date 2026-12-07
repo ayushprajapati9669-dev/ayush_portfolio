@@ -1,7 +1,30 @@
-import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../../../services/api';
+import React, { useState, useEffect, useMemo } from 'react';
+import { apiRequest, adminAiAssist } from '../../../services/api';
 import { applyThemeTokensToRoot } from '../../../utils/themeTokens';
 import { playTick } from '../../../utils/audio';
+
+function getContrastRatio(hex1 = '#ffffff', hex2 = '#000000') {
+  const parseHex = (h) => {
+    const clean = String(h || '').replace('#', '');
+    if (clean.length !== 6) return [0, 0, 0];
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16)
+    ];
+  };
+  const lum = (rgb) => {
+    const [r, g, b] = rgb.map((c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const l1 = lum(parseHex(hex1));
+  const l2 = lum(parseHex(hex2));
+  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  return Number.isFinite(ratio) ? Number(ratio.toFixed(1)) : 1;
+}
 
 const ACCENT_PRESETS = [
   { name: 'Luxury Gold', hex: '#dfb740', description: 'Editorial VSLFlow Gold' },
@@ -49,6 +72,45 @@ export function AdminAppearance({
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [previewActive, setPreviewActive] = useState(false);
+  const [aiMood, setAiMood] = useState('Editorial Dark Luxury');
+  const [aiPaletteNote, setAiPaletteNote] = useState('');
+  const [isGeneratingPalette, setIsGeneratingPalette] = useState(false);
+
+  const resolvedThemeName = useMemo(() => {
+    const found = ACCENT_PRESETS.find((p) => p.hex.toLowerCase() === (form.accentColor || '').toLowerCase());
+    return found ? found.name : 'Custom Palette';
+  }, [form.accentColor]);
+
+  const accentContrast = useMemo(
+    () => getContrastRatio(form.accentColor, form.bgBase),
+    [form.accentColor, form.bgBase]
+  );
+
+  const handleAiSuggestPalette = async () => {
+    if (isGeneratingPalette) return;
+    playTick();
+    setIsGeneratingPalette(true);
+    try {
+      const res = await adminAiAssist('appearance_suggest', { mood: aiMood });
+      if (res?.accentColor) {
+        setForm((prev) => ({
+          ...prev,
+          accentColor: res.accentColor || prev.accentColor,
+          bgBase: res.bgBase || prev.bgBase,
+          bgSurface: res.bgSurface || prev.bgSurface,
+          fontHeading: res.fontHeading || prev.fontHeading,
+          fontBody: res.fontBody || prev.fontBody
+        }));
+        setIsDirty(true);
+        setAiPaletteNote(res.rationale || '');
+        showToast(`Applied "${res.name || aiMood}" pairing! Click Save Changes to publish.`, 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to generate palette pairing right now.', 'error');
+    } finally {
+      setIsGeneratingPalette(false);
+    }
+  };
 
   useEffect(() => {
     if (isDirty || isSaving) return;
@@ -199,6 +261,45 @@ export function AdminAppearance({
             )}
           </button>
         </div>
+      </div>
+
+      {/* AI Palette Pairing & WCAG Contrast Bar */}
+      <div className="glass-card-admin p-4 rounded-2xl border border-amber-400/25 bg-[#0b1120]/80 space-y-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <input
+              type="text"
+              value={aiMood}
+              onChange={(e) => setAiMood(e.target.value)}
+              placeholder="Describe theme mood (e.g. Editorial Dark Luxury, Cyber Cyan)..."
+              className="flex-1 min-w-0 text-xs font-sans px-3.5 py-2 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 outline-none focus:border-amber-400/50"
+            />
+            <button
+              type="button"
+              onClick={handleAiSuggestPalette}
+              disabled={isGeneratingPalette}
+              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 font-mono text-xs font-semibold transition disabled:opacity-50"
+            >
+              <i className={`fa-solid ${isGeneratingPalette ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
+              <span>{isGeneratingPalette ? 'Pairing...' : 'AI Suggest Palette'}</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-2 font-mono text-[11px] shrink-0">
+            <span
+              className={`px-2.5 py-1 rounded-lg border ${
+                accentContrast >= 4.5
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-400/30 bg-amber-500/10 text-amber-300'
+              }`}
+              title="WCAG AA recommends >= 4.5:1 for accent readability on base background"
+            >
+              WCAG Contrast: {accentContrast}:1 ({accentContrast >= 4.5 ? 'AA Pass' : 'Low'})
+            </span>
+          </div>
+        </div>
+        {aiPaletteNote && (
+          <p className="text-[11px] font-mono text-slate-400">{aiPaletteNote}</p>
+        )}
       </div>
 
       {/* Main 12-Column Grid */}
@@ -503,7 +604,7 @@ export function AdminAppearance({
                     THEME PREVIEW
                   </span>
                   <span className="text-[10px] font-mono text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
-                    {form.themeName || 'Custom'}
+                    {resolvedThemeName}
                   </span>
                 </div>
 

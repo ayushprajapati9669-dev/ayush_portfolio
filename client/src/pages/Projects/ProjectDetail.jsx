@@ -6,6 +6,7 @@ import { SEO } from '../../components/SEO';
 import { projectSchema } from '../../utils/seo';
 import { MarkdownView } from '../../components/common/MarkdownView';
 import { playTick } from '../../utils/audio';
+import { buildApiUrl } from '../../services/api';
 import { getTechIcon } from '../../components/projects/ProjectCard';
 import '../../styles/pages/project-detail.css';
 
@@ -45,7 +46,7 @@ export function ProjectDetailPage() {
     setIsFetching(true);
     setIsNotFound(false);
 
-    fetch(`/api/public/projects/${encodeURIComponent(cleanSlug)}`)
+    fetch(buildApiUrl(`/api/public/projects/${encodeURIComponent(cleanSlug)}`))
       .then((res) => {
         if (!res.ok) {
           throw new Error('Project not found');

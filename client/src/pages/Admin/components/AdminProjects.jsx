@@ -37,9 +37,9 @@ function createEmptyProjectForm() {
     category: 'Full-Stack Web App',
     status: 'published',
     shortDescription: '',
-    technologies: 'React JS, Node.js, Express.js, MongoDB',
+    technologies: '',
     liveDemoUrl: '',
-    githubUrl: 'https://github.com/ayushprajapati9669-dev',
+    githubUrl: '',
     thumbnailUrl: '',
     featured: true,
     implementedFeatures: [],
@@ -336,7 +336,6 @@ export function AdminProjects({
   const [activeTab, setActiveTab] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortBy, setSortBy] = useState('manual');
-  const [isSortOpen, setIsSortOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [draggedProjIndex, setDraggedProjIndex] = useState(null);
   const [dragOverProjIndex, setDragOverProjIndex] = useState(null);
@@ -361,7 +360,6 @@ export function AdminProjects({
 
   const fileInputRef = useRef(null);
   const formRef = useRef(null);
-  const sortRef = useRef(null);
 
   const projects = appState.projects || [];
 
@@ -932,11 +930,12 @@ export function AdminProjects({
       openConfirmModal(
         'Delete Project Permanently',
         `Are you sure you want to permanently delete "${proj.title}"? This action cannot be undone.`,
-        () => {
-          updateAppState((prev) => ({
+        async () => {
+          const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.filter((p) => p.id !== proj.id)
           }), session?.csrfToken || session?.token);
+          if (!res?.ok) return;
           setSelectedIds((prev) => prev.filter((id) => id !== proj.id));
           if (editingId === proj.id) handleCancelEdit();
           showToast(`Project "${proj.title}" permanently deleted.`);
@@ -950,7 +949,14 @@ export function AdminProjects({
           const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.map((p) =>
-              p.id === proj.id ? { ...p, status: 'trash', updatedAt: new Date().toISOString() } : p
+              p.id === proj.id
+                ? {
+                    ...p,
+                    previousStatus: p.status && p.status !== 'trash' ? p.status : (p.previousStatus || 'draft'),
+                    status: 'trash',
+                    updatedAt: new Date().toISOString()
+                  }
+                : p
             )
           }), session?.csrfToken || session?.token);
           if (!res?.ok) return;
@@ -962,16 +968,44 @@ export function AdminProjects({
     }
   };
 
-  // Restore project from trash
+  // Restore project from trash (never accidentally publishes; preserves archived status or lands safely in draft)
   const handleRestore = async (proj) => {
     playTick();
+    const candidatePrev = proj?.previousStatus;
+    const restoredStatus = candidatePrev === 'archived' ? 'archived' : 'draft';
     const res = await updateAppState((prev) => ({
       ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === proj.id ? { ...p, status: 'published', updatedAt: new Date().toISOString() } : p
-      )
+      projects: prev.projects.map((p) => {
+        if (p.id !== proj.id) return p;
+        const { previousStatus: _ignoredPrev, ...rest } = p;
+        return { ...rest, status: restoredStatus, updatedAt: new Date().toISOString() };
+      })
     }), session?.csrfToken || session?.token);
-    if (res?.ok) showToast(`Project "${proj.title}" restored!`, 'fa-rotate-left');
+    if (res?.ok) {
+      setSelectedIds((prev) => prev.filter((id) => id !== proj.id));
+      showToast(`Project "${proj.title}" restored as ${restoredStatus}!`, 'fa-rotate-left');
+    }
+  };
+
+  // Restore multiple selected projects from trash cleanly without accidentally publishing
+  const handleBatchRestore = async () => {
+    if (selectedIds.length === 0) return;
+    playTick();
+    const count = selectedIds.length;
+    const res = await updateAppState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) => {
+        if (!selectedIds.includes(p.id)) return p;
+        const candidatePrev = p.previousStatus;
+        const restoredStatus = candidatePrev === 'archived' ? 'archived' : 'draft';
+        const { previousStatus: _ignoredPrev, ...rest } = p;
+        return { ...rest, status: restoredStatus, updatedAt: new Date().toISOString() };
+      })
+    }), session?.csrfToken || session?.token);
+    if (res?.ok) {
+      setSelectedIds([]);
+      showToast(`${count} project(s) restored cleanly!`, 'fa-rotate-left');
+    }
   };
 
     // Bulk feature selected projects
@@ -1018,7 +1052,14 @@ export function AdminProjects({
           const res = await updateAppState((prev) => ({
             ...prev,
             projects: prev.projects.map((p) =>
-              selectedIds.includes(p.id) ? { ...p, status: 'trash', updatedAt: new Date().toISOString() } : p
+              selectedIds.includes(p.id)
+                ? {
+                    ...p,
+                    previousStatus: p.status && p.status !== 'trash' ? p.status : (p.previousStatus || 'draft'),
+                    status: 'trash',
+                    updatedAt: new Date().toISOString()
+                  }
+                : p
             )
           }), session?.csrfToken || session?.token);
           if (!res?.ok) return;
@@ -1244,8 +1285,6 @@ export function AdminProjects({
   };
 
   const hasCaseStudyFormContent = useMemo(() => projectHasCaseStudy(form), [form]);
-
-  const currentSortObj = SORT_OPTIONS.find((s) => s.id === sortBy) || SORT_OPTIONS[0];
 
   const activeProjectsCount = projects.filter((p) => p.status === 'published' || p.status === 'active' || !p.status).length;
 
@@ -1965,7 +2004,7 @@ export function AdminProjects({
                 <div className="wizard-footer-left">
                   <span className="wizard-autosave">
                     <i className="fa-solid fa-circle-check text-emerald-400" />
-                    <span>Draft mode ready</span>
+                    <span>Unsaved draft</span>
                   </span>
                   <button
                     type="button"
@@ -2141,10 +2180,10 @@ export function AdminProjects({
           </div>
 
           {/* Status Filter Tabs (Matching Photo 2 Right Side) */}
-          <div className="flex items-center rounded-xl bg-black/40 border border-white/10 p-1 gap-1 shrink-0">
+          <div className="flex items-center flex-wrap rounded-xl bg-black/40 border border-white/10 p-1 gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => { playTick(); setActiveTab('all'); }}
+              onClick={() => { playTick(); setSelectedIds([]); setActiveTab('all'); }}
               className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === 'all'
                   ? 'bg-white/10 text-white shadow-sm'
@@ -2157,7 +2196,7 @@ export function AdminProjects({
 
             <button
               type="button"
-              onClick={() => { playTick(); setActiveTab('active'); }}
+              onClick={() => { playTick(); setSelectedIds([]); setActiveTab('active'); }}
               className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === 'active'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm'
@@ -2171,7 +2210,7 @@ export function AdminProjects({
 
             <button
               type="button"
-              onClick={() => { playTick(); setActiveTab('draft'); }}
+              onClick={() => { playTick(); setSelectedIds([]); setActiveTab('draft'); }}
               className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === 'draft'
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-sm'
@@ -2185,7 +2224,7 @@ export function AdminProjects({
 
             <button
               type="button"
-              onClick={() => { playTick(); setActiveTab('archived'); }}
+              onClick={() => { playTick(); setSelectedIds([]); setActiveTab('archived'); }}
               className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === 'archived'
                   ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30 shadow-sm'
@@ -2196,6 +2235,21 @@ export function AdminProjects({
               <span>Archived</span>
               <span className="text-[11px] text-slate-400">{counts.archived}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => { playTick(); setSelectedIds([]); setActiveTab('trash'); }}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'trash'
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+              }`}
+              title="View Trashed Projects (Restore or Permanently Delete)"
+            >
+              <i className="fa-solid fa-trash-can text-[10px] text-rose-400" />
+              <span>Trash</span>
+              <span className={`text-[11px] font-bold ${counts.trash > 0 ? 'text-rose-300' : 'text-slate-400'}`}>{counts.trash}</span>
+            </button>
           </div>
         </div>
 
@@ -2205,7 +2259,16 @@ export function AdminProjects({
             <span className="text-xs font-bold text-white px-2">
               {selectedIds.length} selected
             </span>
-            {activeTab !== 'trash' && (
+            {activeTab === 'trash' ? (
+              <button
+                type="button"
+                onClick={handleBatchRestore}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-500/40 text-xs font-medium text-emerald-400 transition-all"
+                title="Restore selected projects to previous / draft status"
+              >
+                <i className="fa-solid fa-rotate-left text-xs" /> Restore
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => handleBulkToggleFeatured(true)}
@@ -2221,7 +2284,7 @@ export function AdminProjects({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-xs font-medium text-rose-400 transition-all"
               title={activeTab === 'trash' ? 'Permanently Delete Selected' : 'Move Selected to Trash'}
             >
-              <i className="fa-solid fa-trash-can text-xs" /> Delete
+              <i className="fa-solid fa-trash-can text-xs" /> {activeTab === 'trash' ? 'Delete Permanently' : 'Delete'}
             </button>
             <button
               type="button"
@@ -2247,7 +2310,7 @@ export function AdminProjects({
                 ? `No projects matching "${searchQuery}". Try a different keyword.`
                 : activeTab === 'trash'
                 ? 'Trash is empty.'
-                : 'No projects in this category. Click "Create New Project" to add one.'}
+                : 'No projects in this category. Click "New Project" to add one.'}
             </p>
           </div>
         ) : (
@@ -2341,23 +2404,38 @@ export function AdminProjects({
 
                     {/* Top-Right Actions & Interactive Quick Menu Trigger */}
                     <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isInlineEditing) handleCancelInlineEdit();
-                            else handleStartInlineEdit(proj);
-                          }}
-                          className={`w-7 h-7 rounded-lg border flex items-center justify-center text-xs transition-all shadow-sm ${
-                            isInlineEditing
-                              ? 'bg-yellow-400 border-yellow-300 text-black'
-                              : 'bg-[#050a14]/90 hover:bg-yellow-500/20 border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300'
-                          }`}
-                          title={isInlineEditing ? 'Cancel Inline Edit' : 'Quick Inline Edit'}
-                        >
-                          <i className={`fa-solid ${isInlineEditing ? 'fa-xmark' : 'fa-pen'} text-[10px]`} />
-                        </button>
+                      <div className={`flex items-center gap-1 transition-opacity duration-200 ${proj.status === 'trash' ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`}>
+                        {proj.status === 'trash' ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRestore(proj);
+                            }}
+                            className="px-2 h-7 rounded-lg bg-[#050a14]/90 hover:bg-emerald-500/20 border border-emerald-500/30 hover:border-emerald-400 text-emerald-300 flex items-center justify-center gap-1 text-[10px] font-bold transition-all shadow-sm"
+                            title="Restore Project from Trash"
+                          >
+                            <i className="fa-solid fa-rotate-left text-[10px]" />
+                            <span>Restore</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isInlineEditing) handleCancelInlineEdit();
+                              else handleStartInlineEdit(proj);
+                            }}
+                            className={`w-7 h-7 rounded-lg border flex items-center justify-center text-xs transition-all shadow-sm ${
+                              isInlineEditing
+                                ? 'bg-yellow-400 border-yellow-300 text-black'
+                                : 'bg-[#050a14]/90 hover:bg-yellow-500/20 border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300'
+                            }`}
+                            title={isInlineEditing ? 'Cancel Inline Edit' : 'Quick Inline Edit'}
+                          >
+                            <i className={`fa-solid ${isInlineEditing ? 'fa-xmark' : 'fa-pen'} text-[10px]`} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2394,7 +2472,17 @@ export function AdminProjects({
                           FEATURED
                         </span>
                       )}
-                      {isLive ? (
+                      {proj.status === 'trash' ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 backdrop-blur-md border border-rose-500/30 text-rose-300 text-[10px] font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                          TRASHED
+                        </span>
+                      ) : proj.status === 'archived' ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/20 backdrop-blur-md border border-purple-500/30 text-purple-300 text-[10px] font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
+                          ARCHIVED
+                        </span>
+                      ) : isLive ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 text-emerald-300 text-[10px] font-bold shadow-[0_0_12px_rgba(16,185,129,0.3)]">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                           LIVE DEPLOYED
@@ -2632,41 +2720,70 @@ export function AdminProjects({
                           </div>
                         </div>
 
-                        {/* Card Bottom Actions: Live Demo + Code + Quick Inline Edit */}
-                        <div className="flex items-center gap-2 pt-2">
-                          <a
-                            href={proj.liveDemoUrl || '#'}
-                            target={proj.liveDemoUrl ? '_blank' : '_self'}
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold text-xs transition-all shadow-[0_0_20px_-5px_rgba(212,175,55,0.4)]"
-                          >
-                            <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
-                            <span>Live Demo</span>
-                          </a>
-                          <a
-                            href={proj.githubUrl || 'https://github.com/ayushprajapati9669-dev'}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-[#050a14] hover:bg-white/10 border border-white/10 text-white font-semibold text-xs transition-all"
-                          >
-                            <i className="fa-brands fa-github text-xs" />
-                            <span>Code</span>
-                          </a>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleStartInlineEdit(proj);
-                            }}
-                            title="Quick Inline Edit"
-                            aria-label={`Inline edit ${proj.title}`}
-                            className="px-3 py-2 rounded-xl bg-[#050a14] hover:bg-yellow-500/15 border border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300 font-mono font-semibold text-xs transition-all shrink-0"
-                          >
-                            <i className="fa-solid fa-pen-to-square" />
-                          </button>
-                        </div>
+                        {/* Card Bottom Actions: Trash mode (Restore + Delete Permanently) vs Standard mode */}
+                        {proj.status === 'trash' ? (
+                          <div className="flex items-center gap-2 pt-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRestore(proj);
+                              }}
+                              className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-bold text-xs transition-all"
+                            >
+                              <i className="fa-solid fa-rotate-left text-[10px]" />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(proj);
+                              }}
+                              className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-bold text-xs transition-all"
+                            >
+                              <i className="fa-solid fa-trash-can text-[10px]" />
+                              <span>Delete Forever</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 pt-2">
+                            <a
+                              href={proj.liveDemoUrl || '#'}
+                              target={proj.liveDemoUrl ? '_blank' : '_self'}
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold text-xs transition-all shadow-[0_0_20px_-5px_rgba(212,175,55,0.4)]"
+                            >
+                              <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
+                              <span>Live Demo</span>
+                            </a>
+                            {proj.githubUrl && (
+                              <a
+                                href={proj.githubUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-[#050a14] hover:bg-white/10 border border-white/10 text-white font-semibold text-xs transition-all"
+                              >
+                                <i className="fa-brands fa-github text-xs" />
+                                <span>Code</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartInlineEdit(proj);
+                              }}
+                              title="Quick Inline Edit"
+                              aria-label={`Inline edit ${proj.title}`}
+                              className="px-3 py-2 rounded-xl bg-[#050a14] hover:bg-yellow-500/15 border border-white/10 hover:border-yellow-400/40 text-slate-300 hover:text-yellow-300 font-mono font-semibold text-xs transition-all shrink-0"
+                            >
+                              <i className="fa-solid fa-pen-to-square" />
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -2730,18 +2847,26 @@ export function AdminProjects({
                 onClick: () => handleDuplicateProject(targetProj),
                 dividerAfter: true
               },
-              {
-                id: 'toggleStatus',
-                label: targetIsLive ? 'Move to Draft' : 'Publish Live',
-                icon: targetIsLive ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye',
-                iconClass: targetIsLive ? 'text-slate-300' : 'text-emerald-400',
-                onClick: () =>
-                  handleQuickUpdateProject(
-                    targetProj,
-                    { status: targetIsLive ? 'draft' : 'published' },
-                    targetIsLive ? `"${targetProj.title}" moved to Draft.` : `"${targetProj.title}" is now Live!`
-                  )
-              },
+              targetProj.status === 'trash'
+                ? {
+                    id: 'restoreFromTrash',
+                    label: 'Restore from Trash',
+                    icon: 'fa-solid fa-rotate-left',
+                    iconClass: 'text-emerald-400',
+                    onClick: () => handleRestore(targetProj)
+                  }
+                : {
+                    id: 'toggleStatus',
+                    label: targetIsLive ? 'Move to Draft' : 'Publish Live',
+                    icon: targetIsLive ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye',
+                    iconClass: targetIsLive ? 'text-slate-300' : 'text-emerald-400',
+                    onClick: () =>
+                      handleQuickUpdateProject(
+                        targetProj,
+                        { status: targetIsLive ? 'draft' : 'published' },
+                        targetIsLive ? `"${targetProj.title}" moved to Draft.` : `"${targetProj.title}" is now Live!`
+                      )
+                  },
               {
                 id: 'toggleFeatured',
                 label: targetProj.featured ? 'Remove Featured' : 'Mark Featured',

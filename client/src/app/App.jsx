@@ -33,10 +33,7 @@ const SoundscapeStudio = React.lazy(() =>
 function LazyModals() {
   const { resumeModalOpen, activeCertLightbox } = usePortfolio();
   const [loadIdleOverlays, setLoadIdleOverlays] = useState(() => {
-    if (typeof window !== 'undefined' && (
-      window.location.pathname.startsWith('/admin') ||
-      window.__earlyUserInteraction
-    )) {
+    if (typeof window !== 'undefined' && (window.__earlyUserInteraction || window.scrollY > 0)) {
       return true;
     }
     return false;
@@ -44,57 +41,56 @@ function LazyModals() {
 
   useEffect(() => {
     const handleImmediateOverlays = () => setLoadIdleOverlays(true);
+    const handleEarlyAskAi = (e) => {
+      if (typeof window !== 'undefined' && e?.detail) {
+        window.__pendingAskAiDetail = e.detail;
+      }
+      setLoadIdleOverlays(true);
+    };
     window.addEventListener('ams-open-terminal', handleImmediateOverlays);
     window.addEventListener('ams-open-shortcuts', handleImmediateOverlays);
-    window.addEventListener('ams-open-ask-ai', handleImmediateOverlays);
+    window.addEventListener('ams-open-ask-ai', handleEarlyAskAi);
     return () => {
       window.removeEventListener('ams-open-terminal', handleImmediateOverlays);
       window.removeEventListener('ams-open-shortcuts', handleImmediateOverlays);
-      window.removeEventListener('ams-open-ask-ai', handleImmediateOverlays);
+      window.removeEventListener('ams-open-ask-ai', handleEarlyAskAi);
     };
   }, []);
 
   useEffect(() => {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    let idleHandle = null;
+    if (loadIdleOverlays) return;
 
-    if (isMobile) {
-      if (typeof window !== 'undefined' && window.__earlyUserInteraction) {
-        setLoadIdleOverlays(true);
-        return;
-      }
-      const activate = () => {
-        setLoadIdleOverlays(true);
-        window.removeEventListener('scroll', activate);
-        window.removeEventListener('touchstart', activate);
-        window.removeEventListener('pointerdown', activate);
-      };
-      window.addEventListener('scroll', activate, { passive: true, once: true });
-      window.addEventListener('touchstart', activate, { passive: true, once: true });
-      window.addEventListener('pointerdown', activate, { passive: true, once: true });
-
-      const timer = setTimeout(() => {
-        idleHandle = runOnIdle(() => setLoadIdleOverlays(true), { timeout: 3000 });
-      }, 8500);
-
-      return () => {
-        clearTimeout(timer);
-        cancelIdle(idleHandle);
-        window.removeEventListener('scroll', activate);
-        window.removeEventListener('touchstart', activate);
-        window.removeEventListener('pointerdown', activate);
-      };
+    if (typeof window !== 'undefined' && (window.__earlyUserInteraction || window.scrollY > 0)) {
+      setLoadIdleOverlays(true);
+      return;
     }
 
+    let idleHandle = null;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+    const delayMs = isAdminRoute ? (isMobile ? 1200 : 800) : (isMobile ? 3500 : 2800);
+
+    const interactionEvents = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown', 'mousemove'];
+    const activate = () => {
+      if (typeof window !== 'undefined') {
+        window.__earlyUserInteraction = true;
+      }
+      setLoadIdleOverlays(true);
+      interactionEvents.forEach((evt) => window.removeEventListener(evt, activate));
+    };
+
+    interactionEvents.forEach((evt) => window.addEventListener(evt, activate, { passive: true, once: true }));
+
     const timer = setTimeout(() => {
-      idleHandle = runOnIdle(() => setLoadIdleOverlays(true), { timeout: 3000 });
-    }, 1500);
+      idleHandle = runOnIdle(activate, { timeout: 1500 });
+    }, delayMs);
 
     return () => {
       clearTimeout(timer);
       cancelIdle(idleHandle);
+      interactionEvents.forEach((evt) => window.removeEventListener(evt, activate));
     };
-  }, []);
+  }, [loadIdleOverlays]);
 
   return (
     <Suspense fallback={null}>
@@ -114,7 +110,6 @@ function LazyModals() {
 function LazyFooter() {
   const [showFooter, setShowFooter] = useState(() => {
     if (typeof window !== 'undefined' && (
-      window.location.pathname.startsWith('/admin') ||
       window.location.hash ||
       window.scrollY > 50 ||
       window.__earlyUserInteraction
@@ -128,7 +123,6 @@ function LazyFooter() {
     if (showFooter) return;
 
     if (typeof window !== 'undefined' && (
-      window.location.pathname.startsWith('/admin') ||
       window.scrollY > 50 ||
       window.__earlyUserInteraction
     )) {
@@ -151,9 +145,11 @@ function LazyFooter() {
 
     let idleHandle = null;
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+    const delayMs = isAdminRoute ? (isMobile ? 1200 : 1000) : (isMobile ? 3800 : 3000);
     const timer = setTimeout(() => {
       idleHandle = runOnIdle(trigger, { timeout: 2000 });
-    }, isMobile ? 8500 : 4500);
+    }, delayMs);
 
     return () => {
       clearTimeout(timer);

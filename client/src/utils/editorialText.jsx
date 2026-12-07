@@ -45,6 +45,57 @@ export function resolveSkillsHeading(rawValue) {
   return clean;
 }
 
+export function normalizeDisplayName(rawName, fallback = 'Ayush Prajapati') {
+  const cleaned = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim() : '';
+  return cleaned || fallback;
+}
+
+export function stripEditorialMarkers(rawText) {
+  return typeof rawText === 'string'
+    ? rawText.replace(/\*([^*]+)\*/g, '$1').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+export function parseHeroTaglineLines(rawHeadline, fallback = 'From blank screen to live product.') {
+  const extracted = extractHeroTagline(rawHeadline, fallback);
+  if (!extracted) return [];
+  if (/^from\s+\*?blank\s+screen\*?\s+to\s+\*?live\s+product\.?\*?$/i.test(extracted.trim())) {
+    return ['From *blank screen*', 'to *live product.*'];
+  }
+  const rawLines = extracted
+    .split(/\r?\n+|\s*\|\s*|(?<=[.!?]\*?)\s+/g)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (rawLines.length === 0) return [];
+  const hasExplicitAccent = rawLines.some((line) => /\*[^*]+\*/.test(line));
+  if (hasExplicitAccent) {
+    return rawLines;
+  }
+
+  return rawLines.map((line) => {
+    const words = line.split(/\s+/);
+    if (words.length <= 1) return line;
+    return `${words.slice(0, -1).join(' ')} *${words[words.length - 1]}*`;
+  });
+}
+
+export function renderHeroHeadlineLine(line) {
+  const text = typeof line === 'string' ? line : '';
+  if (!text) return null;
+  if (!text.includes('*')) return text;
+  return text.split(/(\*[^*]+\*)/g).map((part, idx) => {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="hero-title-accent font-editorial-italic text-[#c9a77c]">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export function extractHeroTagline(rawHeadline, fallback = 'From blank screen to live product.') {
   const raw = typeof rawHeadline === 'string' ? rawHeadline.trim() : '';
   if (!raw) return fallback;

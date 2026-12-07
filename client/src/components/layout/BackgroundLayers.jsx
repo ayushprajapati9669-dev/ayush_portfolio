@@ -39,7 +39,6 @@ const COSMIC_STARS = [
 
 export function BackgroundLayers() {
   const location = useLocation();
-  const [scrollProgress, setScrollProgress] = useState(0);
   const isHome = location.pathname === '/';
 
   // Detect admin or login pages — no public background effects
@@ -48,29 +47,118 @@ export function BackgroundLayers() {
     (location.pathname.startsWith('/admin') || location.pathname.startsWith('/login'))
   );
 
-  const [show3dFx, setShow3dFx] = useState(!isAdmin);
-  const [showLandscape, setShowLandscape] = useState(!isAdmin);
+  const [show3dFx, setShow3dFx] = useState(false);
+  const [showLandscape, setShowLandscape] = useState(() => {
+    if (typeof window === 'undefined' || isAdmin) return false;
+    return window.innerWidth >= 768;
+  });
 
+  const progressBarRef = useRef(null);
+  const landscapeImgRef = useRef(null);
+  const horizonBreathRef = useRef(null);
+  const birdsWrapRef = useRef(null);
+  const goldGlowRef = useRef(null);
+  const scrollProgressRef = useRef(0);
+
+  // Defer WebGL Three.js scene & mobile landscape photo until post-LCP idle / interaction
   useEffect(() => {
-    if (isAdmin) {
+    if (typeof window === 'undefined' || isAdmin) {
       setShow3dFx(false);
       setShowLandscape(false);
-    } else {
-      setShow3dFx(true);
-      setShowLandscape(true);
+      return;
     }
+
+    const reduceMotion =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isMobile = window.innerWidth < 768;
+
+    let landscapeIdle = null;
+    if (!isMobile) {
+      setShowLandscape(true);
+    } else {
+      landscapeIdle = runOnIdle(() => setShowLandscape(true), { timeout: 1200 });
+    }
+
+    if (reduceMotion) {
+      setShow3dFx(false);
+      return () => {
+        cancelIdle(landscapeIdle);
+      };
+    }
+
+    let mounted = true;
+    let fxTimer = null;
+    let fxIdle = null;
+
+    const activateFx = () => {
+      if (!mounted) return;
+      setShow3dFx(true);
+      cleanupListeners();
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener('scroll', activateFx);
+      window.removeEventListener('pointerdown', activateFx);
+      window.removeEventListener('touchstart', activateFx);
+      window.removeEventListener('keydown', activateFx);
+    };
+
+    window.addEventListener('scroll', activateFx, { passive: true, once: true });
+    window.addEventListener('pointerdown', activateFx, { passive: true, once: true });
+    window.addEventListener('touchstart', activateFx, { passive: true, once: true });
+    window.addEventListener('keydown', activateFx, { passive: true, once: true });
+
+    // On desktop, activate 3D Twilight Birds immediately on first pointer move or well after initial paint; on mobile load strictly on engagement
+    if (!isMobile) {
+      window.addEventListener('mousemove', activateFx, { passive: true, once: true });
+      fxTimer = setTimeout(() => {
+        fxIdle = runOnIdle(activateFx, { timeout: 2500 });
+      }, 11000);
+    }
+
+    return () => {
+      mounted = false;
+      clearTimeout(fxTimer);
+      cancelIdle(fxIdle);
+      cancelIdle(landscapeIdle);
+      cleanupListeners();
+      window.removeEventListener('mousemove', activateFx);
+    };
   }, [isAdmin]);
 
   const lenis = useSmoothScroll();
 
-  // Scroll Progress Tracking for Hairline Progress Bar & Subtle Parallax (Frame-locked with Lenis)
+  // Direct DOM scroll visual updates (zero React re-renders during scroll)
   useEffect(() => {
     if (typeof window === 'undefined' || isAdmin) return;
+
+    const applyScrollVisuals = (progress) => {
+      const clamped = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+      scrollProgressRef.current = clamped;
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${clamped})`;
+      }
+      if (landscapeImgRef.current) {
+        landscapeImgRef.current.style.transform = `translate3d(0, ${Math.min(100, clamped * 120)}px, 0) scale(1.02)`;
+        landscapeImgRef.current.style.opacity = String(isHome ? Math.max(0.08, 0.92 - clamped * 2.8) : 0.16);
+      }
+      if (horizonBreathRef.current) {
+        horizonBreathRef.current.style.opacity = String(Math.max(0, 1 - clamped * 3.5));
+      }
+      if (birdsWrapRef.current) {
+        birdsWrapRef.current.style.opacity = String(Math.max(0, 1 - clamped * 3.2));
+      }
+      if (goldGlowRef.current) {
+        goldGlowRef.current.style.opacity = String(Math.max(0, 1 - clamped * 3.2));
+      }
+    };
+
+    applyScrollVisuals(scrollProgressRef.current);
 
     if (lenis) {
       const onLenisScroll = (e) => {
         if (typeof e.progress === 'number') {
-          setScrollProgress(e.progress);
+          applyScrollVisuals(e.progress);
         }
       };
       lenis.on('scroll', onLenisScroll);
@@ -84,21 +172,22 @@ export function BackgroundLayers() {
     const handleScroll = () => {
       const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (totalScroll > 0) {
-        setScrollProgress(Math.min(1, Math.max(0, window.scrollY / totalScroll)));
+        applyScrollVisuals(window.scrollY / totalScroll);
       }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [isAdmin, lenis]);
+  }, [isAdmin, isHome, lenis, showLandscape]);
 
   return (
     <>
       {/* Top Hairline Scroll Progress Bar */}
       {!isAdmin && (
         <div
+          ref={progressBarRef}
           className="scroll-progress-bar"
-          style={{ transform: `scaleX(${scrollProgress})` }}
+          style={{ transform: 'scaleX(0)' }}
           aria-hidden="true"
         />
       )}
@@ -133,15 +222,16 @@ export function BackgroundLayers() {
           {showLandscape && (
             <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
               <img
+                ref={landscapeImgRef}
                 src="/images/cinematic-dusk-landscape.webp"
                 alt=""
                 width="1920"
                 height="1080"
                 className="w-full h-full object-cover object-bottom will-change-transform"
                 style={{
-                  transform: `translate3d(0, ${Math.min(100, scrollProgress * 120)}px, 0) scale(1.02)`,
+                  transform: 'translate3d(0, 0px, 0) scale(1.02)',
                   filter: 'contrast(112%) brightness(92%) saturate(108%)',
-                  opacity: isHome ? Math.max(0.08, 0.92 - scrollProgress * 2.8) : 0.16
+                  opacity: isHome ? 0.92 : 0.16
                 }}
                 loading="lazy"
                 fetchpriority="low"
@@ -152,21 +242,23 @@ export function BackgroundLayers() {
 
           {/* Layer 2: Dynamic Living Horizon Warmth Breath */}
           <div
+            ref={horizonBreathRef}
             className="dusk-horizon-breath pointer-events-none transition-opacity duration-500"
-            style={{ opacity: Math.max(0, 1 - scrollProgress * 3.5) }}
+            style={{ opacity: 1 }}
             aria-hidden="true"
           />
 
           {/* Layer 3: Peaceful Twilight Birds Flocking Engine */}
           <div
+            ref={birdsWrapRef}
             className="absolute inset-0 pointer-events-none transition-opacity duration-700 ease-out"
-            style={{ opacity: Math.max(0, 1 - scrollProgress * 3.2) }}
+            style={{ opacity: 1 }}
             aria-hidden="true"
           >
             {show3dFx && (
               <ErrorBoundary fallback={null}>
                 <React.Suspense fallback={null}>
-                  <VantaBirdsBackground scrollProgress={scrollProgress} />
+                  <VantaBirdsBackground />
                 </React.Suspense>
               </ErrorBoundary>
             )}
@@ -202,9 +294,10 @@ export function BackgroundLayers() {
 
       {/* Gold Radial Horizon Ambient Base Glow */}
       <div
+        ref={goldGlowRef}
         className="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 w-[900px] max-w-[100vw] h-[360px] z-0 transition-opacity duration-500"
         style={{
-          opacity: Math.max(0, 1 - scrollProgress * 3.2),
+          opacity: 1,
           background: 'radial-gradient(ellipse 70% 60% at 50% 100%, rgba(212, 175, 55, 0.06), rgba(212, 175, 55, 0.015) 55%, transparent 75%)'
         }}
         aria-hidden="true"

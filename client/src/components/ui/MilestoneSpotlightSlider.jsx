@@ -1,7 +1,6 @@
 import gsap from 'gsap';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
 import '../../styles/components/spotlight-slider.css';
 import { playTick } from '../../utils/audio';
 import { TechLogo } from '../common/TechLogos';
@@ -51,7 +50,6 @@ function getTechIcon(name) {
 }
 
 export function MilestoneSpotlightSlider({ milestones = [] }) {
-  const navigate = useNavigate();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isDeepDiveOpen, setIsDeepDiveOpen] = useState(false);
@@ -98,7 +96,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
     const nonFeatured = published.filter((m) => !m.spotlight && !m.pinned && !Boolean(m.image));
     const candidates = featured.length > 0 ? [...featured, ...nonFeatured] : published;
 
-    return candidates.map((m) => {
+    return candidates.map((m, idx) => {
       // Determine gallery images strictly from CMS data (no external stock URL fallbacks)
       let images = Array.isArray(m.images) && m.images.length > 0
         ? m.images.filter(Boolean)
@@ -155,9 +153,11 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
       return {
         id: m.id || `spotlight-${idx}`,
         title: m.title || 'Featured Engineering Milestone',
+        icon: (m.icon || '').trim() || 'fa-solid fa-layer-group',
+        metaLabel: (m.metaLabel || m.phase || 'Milestone').trim(),
         badgeText,
         badgeIcon,
-        year: m.year ? String(m.year).replace(/year\s*/i, '') : '2024',
+        year: m.year ? String(m.year).replace(/year\s*/i, '') : '',
         labels: m.labels || {
           challenge: 'The Problem',
           solution: 'My Architecture',
@@ -196,9 +196,11 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
           setZoomScale(1);
           setPanOffset({ x: 0, y: 0 });
         } else if (e.key === 'ArrowRight' && lightboxType === 'main') {
-          setCurrentImageIndex((prev) => (prev + 1) % 4);
+          const imgLen = Math.max(1, currentSlide?.images?.length || 1);
+          setCurrentImageIndex((prev) => (prev + 1) % imgLen);
         } else if (e.key === 'ArrowLeft' && lightboxType === 'main') {
-          setCurrentImageIndex((prev) => (prev - 1 + 4) % 4);
+          const imgLen = Math.max(1, currentSlide?.images?.length || 1);
+          setCurrentImageIndex((prev) => (prev - 1 + imgLen) % imgLen);
         }
         return;
       }
@@ -213,7 +215,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxActive, lightboxType, totalSlides]);
+  }, [lightboxActive, lightboxType, totalSlides, currentSlide]);
 
   // 3D Card Tilt Effect on desktop
   const handleMouseMoveTilt = (e) => {
@@ -303,7 +305,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
   // Copy link
   const copySlideLink = () => {
     playTick();
-    const url = `${window.location.origin}/about#${currentSlide.id}`;
+    const url = `${window.location.origin}/journey#${currentSlide.id}`;
     navigator.clipboard.writeText(url)
       .then(() => addToast('Link copied to clipboard!', 'success'))
       .catch(() => addToast('Could not copy link', 'info'));
@@ -646,21 +648,25 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
                         <span className="proof-title">{proof.title}</span>
                         <div className="proof-meta">
                           <span className="verified-dot" />
-                          <span>Verified • {proof.size || '1.8 MB'}</span>
+                          <span>Verified{proof.size ? ` • ${proof.size}` : ''}</span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="proof-action"
-                        title="Download Proof"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          playTick();
-                          addToast(`Downloading ${proof.title}...`, 'info');
-                        }}
-                      >
-                        <i className="fa-solid fa-download" />
-                      </button>
+                      {(proof.downloadUrl || proof.url) && (
+                        <a
+                          href={proof.downloadUrl || proof.url}
+                          download={proof.title || true}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="proof-action flex items-center justify-center"
+                          title={`Download ${proof.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playTick();
+                          }}
+                        >
+                          <i className="fa-solid fa-download" />
+                        </a>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -704,7 +710,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
         <div className="timeline-footer">
           <div className="timeline-label">
             <i className="fa-solid fa-trophy" />
-            <span>ALL WINS:</span>
+            <span>HIGHLIGHTS:</span>
           </div>
           <div className="timeline-track">
             {spotlightSlides.map((slide, sIdx) => {
@@ -783,7 +789,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
               onMouseMove={handleMouseMovePan}
               onMouseUp={handleMouseUpPan}
             >
-              {lightboxType === 'main' && (
+              {lightboxType === 'main' && (currentSlide.images?.length || 0) > 1 && (
                 <>
                   <button
                     type="button"
@@ -791,7 +797,8 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       playTick();
-                      setCurrentImageIndex((prev) => (prev - 1 + 4) % 4);
+                      const len = Math.max(1, currentSlide.images?.length || 1);
+                      setCurrentImageIndex((prev) => (prev - 1 + len) % len);
                       setZoomScale(1);
                       setPanOffset({ x: 0, y: 0 });
                     }}
@@ -805,7 +812,8 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       playTick();
-                      setCurrentImageIndex((prev) => (prev + 1) % 4);
+                      const len = Math.max(1, currentSlide.images?.length || 1);
+                      setCurrentImageIndex((prev) => (prev + 1) % len);
                       setZoomScale(1);
                       setPanOffset({ x: 0, y: 0 });
                     }}
