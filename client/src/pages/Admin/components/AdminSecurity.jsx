@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { validatePasswordStrength } from '../../../utils/validation';
 import { playTick } from '../../../utils/audio';
+import { getAdminSummary } from '../../../services/api';
 import { FormErrorMessage } from './common/FormErrorMessage';
 
 export function AdminSecurity({
@@ -14,6 +15,21 @@ export function AdminSecurity({
   });
   const [errors, setErrors] = useState({});
   const [isUpdating, setIsUpdating] = useState(false);
+  const [emailCap, setEmailCap] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getAdminSummary()
+      .then((res) => {
+        if (active && res?.capabilities?.email) {
+          setEmailCap(res.capabilities.email);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleUpdate = async (e) => {
     e.preventDefault();
@@ -71,6 +87,39 @@ export function AdminSecurity({
             <i className="fa-solid fa-lock" /> Master Access Protected
           </span>
         </div>
+      </div>
+
+      <div className="glass-card-admin p-5 sm:p-6 max-w-2xl border border-white/10">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <i className="fa-solid fa-envelope-shield text-yellow-400" />
+              <span>Email OTP Recovery &amp; Inquiry Alerts</span>
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Password recovery uses a 6-digit one-time OTP emailed to your verified administrator address (with zero static recovery keys).
+            </p>
+          </div>
+          <span
+            className={`font-mono text-[11px] px-2.5 py-1 rounded-lg border ${
+              emailCap?.configured
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+            }`}
+          >
+            {emailCap === null
+              ? 'Checking email status...'
+              : emailCap.configured
+                ? `Active (${String(emailCap.provider).toUpperCase()})`
+                : 'Email Env Pending'}
+          </span>
+        </div>
+        {emailCap && (
+          <div className="mt-3 pt-3 border-t border-white/10 text-[11px] font-mono text-slate-400 flex flex-wrap gap-x-5 gap-y-1">
+            <span>Owner Inbox: <strong className="text-slate-200">{emailCap.ownerEmailMasked || 'Not set'}</strong></span>
+            <span>Sender: <strong className="text-slate-200">{emailCap.senderEmailMasked || 'Not set'}</strong></span>
+          </div>
+        )}
       </div>
 
       <div className="glass-card-admin p-6 sm:p-8 space-y-5 max-w-2xl">

@@ -1,8 +1,31 @@
-export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
 
 export function buildApiUrl(pathname) {
   const path = typeof pathname === 'string' && pathname.startsWith('/') ? pathname : `/${pathname || ''}`;
   return API_BASE ? `${API_BASE}${path}` : path;
+}
+
+/**
+ * Resolves the effective API origin for display/copy snippets (Admin API docs, cURL examples).
+ */
+export function getApiBaseUrl() {
+  if (API_BASE) return API_BASE;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return 'https://ayushprajapati.dev';
+}
+
+/**
+ * Prefixes server-stored relative `/uploads/...` URLs with `VITE_API_BASE` on split frontend/backend deployments.
+ */
+export function resolveMediaUrl(url) {
+  if (typeof url !== 'string') return url;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/uploads/') && API_BASE) {
+    return `${API_BASE}${trimmed}`;
+  }
+  return url;
 }
 const SESSION_STORAGE_KEY = 'ayush_modern_portfolio_admin_session_v4';
 
@@ -13,15 +36,11 @@ export function setCsrfToken(token) {
   csrfTokenMemory = token || null;
 }
 
-export function getCsrfToken() {
-  return csrfTokenMemory;
-}
-
 function isSignedToken(value) {
   return typeof value === 'string' && value.includes('.') && value.split('.').length === 2;
 }
 
-export function getActiveSession() {
+function getActiveSession() {
   try {
     const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) return JSON.parse(raw);
@@ -93,14 +112,6 @@ export async function refreshSessionFromServer() {
   })();
 
   return pendingSessionRefresh;
-}
-
-export function getActiveSessionToken() {
-  const session = getActiveSession();
-  if (session?.token) return session.token;
-  if (csrfTokenMemory) return csrfTokenMemory;
-  if (session?.csrfToken) return session.csrfToken;
-  return null;
 }
 
 export async function apiRequest(pathname, options = {}) {
@@ -307,10 +318,6 @@ export async function uploadImageViaCloudinary(file, optionsOrSettings = {}) {
   return uploadFileUrl(file, optionsOrSettings, 'general');
 }
 
-export async function uploadPdfViaCloudinary(file, optionsOrSettings = {}) {
-  return uploadFileUrl(file, optionsOrSettings, 'resume', 'application/pdf');
-}
-
 export async function uploadCertificateFile(file, optionsOrSettings = {}) {
   if (!file) return null;
   const dataUrl = await fileToDataUrl(file);
@@ -402,4 +409,34 @@ export async function adminAiAssist(action, payload = {}) {
 
 export async function getAdminAiStatus() {
   return apiRequest('/api/admin/ai/status');
+}
+
+export async function getAdminSummary() {
+  return apiRequest('/api/admin/summary');
+}
+
+export async function requestPasswordResetOtp(usernameOrEmail) {
+  return apiRequest('/api/auth/forgot-password/request', {
+    method: 'POST',
+    body: { usernameOrEmail }
+  });
+}
+
+export async function verifyPasswordResetOtp({ usernameOrEmail, otp, newPassword }) {
+  return apiRequest('/api/auth/forgot-password/verify', {
+    method: 'POST',
+    body: { usernameOrEmail, otp, newPassword }
+  });
+}
+
+export async function sendAdminMessageReply(messageId, { subject, replyText, sendEmail = true, sendCopyToSelf = false }) {
+  return apiRequest(`/api/admin/messages/${encodeURIComponent(messageId)}/reply`, {
+    method: 'POST',
+    body: {
+      subject,
+      replyText,
+      sendEmail,
+      sendCopyToSelf
+    }
+  });
 }

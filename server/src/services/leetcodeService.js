@@ -1,8 +1,16 @@
 const https = require('https');
 
-let memoryCache = null;
-let lastFetchTime = 0;
+const metricsCache = new Map();
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes cache
+
+function extractLeetCodeUsername(socialUrlOrHandle, fallback = 'ayush7162') {
+  const raw = String(socialUrlOrHandle || '').trim();
+  if (!raw) return fallback;
+  const match = raw.match(/leetcode\.com\/(?:u\/)?([a-zA-Z0-9_-]+)/i);
+  if (match && match[1]) return match[1];
+  if (/^[a-zA-Z0-9_-]{2,40}$/.test(raw)) return raw;
+  return fallback;
+}
 
 // Real verified baseline stats from https://leetcode.com/u/ayush7162/
 const REAL_BASELINE_STATS = {
@@ -62,7 +70,18 @@ async function fetchFromLeetcodeGQL(username = 'ayush7162') {
                 count
                 submissions
               }
+              totalSubmissionNum {
+                difficulty
+                count
+                submissions
+              }
             }
+          }
+          recentAcSubmissionList(username: $username, limit: 5) {
+            title
+            timestamp
+            statusDisplay
+            lang
           }
         }
       `,
@@ -112,53 +131,100 @@ async function fetchFromRestProxy(username = 'ayush7162') {
   return await res.json();
 }
 
-async function getLeetCodeMetrics(username = 'ayush7162') {
+async function getLeetCodeMetrics(rawUsername = 'ayush7162') {
+  const username = extractLeetCodeUsername(rawUsername, 'ayush7162');
+  const cacheKey = username.toLowerCase();
   const now = Date.now();
-  if (memoryCache && now - lastFetchTime < CACHE_TTL_MS) {
-    return memoryCache;
+  const cached = metricsCache.get(cacheKey);
+  if (cached && now - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.data;
   }
+
+  const isDefaultOwner = cacheKey === 'ayush7162';
+  const baseDefaults = isDefaultOwner
+    ? REAL_BASELINE_STATS
+    : {
+        username,
+        profileUrl: `https://leetcode.com/u/${username}/`,
+        realName: username,
+        avatar: '',
+        totalSolved: 0,
+        totalQuestions: REAL_BASELINE_STATS.totalQuestions,
+        easySolved: 0,
+        totalEasy: REAL_BASELINE_STATS.totalEasy,
+        mediumSolved: 0,
+        totalMedium: REAL_BASELINE_STATS.totalMedium,
+        hardSolved: 0,
+        totalHard: REAL_BASELINE_STATS.totalHard,
+        acceptanceRate: 0,
+        ranking: 0,
+        reputation: 0,
+        badges: [],
+        recentSubmissions: []
+      };
 
   // 1. Try direct LeetCode GraphQL
   try {
     const raw = await fetchFromLeetcodeGQL(username);
     const user = raw?.data?.matchedUser;
     const allQuestions = raw?.data?.allQuestionsCount || [];
+    const liveRecentList = Array.isArray(raw?.data?.recentAcSubmissionList) ? raw.data.recentAcSubmissionList : [];
 
     if (user && user.submitStats && Array.isArray(user.submitStats.acSubmissionNum)) {
       const subs = user.submitStats.acSubmissionNum;
-      const all = subs.find((s) => s.difficulty === 'All')?.count;
+      const totalSubs = Array.isArray(user.submitStats.totalSubmissionNum) ? user.submitStats.totalSubmissionNum : [];
+      const all = subs.find((s) => s.difficulty === 'All');
+      const totalAllSub = totalSubs.find((s) => s.difficulty === 'All');
       const easy = subs.find((s) => s.difficulty === 'Easy')?.count;
       const medium = subs.find((s) => s.difficulty === 'Medium')?.count;
       const hard = subs.find((s) => s.difficulty === 'Hard')?.count;
 
-      const totalQ = allQuestions.find((q) => q.difficulty === 'All')?.count || REAL_BASELINE_STATS.totalQuestions;
-      const totalE = allQuestions.find((q) => q.difficulty === 'Easy')?.count || REAL_BASELINE_STATS.totalEasy;
-      const totalM = allQuestions.find((q) => q.difficulty === 'Medium')?.count || REAL_BASELINE_STATS.totalMedium;
-      const totalH = allQuestions.find((q) => q.difficulty === 'Hard')?.count || REAL_BASELINE_STATS.totalHard;
+      const totalQ = allQuestions.find((q) => q.difficulty === 'All')?.count || baseDefaults.totalQuestions;
+      const totalE = allQuestions.find((q) => q.difficulty === 'Easy')?.count || baseDefaults.totalEasy;
+      const totalM = allQuestions.find((q) => q.difficulty === 'Medium')?.count || baseDefaults.totalMedium;
+      const totalH = allQuestions.find((q) => q.difficulty === 'Hard')?.count || baseDefaults.totalHard;
 
-      if (typeof all === 'number') {
-        memoryCache = {
-          ...REAL_BASELINE_STATS,
+      const computedAcceptance =
+        all?.submissions > 0 && totalAllSub?.submissions > 0
+          ? Number(((all.submissions / totalAllSub.submissions) * 100).toFixed(1))
+          : baseDefaults.acceptanceRate;
+
+      const formattedRecent = liveRecentList.length > 0
+        ? liveRecentList.slice(0, 5).map((s) => ({
+            title: s.title,
+            status: s.statusDisplay || 'Accepted',
+            lang: s.lang ? s.lang.charAt(0).toUpperCase() + s.lang.slice(1) : 'Code',
+            difficulty: '',
+            time: 'Recently'
+          }))
+        : baseDefaults.recentSubmissions;
+
+      if (typeof all?.count === 'number') {
+        const result = {
+          ...baseDefaults,
           username,
           profileUrl: `https://leetcode.com/u/${username}/`,
-          totalSolved: all,
-          easySolved: easy ?? REAL_BASELINE_STATS.easySolved,
-          mediumSolved: medium ?? REAL_BASELINE_STATS.mediumSolved,
-          hardSolved: hard ?? REAL_BASELINE_STATS.hardSolved,
+          realName: user.profile?.realName || baseDefaults.realName,
+          totalSolved: all.count,
+          easySolved: easy ?? baseDefaults.easySolved,
+          mediumSolved: medium ?? baseDefaults.mediumSolved,
+          hardSolved: hard ?? baseDefaults.hardSolved,
           totalQuestions: totalQ,
           totalEasy: totalE,
           totalMedium: totalM,
           totalHard: totalH,
-          ranking: user.profile?.ranking || REAL_BASELINE_STATS.ranking,
-          avatar: user.profile?.userAvatar || REAL_BASELINE_STATS.avatar,
+          acceptanceRate: computedAcceptance,
+          ranking: user.profile?.ranking || baseDefaults.ranking,
+          avatar: user.profile?.userAvatar || baseDefaults.avatar,
+          recentSubmissions: formattedRecent,
           source: 'live-leetcode-gql',
           lastUpdated: new Date().toISOString()
         };
-        lastFetchTime = now;
-        return memoryCache;
+        metricsCache.set(cacheKey, { data: result, fetchedAt: now });
+        return result;
       }
     }
-  } catch (err) {
+  } catch (_err) {
     // Attempt REST proxy fallback
   }
 
@@ -166,19 +232,19 @@ async function getLeetCodeMetrics(username = 'ayush7162') {
   try {
     const restData = await fetchFromRestProxy(username);
     if (restData && typeof restData.totalSolved === 'number') {
-      memoryCache = {
-        ...REAL_BASELINE_STATS,
+      const result = {
+        ...baseDefaults,
         username,
         profileUrl: `https://leetcode.com/u/${username}/`,
         totalSolved: restData.totalSolved,
-        easySolved: restData.easySolved ?? REAL_BASELINE_STATS.easySolved,
-        mediumSolved: restData.mediumSolved ?? REAL_BASELINE_STATS.mediumSolved,
-        hardSolved: restData.hardSolved ?? REAL_BASELINE_STATS.hardSolved,
-        totalQuestions: restData.totalQuestions || REAL_BASELINE_STATS.totalQuestions,
-        totalEasy: restData.totalEasy || REAL_BASELINE_STATS.totalEasy,
-        totalMedium: restData.totalMedium || REAL_BASELINE_STATS.totalMedium,
-        totalHard: restData.totalHard || REAL_BASELINE_STATS.totalHard,
-        ranking: restData.ranking || REAL_BASELINE_STATS.ranking,
+        easySolved: restData.easySolved ?? baseDefaults.easySolved,
+        mediumSolved: restData.mediumSolved ?? baseDefaults.mediumSolved,
+        hardSolved: restData.hardSolved ?? baseDefaults.hardSolved,
+        totalQuestions: restData.totalQuestions || baseDefaults.totalQuestions,
+        totalEasy: restData.totalEasy || baseDefaults.totalEasy,
+        totalMedium: restData.totalMedium || baseDefaults.totalMedium,
+        totalHard: restData.totalHard || baseDefaults.totalHard,
+        ranking: restData.ranking || baseDefaults.ranking,
         recentSubmissions: (restData.recentSubmissions || []).slice(0, 5).map((s) => ({
           title: s.title,
           status: s.statusDisplay,
@@ -189,23 +255,23 @@ async function getLeetCodeMetrics(username = 'ayush7162') {
         source: 'live-rest-proxy',
         lastUpdated: new Date().toISOString()
       };
-      lastFetchTime = now;
-      return memoryCache;
+      metricsCache.set(cacheKey, { data: result, fetchedAt: now });
+      return result;
     }
-  } catch (err) {
-    // Graceful fallback to real verified baseline stats
+  } catch (_err) {
+    // Graceful fallback
   }
 
-  // 3. Fallback to real verified baseline stats (matches https://leetcode.com/u/ayush7162/)
-  memoryCache = {
-    ...REAL_BASELINE_STATS,
+  const fallbackResult = {
+    ...baseDefaults,
     lastUpdated: new Date().toISOString()
   };
-  lastFetchTime = now;
-  return memoryCache;
+  metricsCache.set(cacheKey, { data: fallbackResult, fetchedAt: now });
+  return fallbackResult;
 }
 
 module.exports = {
+  extractLeetCodeUsername,
   getLeetCodeMetrics,
   getLeetCodeStats: getLeetCodeMetrics
 };

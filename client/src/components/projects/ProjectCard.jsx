@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getGsap } from '../../utils/lazyGsap';
+import { resolveMediaUrl } from '../../services/api';
 import '../../styles/components/cards.css';
 
 // Authentic, colorful brand tech icons for top 1% developer portfolio
@@ -109,7 +110,7 @@ export function ProjectCard({
     '/images/ai-agentic-preview.webp',
     '/images/ai-chat-preview.webp'
   ]);
-  const imgSrc = rawThumb && !deletedLocalThumbs.has(rawThumb) ? rawThumb : '';
+  const imgSrc = rawThumb && !deletedLocalThumbs.has(rawThumb) ? resolveMediaUrl(rawThumb) : '';
 
   const liveHref = proj.liveDemoUrl || '';
   const githubHref = proj.githubUrl || '';

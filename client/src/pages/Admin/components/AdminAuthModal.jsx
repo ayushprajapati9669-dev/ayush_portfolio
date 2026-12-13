@@ -16,8 +16,9 @@ function FormErrorMessage({ message }) {
 
 export function AdminAuthModal({
   loginAdmin,
-  resetAdminPassword,
-  recoverAdminPassword,
+  emailRecoveryEnabled = true,
+  requestAdminPasswordOtp,
+  verifyAdminPasswordOtp,
   showToast
 }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'forgot'
@@ -26,15 +27,28 @@ export function AdminAuthModal({
   const [authErrors, setAuthErrors] = useState({});
   const [resetSuccessBanner, setResetSuccessBanner] = useState('');
 
-  // Recovery Form State
+  // Email OTP Recovery State
+  const [otpStep, setOtpStep] = useState('request'); // 'request' | 'verify'
   const [recoveryUser, setRecoveryUser] = useState('');
-  const [recoveryKey, setRecoveryKey] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpInfoBanner, setOtpInfoBanner] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showResetPass, setShowResetPass] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
 
   const cardRef = useRef(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   // GSAP Entrance (deferred cleanly via lazyGsap on desktop; instant paint on mobile)
   useEffect(() => {
@@ -108,24 +122,60 @@ export function AdminAuthModal({
     }
   };
 
-  const handleRecoverySubmit = async (e) => {
+  const handleRequestOtp = async (e) => {
+    if (e) e.preventDefault();
+    const cleanUser = recoveryUser.trim();
+    if (!cleanUser) {
+      setAuthErrors({ recoveryUser: 'Admin email or username is required.' });
+      shakeCard();
+      return;
+    }
+
+    if (typeof requestAdminPasswordOtp !== 'function') {
+      setAuthErrors({ banner: 'Email OTP recovery handler is unavailable.' });
+      shakeCard();
+      return;
+    }
+
+    setIsSendingOtp(true);
+    setAuthErrors({});
+    playTick();
+
+    const res = await requestAdminPasswordOtp(cleanUser);
+    setIsSendingOtp(false);
+
+    if (!res.ok) {
+      shakeCard();
+      setAuthErrors({
+        banner: res.error || 'Could not dispatch verification OTP email.'
+      });
+      return;
+    }
+
+    setOtpStep('verify');
+    setOtpInfoBanner(res.message || 'A 6-digit OTP code has been sent to the registered administrator email.');
+    setResendCooldown(res.cooldownSeconds || 60);
+    if (typeof showToast === 'function') {
+      showToast('Verification OTP sent to administrator email!', 'fa-envelope-circle-check');
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (e) => {
     e.preventDefault();
     const errs = {};
+    const cleanOtp = otpCode.trim();
 
     if (!recoveryUser.trim()) {
       errs.recoveryUser = 'Admin email or username is required.';
     }
-
-    if (!recoveryKey.trim()) {
-      errs.recoveryKey = 'Master recovery key is required.';
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      errs.otpCode = 'Enter the 6-digit OTP code sent to your email.';
     }
-
     if (!newPassword) {
       errs.newPassword = 'New password is required.';
     } else if (newPassword.length < 10) {
       errs.newPassword = 'Password must be at least 10 characters long.';
     }
-
     if (!confirmPassword) {
       errs.confirmPassword = 'Please confirm your new password.';
     } else if (newPassword !== confirmPassword) {
@@ -138,20 +188,19 @@ export function AdminAuthModal({
       return;
     }
 
-    setIsResetting(true);
-    setAuthErrors({});
-    playTick();
-
-    if (typeof recoverAdminPassword !== 'function') {
-      setIsResetting(false);
-      setAuthErrors({ banner: 'Password recovery handler is unavailable. Please check server.' });
+    if (typeof verifyAdminPasswordOtp !== 'function') {
+      setAuthErrors({ banner: 'OTP verification handler is unavailable.' });
       shakeCard();
       return;
     }
 
-    const res = await recoverAdminPassword({
+    setIsResetting(true);
+    setAuthErrors({});
+    playTick();
+
+    const res = await verifyAdminPasswordOtp({
       usernameOrEmail: recoveryUser.trim(),
-      recoveryKey: recoveryKey.trim(),
+      otp: cleanOtp,
       newPassword
     });
 
@@ -160,15 +209,18 @@ export function AdminAuthModal({
     if (!res.ok) {
       shakeCard();
       setAuthErrors({
-        banner: res.error || 'Failed to reset password. Please verify your credentials.'
+        banner: res.error || 'Failed to verify OTP and reset password.'
       });
     } else {
       setLoginUser(recoveryUser.trim());
-      setRecoveryKey('');
+      setOtpCode('');
+      setOtpStep('request');
+      setOtpInfoBanner('');
+      setResendCooldown(0);
       setNewPassword('');
       setConfirmPassword('');
       setAuthMode('login');
-      setResetSuccessBanner('Password reset successfully! Please sign in with your new password.');
+      setResetSuccessBanner('Password reset via Email OTP! Please sign in with your new password.');
       setAuthErrors({});
       if (typeof showToast === 'function') {
         showToast('Password reset successfully! You can now sign in.', 'fa-check');
@@ -181,15 +233,15 @@ export function AdminAuthModal({
       <div ref={cardRef} className="glass-card-admin rounded-3xl p-7 sm:p-9 space-y-6 border border-yellow-400/30">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 rounded-full bg-yellow-400/10 border border-yellow-400/30 px-3 py-1 font-mono text-[10px] font-bold text-yellow-400">
-            <i className={`fa-solid ${authMode === 'forgot' ? 'fa-key' : 'fa-lock'} text-xs`} />
-            <span>{authMode === 'forgot' ? 'ADMIN CREDENTIAL RECOVERY' : 'PROTECTED ADMIN PORTAL'}</span>
+            <i className={`fa-solid ${authMode === 'forgot' ? 'fa-envelope-open-text' : 'fa-lock'} text-xs`} />
+            <span>{authMode === 'forgot' ? 'EMAIL OTP PASSWORD RECOVERY' : 'PROTECTED ADMIN PORTAL'}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-            {authMode === 'forgot' ? 'Reset Admin Password' : 'Administrator Sign In'}
+            {authMode === 'forgot' ? 'Recover via Email OTP' : 'Administrator Sign In'}
           </h1>
           <p className="text-xs leading-relaxed text-slate-400">
             {authMode === 'forgot'
-              ? 'Verify your registered recovery details to set a new administrator password.'
+              ? 'Verify a one-time 6-digit code sent to your configured administrator email to set a new password.'
               : 'Authorized access only. Sign in with your administrator credentials to manage portfolio content.'}
           </p>
         </div>
@@ -209,112 +261,189 @@ export function AdminAuthModal({
         )}
 
         {authMode === 'forgot' ? (
-          <form onSubmit={handleRecoverySubmit} noValidate className="space-y-4">
-            <div>
-              <label className="block font-mono text-xs text-slate-400 mb-1">
-                Admin Username or Email *
-              </label>
-              <input
-                type="text"
-                name="recoveryUser"
-                autoComplete="username"
-                value={recoveryUser}
-                onChange={(e) => setRecoveryUser(e.target.value)}
-                placeholder="Enter admin username or email"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-              />
-              <FormErrorMessage message={authErrors.recoveryUser} />
-            </div>
+          otpStep === 'request' ? (
+            <form onSubmit={handleRequestOtp} noValidate className="space-y-4">
+              {!emailRecoveryEnabled && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] text-amber-200 leading-relaxed">
+                  Email provider is not yet configured in server environment (<code className="font-mono">BREVO_API_KEY</code>,{' '}
+                  <code className="font-mono">SMTP_USER/SMTP_PASS</code>, or <code className="font-mono">RESEND_API_KEY</code>).
+                </div>
+              )}
 
-            <div>
-              <label className="block font-mono text-xs text-slate-400 mb-1">
-                Master Recovery Key *
-              </label>
-              <input
-                type="password"
-                name="recoveryKey"
-                value={recoveryKey}
-                onChange={(e) => setRecoveryKey(e.target.value)}
-                placeholder="Enter server Master Recovery Key"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-              />
-              <p className="mt-1 text-[11px] text-slate-500">
-                Requires the high-entropy ADMIN_RECOVERY_KEY configured on the server.
-              </p>
-              <FormErrorMessage message={authErrors.recoveryKey} />
-            </div>
+              <div>
+                <label className="block font-mono text-xs text-slate-400 mb-1">
+                  Admin Username or Email *
+                </label>
+                <input
+                  type="text"
+                  name="recoveryUser"
+                  autoComplete="username"
+                  value={recoveryUser}
+                  onChange={(e) => setRecoveryUser(e.target.value)}
+                  placeholder="Enter admin username or email"
+                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  A 6-digit OTP (valid for 10 minutes) will be emailed only to your registered administrator inbox.
+                </p>
+                <FormErrorMessage message={authErrors.recoveryUser} />
+              </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block font-mono text-xs text-slate-400">New Password *</label>
+              <button
+                type="submit"
+                disabled={isSendingOtp}
+                className="btn-save w-full py-3 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {isSendingOtp ? (
+                  <>
+                    <i className="fa-solid fa-spinner fa-spin" />
+                    <span>Sending Verification OTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fa-solid fa-paper-plane" />
+                    <span>Send 6-Digit Email OTP →</span>
+                  </>
+                )}
+              </button>
+
+              <div className="text-center pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowResetPass((prev) => !prev)}
-                  className="font-mono text-[11px] text-yellow-400/90 hover:text-yellow-300 transition-colors"
+                  onClick={() => {
+                    playTick();
+                    setAuthMode('login');
+                    setAuthErrors({});
+                  }}
+                  className="font-mono text-xs text-yellow-400 hover:underline inline-flex items-center gap-1.5"
                 >
-                  {showResetPass ? 'Hide' : 'Show'}
+                  ← Back to Administrator Sign In
                 </button>
               </div>
-              <input
-                type={showResetPass ? 'text' : 'password'}
-                name="newPassword"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimum 10 characters"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-              />
-              <FormErrorMessage message={authErrors.newPassword} />
-            </div>
-
-            <div>
-              <label className="block font-mono text-xs text-slate-400 mb-1">
-                Confirm New Password *
-              </label>
-              <input
-                type={showResetPass ? 'text' : 'password'}
-                name="confirmPassword"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-              />
-              <FormErrorMessage message={authErrors.confirmPassword} />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isResetting}
-              className="btn-save w-full py-3 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {isResetting ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin" />
-                  <span>Verifying & Resetting...</span>
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-shield-halved" />
-                  <span>Reset Password & Sign In</span>
-                </>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtpSubmit} noValidate className="space-y-4">
+              {otpInfoBanner && (
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-300 leading-relaxed flex items-start gap-2">
+                  <i className="fa-solid fa-envelope-circle-check text-emerald-400 mt-0.5 shrink-0" />
+                  <span>{otpInfoBanner}</span>
+                </div>
               )}
-            </button>
 
-            <div className="text-center pt-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-mono text-xs text-slate-400">6-Digit Email OTP *</label>
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || isSendingOtp}
+                    onClick={() => handleRequestOtp()}
+                    className="font-mono text-[11px] text-yellow-400 hover:underline disabled:text-slate-500 disabled:no-underline"
+                  >
+                    {isSendingOtp
+                      ? 'Resending...'
+                      : resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : 'Resend OTP'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  name="otpCode"
+                  autoComplete="one-time-code"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-base font-mono tracking-[0.35em] text-yellow-300 outline-none focus:border-yellow-400"
+                />
+                <FormErrorMessage message={authErrors.otpCode} />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-mono text-xs text-slate-400">New Password *</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPass((prev) => !prev)}
+                    className="font-mono text-[11px] text-yellow-400/90 hover:text-yellow-300 transition-colors"
+                  >
+                    {showResetPass ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <input
+                  type={showResetPass ? 'text' : 'password'}
+                  name="newPassword"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimum 10 characters"
+                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+                />
+                <FormErrorMessage message={authErrors.newPassword} />
+              </div>
+
+              <div>
+                <label className="block font-mono text-xs text-slate-400 mb-1">
+                  Confirm New Password *
+                </label>
+                <input
+                  type={showResetPass ? 'text' : 'password'}
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+                />
+                <FormErrorMessage message={authErrors.confirmPassword} />
+              </div>
+
               <button
-                type="button"
-                onClick={() => {
-                  playTick();
-                  setAuthMode('login');
-                  setAuthErrors({});
-                }}
-                className="font-mono text-xs text-yellow-400 hover:underline inline-flex items-center gap-1.5"
+                type="submit"
+                disabled={isResetting}
+                className="btn-save w-full py-3 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                ← Back to Administrator Sign In
+                {isResetting ? (
+                  <>
+                    <i className="fa-solid fa-spinner fa-spin" />
+                    <span>Verifying OTP & Resetting...</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fa-solid fa-shield-halved" />
+                    <span>Verify OTP & Reset Password</span>
+                  </>
+                )}
               </button>
-            </div>
-          </form>
+
+              <div className="flex items-center justify-between pt-2 text-xs font-mono">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setOtpStep('request');
+                    setAuthErrors({});
+                  }}
+                  className="text-slate-400 hover:text-white"
+                >
+                  ← Change account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setAuthMode('login');
+                    setOtpStep('request');
+                    setAuthErrors({});
+                  }}
+                  className="text-yellow-400 hover:underline"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </form>
+          )
         ) : (
           <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
             <div>
@@ -341,7 +470,9 @@ export function AdminAuthModal({
                   onClick={() => {
                     playTick();
                     setAuthMode('forgot');
+                    setOtpStep('request');
                     setAuthErrors({});
+                    setOtpInfoBanner('');
                   }}
                   className="font-mono text-[11px] text-yellow-400 hover:underline"
                 >

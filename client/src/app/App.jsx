@@ -66,10 +66,6 @@ function LazyModals() {
     }
 
     let idleHandle = null;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
-    const delayMs = isAdminRoute ? (isMobile ? 1200 : 800) : (isMobile ? 3500 : 2800);
-
     const interactionEvents = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown', 'mousemove'];
     const activate = () => {
       if (typeof window !== 'undefined') {
@@ -82,8 +78,8 @@ function LazyModals() {
     interactionEvents.forEach((evt) => window.addEventListener(evt, activate, { passive: true, once: true }));
 
     const timer = setTimeout(() => {
-      idleHandle = runOnIdle(activate, { timeout: 1500 });
-    }, delayMs);
+      idleHandle = runOnIdle(activate, { timeout: 200 });
+    }, 80);
 
     return () => {
       clearTimeout(timer);
@@ -146,9 +142,9 @@ function LazyFooter() {
     let idleHandle = null;
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
-    const delayMs = isAdminRoute ? (isMobile ? 1200 : 1000) : (isMobile ? 3800 : 3000);
+    const delayMs = isAdminRoute ? 400 : (isMobile ? 900 : 700);
     const timer = setTimeout(() => {
-      idleHandle = runOnIdle(trigger, { timeout: 2000 });
+      idleHandle = runOnIdle(trigger, { timeout: 600 });
     }, delayMs);
 
     return () => {

@@ -4,7 +4,11 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { Analytics } = require('../models');
 
-const ANALYTICS_FILE = path.resolve(__dirname, '../../data/analytics.json');
+function resolveAnalyticsFilePath(customDataDir) {
+  const dir = customDataDir || process.env.DATA_DIR || path.resolve(__dirname, '../../data');
+  return path.join(dir, 'analytics.json');
+}
+
 const MAX_RECENT_EVENTS = 50;
 const MAX_VISITOR_HASHES = 10000;
 
@@ -184,9 +188,20 @@ function computeVisitorHash(visitorId = '', ip = '', userAgent = '') {
 }
 
 class AnalyticsService {
-  constructor() {
+  constructor(customDataDir) {
+    this.analyticsFile = resolveAnalyticsFilePath(customDataDir);
     this.data = this.loadData();
     this.saveTimeout = null;
+  }
+
+  configureDataDir(dataDir) {
+    if (!dataDir || typeof dataDir !== 'string') return;
+    const nextFile = resolveAnalyticsFilePath(dataDir);
+    if (nextFile !== this.analyticsFile) {
+      this.cancelPendingSave();
+      this.analyticsFile = nextFile;
+      this.data = this.loadData();
+    }
   }
 
   async initMongoSync() {
@@ -209,9 +224,10 @@ class AnalyticsService {
   }
 
   loadData() {
+    const filePath = this.analyticsFile || resolveAnalyticsFilePath();
     try {
-      if (fs.existsSync(ANALYTICS_FILE)) {
-        const raw = fs.readFileSync(ANALYTICS_FILE, 'utf8');
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf8');
         return normalizeAnalyticsData(JSON.parse(raw));
       }
     } catch (e) {
@@ -227,10 +243,11 @@ class AnalyticsService {
       this.saveTimeout = null;
     }
 
+    const filePath = this.analyticsFile || resolveAnalyticsFilePath();
     try {
-      const dir = path.dirname(ANALYTICS_FILE);
+      const dir = path.dirname(filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.writeFileSync(filePath, JSON.stringify(this.data, null, 2), 'utf8');
     } catch (err) {
       console.error('[AnalyticsService] Failed to persist analytics.json:', err.message);
     }

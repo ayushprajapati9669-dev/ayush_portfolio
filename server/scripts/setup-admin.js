@@ -9,9 +9,11 @@
  * Security policy: Refuses to create a hardcoded or weak password (< 10 chars).
  */
 const path = require('path');
+const mongoose = require('mongoose');
 const { getEnvConfig } = require('../src/config/env');
 const { PortfolioDataStore } = require('../src/repositories/portfolioRepository');
 const { hashPassword } = require('../src/services/cryptoService');
+const { User, PortfolioState } = require('../src/models');
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -24,7 +26,7 @@ function parseArgs() {
   return { username: username.trim(), password };
 }
 
-function main() {
+async function main() {
   const { username, password } = parseArgs();
   if (!username || username.length < 3) {
     console.error('Error: ADMIN_USERNAME (or --username) of at least 3 characters is required.');
@@ -38,7 +40,55 @@ function main() {
   const store = new PortfolioDataStore(path.join(config.dataDir, 'portfolio.json'));
   const passwordHash = hashPassword(password);
   const result = store.upsertAdminUser(username, passwordHash);
-  console.log(`Admin account "${result.username}" configured with scrypt password hashing.`);
+  const storedUser = store.findAdminByUsername(result.username);
+  console.log(`Admin account "${result.username}" configured in local store with scrypt password hashing.`);
+
+  const rawUri = String(config.mongoUri || '').trim();
+  const hasCustomMongoUri = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim());
+  if (rawUri && (hasCustomMongoUri || !config.allowFileFallback)) {
+    try {
+      await mongoose.connect(rawUri, { serverSelectionTimeoutMS: 8000 });
+      await User.updateOne(
+        { username: storedUser.username },
+        {
+          $set: {
+            id: storedUser.id,
+            username: storedUser.username,
+            passwordHash,
+            role: storedUser.role || 'admin',
+            updatedAt: new Date().toISOString()
+          }
+        },
+        { upsert: true }
+      );
+      if (PortfolioState) {
+        await PortfolioState.updateMany(
+          { singletonKey: 'main_portfolio' },
+          {
+            $set: {
+              'adminConfig.username': storedUser.username,
+              'adminConfig.passwordHash': passwordHash
+            }
+          }
+        );
+      }
+      console.log(`Admin account "${storedUser.username}" synchronized to MongoDB users collection.`);
+    } catch (err) {
+      if (!config.allowFileFallback) {
+        console.error('Error synchronizing admin user to MongoDB:', err.message);
+        process.exitCode = 1;
+      } else {
+        console.warn('Notice: MongoDB unavailable during setup:admin; local JSON updated only:', err.message);
+      }
+    } finally {
+      if (mongoose.connection.readyState !== 0) {
+        await mongoose.disconnect().catch(() => {});
+      }
+    }
+  }
 }
 
-main();
+main().catch((err) => {
+  console.error('Failed to configure admin account:', err.message || err);
+  process.exit(1);
+});

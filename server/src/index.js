@@ -3,6 +3,7 @@ const { connectMongoDB } = require('./config/db');
 const analyticsService = require('./services/analyticsService');
 
 const { server, config, store } = createPortfolioServer();
+analyticsService.configureDataDir(config.dataDir);
 
 let shuttingDown = false;
 async function gracefulShutdown(signal) {
@@ -36,10 +37,15 @@ server.on('error', (err) => {
   }
 });
 
-connectMongoDB(config.mongoUri, store).finally(() => {
-  server.listen(config.port, '0.0.0.0', () => {
-    console.log(`[Argon Portfolio Server] Listening on http://localhost:${config.port}`);
-    console.log(`[Argon Portfolio Server] Storage engine: ${store.mode}`);
-    console.log(`[Argon Portfolio Server] Admin configured: ${store.hasAnyAdmin()}`);
+connectMongoDB(config.mongoUri, store, { allowFileFallback: config.allowFileFallback })
+  .then(() => {
+    server.listen(config.port, '0.0.0.0', () => {
+      console.log(`[Argon Portfolio Server] Listening on http://localhost:${config.port}`);
+      console.log(`[Argon Portfolio Server] Storage engine: ${store.mode}`);
+      console.log(`[Argon Portfolio Server] Admin configured: ${store.hasAnyAdmin()}`);
+    });
+  })
+  .catch((err) => {
+    console.error('[Argon Portfolio Server] Startup aborted:', err.message);
+    process.exit(1);
   });
-});

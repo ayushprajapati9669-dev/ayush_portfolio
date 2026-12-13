@@ -6,6 +6,7 @@ import { usePortfolio } from '../../app/providers/ThemeProvider';
 import { playTick } from '../../utils/audio';
 import { useScrollLock } from '../../utils/scrollLock';
 import { sendTelemetryEvent } from '../../utils/telemetry';
+import { resolveMediaUrl } from '../../services/api';
 
 export function ResumeModal() {
   const { appState, resumeModalOpen, closeResumeModal } = usePortfolio();
@@ -17,7 +18,7 @@ export function ResumeModal() {
   const p = appState.profile || {};
   const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
   const rawPdfUrl = p.resumeUrl || activeResume?.fileUrl || '';
-  const pdfUrl = rawPdfUrl === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawPdfUrl;
+  const pdfUrl = resolveMediaUrl(rawPdfUrl === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawPdfUrl);
   const displayName = p.displayName || p.name || 'Ayush Prajapati';
   const downloadFileName = activeResume?.fileName || `${displayName.replace(/[^a-zA-Z0-9]+/g, '_')}_Resume.pdf`;
 

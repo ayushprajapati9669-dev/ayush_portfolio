@@ -21,7 +21,7 @@ export function AdminSeo({
     ogTitle: currentSettings.ogTitle || 'Ayush Prajapati — Full-Stack Developer & Software Engineer',
     ogDescription: currentSettings.ogDescription || defaultSeoDesc,
     ogImage: currentSettings.ogImage || '/og-image.png',
-    canonicalUrl: currentSettings.canonicalUrl || 'https://ayushprajapati.dev',
+    canonicalUrl: currentSettings.canonicalUrl || '',
     robotsIndex: currentSettings.robotsIndex || 'index, follow',
     author: currentSettings.author || currentProfile.displayName || 'Ayush Prajapati'
   });
@@ -67,7 +67,7 @@ export function AdminSeo({
       ogTitle: currentSettings.ogTitle || 'Ayush Prajapati — Full-Stack Developer & Software Engineer',
       ogDescription: currentSettings.ogDescription || defaultSeoDesc,
       ogImage: currentSettings.ogImage || '/og-image.png',
-      canonicalUrl: currentSettings.canonicalUrl || 'https://ayushprajapati.dev',
+      canonicalUrl: currentSettings.canonicalUrl || '',
       robotsIndex: currentSettings.robotsIndex || 'index, follow',
       author: currentSettings.author || currentProfile.displayName || 'Ayush Prajapati'
     });
@@ -314,14 +314,26 @@ export function AdminSeo({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 font-sans mb-1.5">Canonical Base URL</label>
+                <div className="flex items-center justify-between mb-1.5 gap-2">
+                  <label className="block text-xs font-semibold text-slate-300 font-sans">Canonical Base URL (Optional)</label>
+                  <button
+                    type="button"
+                    onClick={() => handleChange('canonicalUrl', typeof window !== 'undefined' ? window.location.origin : '')}
+                    className="text-[10px] font-mono text-yellow-400 hover:underline"
+                  >
+                    Use Current URL
+                  </button>
+                </div>
                 <input
                   type="url"
                   value={form.canonicalUrl}
                   onChange={(e) => handleChange('canonicalUrl', e.target.value)}
                   className="w-full text-xs font-sans px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/50 text-white placeholder-slate-500 focus:border-yellow-400/50 outline-none transition-all"
-                  placeholder="https://ayushprajapati.dev"
+                  placeholder="Auto-detect live domain (or e.g. https://ayushprajapati.me)"
                 />
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Leave empty to auto-match your active deploy URL; set after attaching a custom domain (e.g. .me / .dev).
+                </p>
               </div>
 
               <div className="sm:col-span-2">
@@ -443,7 +455,7 @@ export function AdminSeo({
               <div className="p-4 rounded-xl border border-white/10 bg-[#202124] text-white space-y-2 font-sans shadow-lg">
                 <div className="flex items-center gap-2 text-xs text-[#bdc1c6]">
                   <span className="w-4 h-4 rounded-full bg-zinc-700 flex items-center justify-center text-[9px] font-bold text-yellow-400">AP</span>
-                  <div className="truncate">{form.canonicalUrl || 'https://ayushprajapati.dev'}</div>
+                  <div className="truncate">{form.canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://yourdomain.me')}</div>
                   <span className="text-[10px]">⋮</span>
                 </div>
                 <h4 className="text-[#8ab4f8] text-base hover:underline cursor-pointer font-normal line-clamp-1">
@@ -480,7 +492,7 @@ export function AdminSeo({
                 </div>
                 <div className="p-3.5 space-y-1 bg-zinc-900/90">
                   <div className="text-[10px] font-sans uppercase tracking-wider text-slate-400">
-                    {(form.canonicalUrl || 'ayushprajapati.dev').replace(/^https?:\/\//, '')}
+                    {(form.canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : 'yourdomain.me')).replace(/^https?:\/\//, '')}
                   </div>
                   <h4 className="text-sm font-bold text-white line-clamp-1">
                     {form.ogTitle || form.seoTitle || 'Ayush Prajapati Portfolio'}

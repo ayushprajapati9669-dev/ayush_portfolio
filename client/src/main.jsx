@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import './styles/globals.css';
 
 if (typeof window !== 'undefined') {
-  // Asynchronously load Google Fonts & FontAwesome after initial FCP/LCP or upon first user interaction
+  // Load external font & icon stylesheets asynchronously right after first paint (non-render-blocking)
   const loadFonts = () => {
     if (!document.querySelector('link[href*="fonts.googleapis.com"]')) {
       const gf = document.createElement('link');
@@ -35,26 +35,10 @@ if (typeof window !== 'undefined') {
 
   deferredEvents.forEach((evt) => window.addEventListener(evt, loadDeferredStyles, { passive: true, once: true }));
 
-  const isMobile = window.innerWidth < 768;
-  const isAdminRoute = window.location.pathname.startsWith('/admin');
-  const fontDelay = isAdminRoute ? 250 : isMobile ? 3200 : 2600;
-  const iconDelay = isAdminRoute ? 300 : isMobile ? 3400 : 2800;
-
-  setTimeout(() => {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(loadFonts, { timeout: 1500 });
-    } else {
-      loadFonts();
-    }
-  }, fontDelay);
-
-  setTimeout(() => {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(loadIcons, { timeout: 2000 });
-    } else {
-      loadIcons();
-    }
-  }, iconDelay);
+  window.requestAnimationFrame(() => {
+    loadIcons();
+    loadFonts();
+  });
 }
 
 const rootEl = document.getElementById('root');

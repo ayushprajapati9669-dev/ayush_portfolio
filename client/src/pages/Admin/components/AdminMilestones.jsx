@@ -186,7 +186,7 @@ export function AdminMilestones({
       proofs: Array.isArray(item.proofs) ? item.proofs : [],
       published: item.published !== false,
       pinned: !!item.pinned,
-      spotlight: item.spotlight !== undefined ? !!item.spotlight : !!item.pinned,
+      spotlight: Boolean(item.spotlight),
       views: item.views !== undefined ? Number(item.views) : 0,
       createdAt: item.createdAt || new Date().toISOString()
     }));
@@ -326,45 +326,67 @@ export function AdminMilestones({
   const [wizardDemoLink, setWizardDemoLink] = useState('');
   const [wizardRepoLink, setWizardRepoLink] = useState('');
 
-  // Helper functions for 4-slot gallery
+  // Helper functions for 4-slot gallery (uploads directly to backend/Cloudinary — never leaves bloated base64 in state)
+  const uploadMilestoneMedia = async (file, altText) => {
+    const uploadedUrl = await uploadImageViaCloudinary(file, {
+      role: 'milestones',
+      alt: altText
+    });
+    if (!uploadedUrl || uploadedUrl.startsWith('data:image/') || uploadedUrl.startsWith('blob:')) {
+      throw new Error('Server did not return a hosted image URL.');
+    }
+    return uploadedUrl;
+  };
+
   const handleGallerySlotFile = async (slotIdx, file) => {
     if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (PNG, JPG, WebP).', 'fa-triangle-exclamation');
+      return;
+    }
     if (file.size > 5 * 1024 * 1024) {
       showToast('Image file must be under 5MB', 'fa-triangle-exclamation');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target.result;
+    const previousSlotVal = wizardGalleryImages[slotIdx] || '';
+    const previousPrimaryVal = wizardImageData;
+    const tempPreviewUrl = URL.createObjectURL(file);
+    setWizardGalleryImages((prev) => {
+      const next = [...prev];
+      next[slotIdx] = tempPreviewUrl;
+      return next;
+    });
+    if (slotIdx === 0) {
+      setWizardImageData(tempPreviewUrl);
+    }
+
+    try {
+      const uploadedUrl = await uploadMilestoneMedia(file, wizardTitle || `Milestone gallery ${slotIdx + 1}`);
       setWizardGalleryImages((prev) => {
         const next = [...prev];
-        next[slotIdx] = dataUrl;
+        next[slotIdx] = uploadedUrl;
         return next;
       });
       if (slotIdx === 0) {
-        setWizardImageData(dataUrl);
+        setWizardImageData(uploadedUrl);
       }
-    };
-    reader.readAsDataURL(file);
-
-    try {
-      const uploadedUrl = await uploadImageViaCloudinary(file, {
-        role: 'milestones',
-        alt: wizardTitle || `Milestone gallery ${slotIdx + 1}`
-      });
-      if (uploadedUrl) {
-        setWizardGalleryImages((prev) => {
-          const next = [...prev];
-          next[slotIdx] = uploadedUrl;
-          return next;
-        });
-        if (slotIdx === 0) {
-          setWizardImageData(uploadedUrl);
+      showToast(`Gallery Slot ${slotIdx + 1} uploaded!`, 'fa-image');
+    } catch (err) {
+      setWizardGalleryImages((prev) => {
+        const next = [...prev];
+        if (previousSlotVal) {
+          next[slotIdx] = previousSlotVal;
+        } else {
+          next.splice(slotIdx, 1);
         }
-        showToast(`Gallery Slot ${slotIdx + 1} synced!`, 'fa-image');
+        return next;
+      });
+      if (slotIdx === 0) {
+        setWizardImageData(previousPrimaryVal);
       }
-    } catch (_err) {
-      showToast(`Gallery Slot ${slotIdx + 1} loaded locally`, 'fa-image');
+      showToast(err?.message || `Failed to upload Gallery Slot ${slotIdx + 1}. Please retry.`, 'fa-triangle-exclamation');
+    } finally {
+      URL.revokeObjectURL(tempPreviewUrl);
     }
   };
 
@@ -855,7 +877,7 @@ export function AdminMilestones({
   const totalCount = milestones.length;
   const completedCount = milestones.filter((m) => m.status === 'completed').length;
   const focusCount = milestones.filter((m) => m.status === 'focus').length;
-  const spotlightCount = milestones.filter((m) => m.spotlight || m.pinned).length;
+  const spotlightCount = milestones.filter((m) => Boolean(m.spotlight)).length;
 
   // Card Multi-select
   const handleToggleSelect = (id, e) => {
@@ -935,10 +957,10 @@ export function AdminMilestones({
   const handleToggleSpotlight = (id) => {
     playTick();
     const target = milestones.find((m) => m.id === id);
-    const newSpotlight = !(target?.spotlight ?? target?.pinned);
+    const newSpotlight = !Boolean(target?.spotlight);
     const updated = milestones.map((m) => {
       if (m.id === id) {
-        return { ...m, spotlight: newSpotlight, pinned: newSpotlight };
+        return { ...m, spotlight: newSpotlight };
       }
       return m;
     });
@@ -1090,7 +1112,7 @@ export function AdminMilestones({
       metaLabel: target.metaLabel || target.phase || 'Milestone',
       status: target.status || 'completed',
       rating: target.rating || 5,
-      spotlight: Boolean(target.spotlight || target.pinned),
+      spotlight: Boolean(target.spotlight),
       metric: target.metric || ''
     });
   };
@@ -1120,7 +1142,6 @@ export function AdminMilestones({
             progress: inlineForm.status === 'completed' ? 100 : Math.min(Number(m.progress || 70), 90),
             rating: Number(inlineForm.rating) || 5,
             spotlight: Boolean(inlineForm.spotlight),
-            pinned: Boolean(inlineForm.spotlight),
             metric: (inlineForm.metric || '').trim()
           }
         : m
@@ -1297,8 +1318,8 @@ export function AdminMilestones({
     setWizardProgress(70);
     setWizardRating(4);
     setWizardMetric('');
-    setWizardPinned(true);
-    setWizardSpotlight(true);
+    setWizardPinned(false);
+    setWizardSpotlight(false);
     setWizardTags('');
     setWizardLink('');
     setWizardIcon('fa-layer-group');
@@ -1341,8 +1362,8 @@ export function AdminMilestones({
     setWizardProgress(m.progress || 0);
     setWizardRating(m.rating || 0);
     setWizardMetric(m.metric || '');
-    setWizardPinned(Boolean(m.pinned || m.spotlight));
-    setWizardSpotlight(Boolean(m.spotlight ?? m.pinned));
+    setWizardPinned(Boolean(m.pinned));
+    setWizardSpotlight(Boolean(m.spotlight));
     setWizardTags(m.tags ? m.tags.join(', ') : '');
     setWizardLink(m.link || '');
     setWizardIcon(m.icon || 'fa-layer-group');
@@ -1688,26 +1709,26 @@ export function AdminMilestones({
   // Image Upload Handling
   const handleImageFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setWizardImageData(e.target.result);
-      if (!wizardImageAlt) {
-        setWizardImageAlt(`Illustration for ${wizardTitle || 'milestone'}`);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Image file must be under 5MB', 'fa-triangle-exclamation');
+      return;
+    }
+    const previousPrimaryVal = wizardImageData;
+    const tempPreviewUrl = URL.createObjectURL(file);
+    setWizardImageData(tempPreviewUrl);
+    if (!wizardImageAlt) {
+      setWizardImageAlt(`Illustration for ${wizardTitle || 'milestone'}`);
+    }
 
     try {
-      const uploadedUrl = await uploadImageViaCloudinary(file, {
-        role: 'milestones',
-        alt: wizardTitle || 'Milestone image'
-      });
-      if (uploadedUrl) {
-        setWizardImageData(uploadedUrl);
-        showToast('Milestone image uploaded', 'fa-image');
-      }
-    } catch (_err) {
-      showToast('Image uploaded locally', 'fa-image');
+      const uploadedUrl = await uploadMilestoneMedia(file, wizardTitle || 'Milestone image');
+      setWizardImageData(uploadedUrl);
+      showToast('Milestone image uploaded', 'fa-image');
+    } catch (err) {
+      setWizardImageData(previousPrimaryVal);
+      showToast(err?.message || 'Milestone image upload failed. Please retry.', 'fa-triangle-exclamation');
+    } finally {
+      URL.revokeObjectURL(tempPreviewUrl);
     }
   };
 
@@ -1751,11 +1772,19 @@ export function AdminMilestones({
       .map((t) => t.trim())
       .filter(Boolean);
 
-    const cleanGallery = wizardGalleryImages.map((s) => (typeof s === 'string' ? s.trim() : s)).filter(Boolean);
-    if (cleanGallery.length === 0 && (wizardImageData || wizardImageUrl.trim())) {
-      cleanGallery.push(wizardImageData || wizardImageUrl.trim());
+    const isPersistableImage = (val) => typeof val === 'string' && val.trim() && !val.trim().startsWith('blob:');
+    const cleanGallery = wizardGalleryImages
+      .map((s) => (typeof s === 'string' ? s.trim() : ''))
+      .filter(isPersistableImage);
+    const fallbackPrimary = isPersistableImage(wizardImageData)
+      ? wizardImageData.trim()
+      : isPersistableImage(wizardImageUrl)
+        ? wizardImageUrl.trim()
+        : '';
+    if (cleanGallery.length === 0 && fallbackPrimary) {
+      cleanGallery.push(fallbackPrimary);
     }
-    const finalPrimaryImage = cleanGallery[0] || wizardImageData || wizardImageUrl.trim() || null;
+    const finalPrimaryImage = cleanGallery[0] || fallbackPrimary || null;
 
     const cleanMetrics = wizardMetrics
       .map((met) => ({ value: (met.value || '').trim(), label: (met.label || '').trim() }))
@@ -1803,8 +1832,8 @@ export function AdminMilestones({
               progress: Number(wizardProgress) || 0,
               rating: Number(wizardRating) || 0,
               metric: wizardMetric.trim(),
-              pinned: wizardPinned || wizardSpotlight,
-              spotlight: wizardSpotlight,
+              pinned: Boolean(wizardPinned),
+              spotlight: Boolean(wizardSpotlight),
               desc: sanitizedDesc,
               description: sanitizedDesc,
               tags: parsedTags,
@@ -1859,8 +1888,8 @@ export function AdminMilestones({
           metrics: cleanMetrics.length > 0 ? cleanMetrics : [],
           links: cleanLinks.length > 0 ? cleanLinks : [],
           published: true,
-          pinned: wizardPinned || wizardSpotlight,
-          spotlight: wizardSpotlight,
+          pinned: Boolean(wizardPinned),
+          spotlight: Boolean(wizardSpotlight),
           views: 0,
           createdAt: new Date().toISOString()
         };
@@ -2457,7 +2486,7 @@ export function AdminMilestones({
                           >
                             <i className={catInfo.icon} />
                           </div>
-                          {(m.spotlight || m.pinned) && (
+                          {Boolean(m.spotlight) && (
                             <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 border border-amber-500/50 text-[9px] font-mono font-bold text-amber-300 flex items-center gap-1 backdrop-blur-sm shadow">
                               <i className="fa-solid fa-trophy text-[8px] text-amber-400" />
                               <span>Spotlight</span>
@@ -2660,7 +2689,7 @@ export function AdminMilestones({
                                   <i className="fa-solid fa-bolt text-[9px]" /> FOCUS
                                 </span>
                               )}
-                              {(m.spotlight || m.pinned) && !cardImg && (
+                              {Boolean(m.spotlight) && !cardImg && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950/60 border border-amber-500/40 text-amber-400 flex items-center gap-1">
                                   <i className="fa-solid fa-trophy text-[9px]" /> SPOTLIGHT
                                 </span>
@@ -2751,11 +2780,11 @@ export function AdminMilestones({
                         type="button"
                         onClick={() => handleToggleSpotlight(m.id)}
                         className={`w-6 h-6 flex items-center justify-center rounded-lg transition-colors text-[11px] ${
-                          m.spotlight || m.pinned
+                          Boolean(m.spotlight)
                             ? 'text-amber-400 bg-amber-500/20'
                             : 'text-slate-400 hover:text-amber-400 hover:bg-white/10'
                         }`}
-                        title={m.spotlight || m.pinned ? 'Featured in Spotlight (Click to remove)' : 'Add to Spotlight Carousel'}
+                        title={Boolean(m.spotlight) ? 'Featured in Spotlight (Click to remove)' : 'Add to Spotlight Carousel'}
                       >
                         <i className="fa-solid fa-trophy" />
                       </button>
@@ -2890,7 +2919,7 @@ export function AdminMilestones({
                       {/* Node indicator */}
                       <div
                         className={`absolute -left-[31px] top-4 w-3.5 h-3.5 rounded-full border-2 bg-[#091120] transition-transform ${
-                          m.spotlight || m.pinned
+                          Boolean(m.spotlight)
                             ? 'border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.8)]'
                             : 'border-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.6)]'
                         } group-hover:scale-125`}
@@ -2902,7 +2931,7 @@ export function AdminMilestones({
                           <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-300 font-semibold">
                             {catInfo.type}
                           </span>
-                          {(m.spotlight || m.pinned) && (
+                          {Boolean(m.spotlight) && (
                             <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center gap-1">
                               <i className="fa-solid fa-trophy text-[8px]" /> SPOTLIGHT
                             </span>
@@ -3239,16 +3268,13 @@ export function AdminMilestones({
                         <input
                           type="checkbox"
                           checked={wizardSpotlight}
-                          onChange={(e) => {
-                            setWizardSpotlight(e.target.checked);
-                            setWizardPinned(e.target.checked);
-                          }}
+                          onChange={(e) => setWizardSpotlight(e.target.checked)}
                           className="w-4 h-4 rounded text-amber-500 accent-amber-500 cursor-pointer"
                         />
                         <div>
                           <div className="text-xs font-bold text-white flex items-center gap-1.5">
                             <i className="fa-solid fa-trophy text-amber-400" />
-                            Feature in Flagship Spotlight Carousel (Public About Page)
+                            Feature in Flagship Spotlight Carousel (Public Journey Page)
                           </div>
                           <div className="text-[11px] text-slate-300">
                             When enabled, displays in the luxury 3D Spotlight Ecosystem with HD gallery &amp; verified proofs. If unchecked, appears in the bottom journey timeline.

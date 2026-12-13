@@ -10,18 +10,19 @@ function setSecurityHeaders(req, res, config) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
-  const origin = req.headers.origin;
+  const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const normalizedOrigin = rawOrigin.replace(/\/+$/, '');
   const allowedOrigins = String(config.clientOrigin || '')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
   const isDevLocalhost =
     config.nodeEnv !== 'production' &&
-    typeof origin === 'string' &&
-    (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'));
+    Boolean(normalizedOrigin) &&
+    (normalizedOrigin.startsWith('http://localhost:') || normalizedOrigin.startsWith('http://127.0.0.1:'));
 
-  if (origin && (allowedOrigins.includes(origin) || isDevLocalhost)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
+  if (normalizedOrigin && (allowedOrigins.includes(normalizedOrigin) || isDevLocalhost)) {
+    res.setHeader('Access-Control-Allow-Origin', rawOrigin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');

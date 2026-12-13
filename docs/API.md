@@ -23,7 +23,7 @@
 | `POST` | `/api/public/ask-ai` | Context-grounded Ask Ayush AI (strictly scoped to live visible Skills, published Projects, Certificates & Milestones) |
 | `POST` | `/api/public/ai/contact-polish` | Rewrite rough visitor notes into a structured inquiry subject and message |
 | `POST` | `/api/public/contact` | Validate, rate-limit, and save a public contact submission |
-| `GET` | `/api/public/sitemap.xml`, `/sitemap.xml` | Dynamic XML sitemap including published project slugs |
+| `GET` | `/robots.txt`, `/api/public/sitemap.xml`, `/sitemap.xml` | Dynamic `robots.txt` and XML sitemap including published project slugs |
 | `*` | `/api/v1/*` | Public API sandbox endpoints used for CLI/API demonstrations |
 
 ## Authentication Endpoints
@@ -34,7 +34,8 @@
 | `POST` | `/api/auth/logout` | Clear session cookie and revoke active session |
 | `GET` | `/api/auth/session` | Inspect session authentication state and refresh CSRF token |
 | `POST` | `/api/auth/password` | Rotate authenticated admin password (`>=10` chars + complexity) |
-| `POST` | `/api/auth/reset-password`, `/api/auth/forgot-password` | Reset admin password when `ADMIN_RECOVERY_KEY` (`>=16` chars) is configured |
+| `POST` | `/api/auth/forgot-password/request-otp` | Request a 6-digit password reset OTP sent to the registered `ADMIN_EMAIL` |
+| `POST` | `/api/auth/forgot-password/verify`, `/api/auth/reset-password` | Verify 6-digit OTP and reset admin password |
 
 All mutating `/api/admin/*`, `/api/portfolio/sync`, and `/api/auth/password` requests require a valid authenticated session **and** matching `X-CSRF-Token` header.
 
@@ -58,6 +59,7 @@ All mutating `/api/admin/*`, `/api/portfolio/sync`, and `/api/auth/password` req
 | `GET`, `POST`, `DELETE` | `/api/admin/skills[/:id]` | Manage skill categories |
 | `GET`, `POST` | `/api/admin/media` | Upload images/PDFs to Cloudinary (`resource_type: 'auto'`) or local fallback |
 | `GET`, `PATCH`, `DELETE` | `/api/admin/messages[/:id]` | Manage contact inbox messages |
+| `POST` | `/api/admin/messages/:id/reply` | Send transactional email reply to visitor inquiry & log reply thread |
 | `GET`, `PUT`, `POST` | `/api/admin/settings` | Read or update SEO, theme appearance, and maintenance settings |
 | `POST` | `/api/portfolio/sync` | Validate and synchronize full CMS state atomically (JSON + MongoDB) |
 

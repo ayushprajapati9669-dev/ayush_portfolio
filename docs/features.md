@@ -21,4 +21,4 @@ This document summarizes the live capabilities across the public portfolio and t
 - **Milestones Studio:** Rich-text timeline editor, spotlight configuration, and **AI Description**, **Grammar**, **Summary**, and **Tag Extraction**.
 - **Appearance & SEO:** Live accent/background/typography preview, WCAG contrast checker + **AI Palette Pairing** (`appearance_suggest`), editable `siteTitle`, **AI SEO Metadata Generator** (`seo_generate`), and live Google/Social preview cards.
 - **Inbox & Analytics:** Message search, status/star filters, conversation thread replies, **AI Analyze & Reply** with selectable tone, and live visitor telemetry dashboard with **AI Insights** & stream pause/resume toggle.
-- **Voice Assistant & Security:** Web Speech API command navigation (`voice_intent`) across all Admin tabs/wizards, password rotation, and optional `ADMIN_RECOVERY_KEY` reset.
+- **Voice Assistant & Security:** Web Speech API command navigation (`voice_intent`) across all Admin tabs/wizards, password rotation, and Email OTP password reset via Brevo, SMTP, or Resend.

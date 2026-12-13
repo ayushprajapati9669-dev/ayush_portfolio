@@ -13,6 +13,7 @@ export function SEO({
   image,
   url,
   type = 'website',
+  robots = null,
   schema = null
 }) {
   const location = useLocation();
@@ -44,7 +45,7 @@ export function SEO({
 
     const resolvedDescription = description || s.seoDescription || s.ogDescription || `${brandAuthor} — Full-Stack Developer & Computer Science Student at SISTec Bhopal. Specializing in MERN stack, resilient backend systems, scalable cloud architectures, and algorithmic problem-solving.`;
     const resolvedAuthor = brandAuthor;
-    const resolvedRobots = s.robotsIndex || 'index, follow';
+    const resolvedRobots = robots || s.robotsIndex || 'index, follow';
     const resolvedSiteName = s.siteName || `${brandAuthor} Portfolio`;
 
     // 1. Title
@@ -108,7 +109,7 @@ export function SEO({
     } else if (jsonLdScript) {
       jsonLdScript.remove();
     }
-  }, [title, description, image, url, type, schema, location.pathname, s, p]);
+  }, [title, description, image, url, type, robots, schema, location.pathname, s, p]);
 
   return null;
 }

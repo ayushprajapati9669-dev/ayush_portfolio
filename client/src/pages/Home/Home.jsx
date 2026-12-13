@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/components/editorial-hero.css';
 import { useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { resolveMediaUrl } from '../../services/api';
 import { useSmoothScroll } from '../../components/common/SmoothScrollProvider';
 import { ScrollReactivePortraitParticles } from '../../components/particles/ScrollReactivePortraitParticles';
 import { LazyInView } from '../../components/common/LazyInView';
@@ -126,12 +127,13 @@ export function HomePage() {
         u === '/images/ayush-portrait-new.jpg' ||
         u === '/images/ayush-portrait-new.webp' ||
         u.includes('hero_cutout_1794562459704_847')));
-  const heroPortraitUrl =
+  const heroPortraitUrl = resolveMediaUrl(
     (p.portrait?.url && !isLegacyCeiling(p.portrait.url))
       ? p.portrait.url
       : (p.photoUrl && !isLegacyCeiling(p.photoUrl))
       ? p.photoUrl
-      : VERIFIED_CLOUDINARY_PORTRAIT;
+      : VERIFIED_CLOUDINARY_PORTRAIT
+  );
   const ui = appState.uiLabels || {};
 
   const publishedProjects = (appState.projects || [])

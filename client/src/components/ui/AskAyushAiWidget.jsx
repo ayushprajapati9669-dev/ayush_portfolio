@@ -73,7 +73,7 @@ export function AskAyushAiWidget() {
             if (diff > 12 && currentScroll > 80) {
               setIsScrollingDown(true);
               if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
-              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 900);
+              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 450);
             } else if (diff < -8 || currentScroll <= 80) {
               if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
               setIsScrollingDown(false);

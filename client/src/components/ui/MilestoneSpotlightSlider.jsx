@@ -5,6 +5,7 @@ import '../../styles/components/spotlight-slider.css';
 import { playTick } from '../../utils/audio';
 import { TechLogo } from '../common/TechLogos';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { resolveMediaUrl } from '../../services/api';
 
 // ===== TECH ICON MAP (Branded real icons matching public_abou_spotlight_milestone.html) =====
 const TECH_ICONS = {
@@ -85,29 +86,24 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
   const cardRef = useRef(null);
   const rafIdRef = useRef(null);
 
-  // Filter & Normalize Spotlight Items
+  // Filter & Normalize Spotlight Items — render ONLY published milestones explicitly flagged with spotlight === true
   const spotlightSlides = useMemo(() => {
     const list = Array.isArray(milestones) ? milestones : [];
-    const published = list.filter((m) => m && m.published !== false);
-    if (published.length === 0) return [];
-
-    // Prioritize items marked with spotlight === true or pinned === true or having high rating/photos
-    const featured = published.filter((m) => m.spotlight === true || m.pinned === true || Boolean(m.image));
-    const nonFeatured = published.filter((m) => !m.spotlight && !m.pinned && !Boolean(m.image));
-    const candidates = featured.length > 0 ? [...featured, ...nonFeatured] : published;
+    const candidates = list.filter((m) => m && m.published !== false && m.spotlight === true);
+    if (candidates.length === 0) return [];
 
     return candidates.map((m, idx) => {
       // Determine gallery images strictly from CMS data (no external stock URL fallbacks)
       let images = Array.isArray(m.images) && m.images.length > 0
-        ? m.images.filter(Boolean)
+        ? m.images.filter(Boolean).map(resolveMediaUrl)
         : [];
       if (images.length === 0 && m.image) {
-        images = [m.image];
+        images = [resolveMediaUrl(m.image)];
       }
 
       // High-res equivalents
       const hdImages = Array.isArray(m.hdImages) && m.hdImages.length > 0
-        ? m.hdImages
+        ? m.hdImages.filter(Boolean).map(resolveMediaUrl)
         : images;
 
       // Victory Badge: Only display if explicitly configured by the user
@@ -178,8 +174,9 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
     });
   }, [milestones]);
 
-  const currentSlide = spotlightSlides[currentIndex] || spotlightSlides[0];
   const totalSlides = spotlightSlides.length;
+  const safeSlideIndex = totalSlides > 0 ? Math.min(currentIndex, totalSlides - 1) : 0;
+  const currentSlide = spotlightSlides[safeSlideIndex] || spotlightSlides[0];
 
   // Reset image index and deep dive when slide changes
   useEffect(() => {
@@ -205,6 +202,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
         return;
       }
 
+      if (totalSlides <= 0) return;
       if (e.key === 'ArrowRight') {
         playTick();
         setCurrentIndex((prev) => (prev + 1) % totalSlides);
@@ -397,7 +395,7 @@ export function MilestoneSpotlightSlider({ milestones = [] }) {
 
           <div className="controls">
             <span className="counter" id="counter-text">
-              0{currentIndex + 1} / 0{totalSlides}
+              {String(safeSlideIndex + 1).padStart(2, '0')} / {String(totalSlides).padStart(2, '0')}
             </span>
             <button
               type="button"

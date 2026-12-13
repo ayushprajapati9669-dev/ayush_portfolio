@@ -17,6 +17,8 @@ const { createPublicController } = require('./controllers/publicController');
 const { createAuthController } = require('./controllers/authController');
 const { createAdminController } = require('./controllers/adminController');
 const { dispatchApiRoutes } = require('./routes');
+const analyticsService = require('./services/analyticsService');
+const { CRAWLER_REGEX, resolvePublicOrigin, buildCrawlerSeoHtml } = require('./services/seoService');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -75,50 +77,6 @@ function isMissingStaticAssetRequest(pathname) {
   return STATIC_ASSET_EXTENSIONS.has(ext);
 }
 
-function resolveAbsoluteAssetUrl(assetUrl, canonicalBase) {
-  const raw = String(assetUrl || '').trim();
-  if (!raw) return `${canonicalBase}/og-image.png`;
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const normalizedPath = raw.startsWith('/') ? raw : `/${raw}`;
-  return `${canonicalBase}${normalizedPath}`;
-}
-
-const CRAWLER_REGEX = /(facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegrambot|slackbot|discordbot|googlebot|bingbot|applebot|duckduckbot|yandexbot|baiduspider)/i;
-
-function injectSocialOpenGraph(html, { title, description, image, url }) {
-  let modified = html;
-  const safeTitle = escapeHtml(title || 'Ayush Prajapati | Full-Stack & Systems Engineer');
-  const safeDesc = escapeHtml(description || 'Portfolio of Ayush Prajapati: Full-Stack Developer specializing in MERN, Cloud & AI Systems.');
-  const safeImage = escapeHtml(image || '/og-image.png');
-  const safeUrl = escapeHtml(url || 'https://ayushprajapati.dev');
-
-  if (/<title>.*<\/title>/i.test(modified)) {
-    modified = modified.replace(/<title>.*<\/title>/i, () => `<title>${safeTitle}</title>`);
-  }
-
-  // Strip conflicting static meta tags before injecting dynamic CMS values
-  const conflictingMetaRegex = /<meta\s+[^>]*?(?:property=["']og:(?:title|description|image|url|type)["']|name=["'](?:twitter:(?:card|title|description|image)|description)["'])[^>]*?\/?>\s*/gi;
-  modified = modified.replace(conflictingMetaRegex, '');
-
-  const ogTags = [
-    `<meta property="og:title" content="${safeTitle}" />`,
-    `<meta property="og:description" content="${safeDesc}" />`,
-    `<meta property="og:image" content="${safeImage}" />`,
-    `<meta property="og:url" content="${safeUrl}" />`,
-    `<meta property="og:type" content="website" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${safeTitle}" />`,
-    `<meta name="twitter:description" content="${safeDesc}" />`,
-    `<meta name="twitter:image" content="${safeImage}" />`,
-    `<meta name="description" content="${safeDesc}" />`
-  ].join('\n    ');
-
-  if (modified.includes('</head>')) {
-    modified = modified.replace('</head>', () => `    ${ogTags}\n  </head>`);
-  }
-  return modified;
-}
-
 const VERIFIED_FALLBACK_PORTRAIT = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
 
 function isLegacyPortraitUrl(u) {
@@ -160,6 +118,9 @@ function injectHeroPortraitPreload(html, profile) {
 function createPortfolioServer(customOptions = {}) {
   const envConfig = getEnvConfig();
   const config = { ...envConfig, ...customOptions };
+  if (customOptions.dataDir) {
+    analyticsService.configureDataDir(customOptions.dataDir);
+  }
   if (
     config.nodeEnv === 'production' &&
     !customOptions.sessionSecret &&
@@ -171,12 +132,13 @@ function createPortfolioServer(customOptions = {}) {
   const dbPath = customOptions.dataFilePath || path.join(config.dataDir, 'portfolio.json');
   const store = new PortfolioDataStore(dbPath, config.uploadsDir);
   const loginLimiter = new MemoryRateLimiter(config.loginWindowMs, config.loginMaxAttempts);
+  const otpLimiter = new MemoryRateLimiter(config.otpWindowMs || config.loginWindowMs, config.otpMaxAttempts || config.loginMaxAttempts);
   const contactLimiter = new MemoryRateLimiter(config.contactWindowMs, config.contactMaxAttempts);
   const aiPublicLimiter = new MemoryRateLimiter(config.aiWindowMs, config.aiMaxAttempts);
 
   const controllers = {
     publicController: createPublicController({ store, contactLimiter, aiPublicLimiter, config }),
-    authController: createAuthController({ store, config, loginLimiter }),
+    authController: createAuthController({ store, config, loginLimiter, otpLimiter }),
     adminController: createAdminController({ store, config })
   };
 
@@ -312,32 +274,12 @@ function createPortfolioServer(customOptions = {}) {
 
             if (isCrawler) {
               const liveSettings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
-              const liveProfile = typeof store.getProfile === 'function' ? (store.getProfile() || {}) : {};
-              const brandAuthor = liveProfile.displayName || liveProfile.name || liveSettings.siteName || 'Ayush Prajapati';
-              let title = liveSettings.seoTitle || liveSettings.ogTitle || liveSettings.siteTitle || `${brandAuthor} | Full-Stack & Systems Engineer`;
-              let description = liveSettings.seoDescription || liveSettings.ogDescription || `Portfolio of ${brandAuthor}: Full-Stack Developer specializing in MERN, Cloud & AI Systems.`;
-              let image = liveSettings.ogImage || '/og-image.png';
-
-              if (pathname.startsWith('/projects/')) {
-                const slug = pathname.replace(/^\/projects\//, '').split('/')[0];
-                const project = store.getPublicProjectBySlug(slug);
-                if (project) {
-                  title = `${project.title} | ${brandAuthor} Portfolio`;
-                  description = project.shortDescription || project.summary || description;
-                  image = project.coverImage || project.thumbnailUrl || project.thumbnail || image;
-                }
-              }
-
-              const proto = String(req.headers['x-forwarded-proto'] || (config.nodeEnv === 'production' ? 'https' : 'http')).split(',')[0].trim();
-              const canonicalBase = typeof liveSettings.canonicalUrl === 'string' && /^https?:\/\//i.test(liveSettings.canonicalUrl.trim())
-                ? liveSettings.canonicalUrl.trim().replace(/\/+$/, '')
-                : `${proto}://${req.headers.host || 'localhost'}`;
-
-              html = injectSocialOpenGraph(html, {
-                title,
-                description,
-                image: resolveAbsoluteAssetUrl(image, canonicalBase),
-                url: `${canonicalBase}${pathname}`
+              const canonicalBase = resolvePublicOrigin(req, liveSettings, config);
+              html = buildCrawlerSeoHtml(html, {
+                pathname,
+                canonicalBase,
+                store,
+                publicSettings: liveSettings
               });
             } else if (pathname === '/') {
               const liveProfile = typeof store.getProfile === 'function' ? (store.getProfile() || {}) : {};

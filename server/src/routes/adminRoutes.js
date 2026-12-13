@@ -111,6 +111,10 @@ async function handleAdminRoutes(req, res, pathname, config, adminController) {
     adminController.listMessages(req, res);
     return true;
   }
+  if (req.method === 'POST' && /^\/api\/admin\/messages\/[^/]+\/reply$/.test(pathname)) {
+    await adminController.replyToMessage(req, res, pathname);
+    return true;
+  }
   if (req.method === 'PATCH' && pathname.startsWith('/api/admin/messages/')) {
     await adminController.updateMessageStatus(req, res, pathname);
     return true;

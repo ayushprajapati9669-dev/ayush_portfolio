@@ -3,11 +3,46 @@ const { readJsonBody, sendJson, getClientIp } = require('../utils/httpUtils');
 const { sanitizeText } = require('../validators/portfolioValidators');
 const { hashPassword, verifyPassword, createSignedToken, generateCsrfToken } = require('../services/cryptoService');
 const { getAuthSession } = require('../middleware/authMiddleware');
+const {
+  resolveOwnerEmail,
+  resolveEmailProvider,
+  sendEmail,
+  buildOtpEmailTemplate
+} = require('../services/emailService');
 
-function timingSafeKeyEquals(a, b) {
-  const digestA = crypto.createHash('sha256').update(String(a || '')).digest();
-  const digestB = crypto.createHash('sha256').update(String(b || '')).digest();
-  return crypto.timingSafeEqual(digestA, digestB);
+const OTP_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+
+function timingSafeDigestEquals(a, b) {
+  const bufA = Buffer.isBuffer(a) ? a : Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.isBuffer(b) ? b : Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashOtpCode(secret, usernameKey, otpCode) {
+  return crypto
+    .createHmac('sha256', String(secret || 'otp-fallback-secret'))
+    .update(`${String(usernameKey || '').toLowerCase()}:${String(otpCode || '').trim()}`)
+    .digest();
+}
+
+function findTargetAdminUser(store, usernameOrEmail, ownerEmail = '') {
+  const clean = sanitizeText(usernameOrEmail, 120);
+  if (!clean) return null;
+  const direct = store.findAdminByUsername(clean);
+  if (direct) return direct;
+
+  const lower = clean.toLowerCase();
+  const users = Array.isArray(store.state?.users) ? store.state.users : [];
+  const byEmail = users.find((u) => u?.email && String(u.email).trim().toLowerCase() === lower);
+  if (byEmail) return byEmail;
+
+  if (ownerEmail && lower === ownerEmail.toLowerCase() && users.length > 0) {
+    return users[0];
+  }
+  return null;
 }
 
 async function persistAdminPasswordChange({ store, adminUser, newPassword }) {
@@ -49,7 +84,21 @@ async function persistAdminPasswordChange({ store, adminUser, newPassword }) {
   }
 }
 
-function createAuthController({ store, config, loginLimiter }) {
+function createAuthController({ store, config, loginLimiter, otpLimiter }) {
+  const otpChallenges = new Map();
+  const effectiveOtpLimiter = otpLimiter || loginLimiter;
+  const resendCooldownMs = Number.isFinite(Number(config.otpResendCooldownMs))
+    ? Math.max(0, Number(config.otpResendCooldownMs))
+    : DEFAULT_OTP_RESEND_COOLDOWN_MS;
+
+  function pruneExpiredChallenges(now = Date.now()) {
+    for (const [key, entry] of otpChallenges.entries()) {
+      if (!entry || now > entry.expiresAt) {
+        otpChallenges.delete(key);
+      }
+    }
+  }
+
   return {
     async login(req, res) {
       const clientIp = getClientIp(req, config);
@@ -135,11 +184,107 @@ function createAuthController({ store, config, loginLimiter }) {
       return sendJson(res, 200, { updated: true });
     },
 
-    async resetPassword(req, res) {
-      const configuredRecoveryKey = String(config.adminRecoveryKey || '').trim();
-      if (configuredRecoveryKey.length < 16) {
+    async requestPasswordResetOtp(req, res) {
+      const provider = resolveEmailProvider(config);
+      const ownerEmail = resolveOwnerEmail(config, store);
+      if (!provider || !ownerEmail) {
         return sendJson(res, 503, {
-          error: 'Web password recovery is disabled. Set a strong ADMIN_RECOVERY_KEY on the server or run `npm run setup:admin`.'
+          error: 'Email OTP recovery is not configured on this server. Configure BREVO_API_KEY, SMTP credentials, or RESEND_API_KEY along with ADMIN_EMAIL (or run `npm run setup:admin`).'
+        });
+      }
+
+      const clientIp = getClientIp(req, config);
+      const limitCheck = effectiveOtpLimiter.check(clientIp);
+      if (!limitCheck.allowed) {
+        return sendJson(res, 429, {
+          error: 'Too many OTP requests from this address. Please wait before trying again.'
+        });
+      }
+
+      const body = await readJsonBody(req);
+      const usernameOrEmail = sanitizeText(body?.username || body?.email || body?.usernameOrEmail, 120);
+      if (!usernameOrEmail) {
+        return sendJson(res, 400, { error: 'Admin username or registered email is required.' });
+      }
+
+      const now = Date.now();
+      pruneExpiredChallenges(now);
+
+      const adminUser = findTargetAdminUser(store, usernameOrEmail, ownerEmail);
+      if (!adminUser) {
+        return sendJson(res, 200, {
+          ok: true,
+          message: 'If a matching administrator account exists, a 6-digit verification code has been sent to the registered administrator email.',
+          expiresInMinutes: 10,
+          cooldownSeconds: Math.ceil(resendCooldownMs / 1000)
+        });
+      }
+
+      const challengeKey = adminUser.username.toLowerCase();
+      const existingChallenge = otpChallenges.get(challengeKey);
+      if (existingChallenge && resendCooldownMs > 0 && now - existingChallenge.createdAt < resendCooldownMs) {
+        const waitSeconds = Math.max(1, Math.ceil((resendCooldownMs - (now - existingChallenge.createdAt)) / 1000));
+        return sendJson(res, 429, {
+          error: `Please wait ${waitSeconds} seconds before requesting another OTP.`,
+          retryAfterSeconds: waitSeconds
+        });
+      }
+
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      const challengeEntry = {
+        username: adminUser.username,
+        otpHash: hashOtpCode(config.sessionSecret, challengeKey, otpCode),
+        createdAt: now,
+        expiresAt: now + OTP_TTL_MS,
+        attempts: 0
+      };
+      otpChallenges.set(challengeKey, challengeEntry);
+
+      const profile = store.getProfile() || {};
+      const settings = store.getSettings() || {};
+      const brandName = sanitizeText(
+        profile.displayName || profile.name || settings.siteName || 'Ayush Prajapati Portfolio',
+        100
+      );
+      const template = buildOtpEmailTemplate({
+        otpCode,
+        username: adminUser.username,
+        expiresMinutes: 10,
+        brandName
+      });
+
+      try {
+        await sendEmail(
+          {
+            to: ownerEmail,
+            toName: brandName,
+            subject: template.subject,
+            text: template.text,
+            html: template.html
+          },
+          { config, store }
+        );
+      } catch (err) {
+        otpChallenges.delete(challengeKey);
+        return sendJson(res, err?.statusCode || 502, {
+          error: err?.message || 'Failed to send verification OTP email.'
+        });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        message: 'If a matching administrator account exists, a 6-digit verification code has been sent to the registered administrator email.',
+        expiresInMinutes: 10,
+        cooldownSeconds: Math.ceil(resendCooldownMs / 1000)
+      });
+    },
+
+    async verifyPasswordResetOtp(req, res) {
+      const provider = resolveEmailProvider(config);
+      const ownerEmail = resolveOwnerEmail(config, store);
+      if (!provider || !ownerEmail) {
+        return sendJson(res, 503, {
+          error: 'Email OTP recovery is not configured on this server. Configure BREVO_API_KEY, SMTP credentials, or RESEND_API_KEY along with ADMIN_EMAIL.'
         });
       }
 
@@ -150,27 +295,54 @@ function createAuthController({ store, config, loginLimiter }) {
           error: 'Too many recovery attempts. Please wait before trying again.'
         });
       }
+
       const body = await readJsonBody(req);
-      const usernameOrEmail = sanitizeText(body?.username || body?.email || body?.usernameOrEmail, 100);
-      const recoveryKey = typeof body?.recoveryKey === 'string' ? body.recoveryKey.trim() : '';
+      const usernameOrEmail = sanitizeText(body?.username || body?.email || body?.usernameOrEmail, 120);
+      const otpCode = String(body?.otp || body?.code || '').trim();
       const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
 
       if (!usernameOrEmail) {
         return sendJson(res, 400, { error: 'Admin username or registered email is required.' });
       }
-      if (!recoveryKey) {
-        return sendJson(res, 400, { error: 'Master recovery key is required.' });
+      if (!/^\d{6}$/.test(otpCode)) {
+        return sendJson(res, 400, { error: 'A valid 6-digit OTP verification code is required.' });
       }
       if (!newPassword || newPassword.length < 10) {
         return sendJson(res, 400, { error: 'New password must be at least 10 characters long.' });
       }
 
-      const isMatch = timingSafeKeyEquals(recoveryKey, configuredRecoveryKey);
-      const adminUser = store.findAdminByUsername(usernameOrEmail);
-      if (!isMatch || !adminUser) {
-        return sendJson(res, 403, { error: 'Invalid recovery credentials.' });
+      const now = Date.now();
+      pruneExpiredChallenges(now);
+
+      const adminUser = findTargetAdminUser(store, usernameOrEmail, ownerEmail);
+      const challengeKey = adminUser ? adminUser.username.toLowerCase() : '';
+      const challenge = challengeKey ? otpChallenges.get(challengeKey) : null;
+
+      if (!adminUser || !challenge) {
+        return sendJson(res, 403, { error: 'Invalid or expired OTP code. Please request a new verification code.' });
+      }
+      if (now > challenge.expiresAt) {
+        otpChallenges.delete(challengeKey);
+        return sendJson(res, 403, { error: 'Verification code has expired. Please request a new OTP.' });
+      }
+      if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
+        otpChallenges.delete(challengeKey);
+        return sendJson(res, 429, { error: 'Too many invalid OTP attempts. Please request a new OTP.' });
       }
 
+      const submittedHash = hashOtpCode(config.sessionSecret, challengeKey, otpCode);
+      if (!timingSafeDigestEquals(submittedHash, challenge.otpHash)) {
+        challenge.attempts += 1;
+        if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
+          otpChallenges.delete(challengeKey);
+          return sendJson(res, 429, { error: 'Too many invalid OTP attempts. Please request a new OTP.' });
+        }
+        return sendJson(res, 403, {
+          error: `Invalid verification code. ${MAX_OTP_ATTEMPTS - challenge.attempts} attempt(s) remaining.`
+        });
+      }
+
+      otpChallenges.delete(challengeKey);
       try {
         await persistAdminPasswordChange({ store, adminUser, newPassword });
       } catch (err) {
@@ -178,6 +350,7 @@ function createAuthController({ store, config, loginLimiter }) {
       }
 
       loginLimiter.resetKey(clientIp);
+      effectiveOtpLimiter.resetKey(clientIp);
       return sendJson(res, 200, {
         ok: true,
         message: 'Password reset successfully. You can now sign in with your new password.'
@@ -185,15 +358,21 @@ function createAuthController({ store, config, loginLimiter }) {
     },
 
     session(req, res) {
+      const emailRecoveryEnabled = Boolean(resolveEmailProvider(config) && resolveOwnerEmail(config, store));
       const session = getAuthSession(req, config);
       if (!session) {
-        return sendJson(res, 200, { authenticated: false, adminConfigured: store.hasAnyAdmin() });
+        return sendJson(res, 200, {
+          authenticated: false,
+          adminConfigured: store.hasAnyAdmin(),
+          emailRecoveryEnabled
+        });
       }
       return sendJson(res, 200, {
         authenticated: true,
         user: { username: session.sub, role: session.role },
         csrfToken: session.csrfToken,
-        adminConfigured: true
+        adminConfigured: true,
+        emailRecoveryEnabled
       });
     }
   };

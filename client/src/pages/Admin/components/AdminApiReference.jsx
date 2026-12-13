@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import DOMPurify from 'dompurify';
 import { playTick } from '../../../utils/audio';
+import { getApiBaseUrl } from '../../../services/api';
 
 function MethodBadge({ method }) {
   const m = method.toUpperCase();
@@ -160,7 +161,7 @@ export function AdminApiReference({ onSelectTab, showToast }) {
   const [activeEndpoint, setActiveEndpoint] = useState('auth-login');
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('all');
-  const apiBaseUrl = (typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev').replace(/\/+$/, '');
+  const apiBaseUrl = getApiBaseUrl();
 
   const scrollToEndpoint = (id) => {
     playTick();

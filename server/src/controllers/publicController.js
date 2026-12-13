@@ -1,8 +1,15 @@
 const { readJsonBody, sendJson, safeDecodeURIComponent, getClientIp, escapeXml } = require('../utils/httpUtils');
 const { validateContactInput } = require('../validators/portfolioValidators');
-const { getLeetCodeMetrics } = require('../services/leetcodeService');
+const { getLeetCodeMetrics, extractLeetCodeUsername } = require('../services/leetcodeService');
 const analyticsService = require('../services/analyticsService');
 const { generateAiAnswer, polishPublicContactDraft } = require('../services/aiAssistantService');
+const {
+  resolveOwnerEmail,
+  resolveEmailProvider,
+  sendEmail,
+  buildNewContactAlertTemplate
+} = require('../services/emailService');
+const { resolvePublicOrigin, buildRobotsTxt } = require('../services/seoService');
 
 function checkPublicAiLimit(req, res, aiPublicLimiter, config) {
   if (!aiPublicLimiter) return true;
@@ -229,7 +236,9 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
 
     async getLeetCodeStats(req, res) {
       try {
-        const stats = await getLeetCodeMetrics();
+        const profile = store.getProfile() || {};
+        const lcHandle = extractLeetCodeUsername(profile?.socialLinks?.leetcode, 'ayush7162');
+        const stats = await getLeetCodeMetrics(lcHandle);
         res.setHeader('Cache-Control', 'public, max-age=600');
         return sendJson(res, 200, { success: true, stats });
       } catch (err) {
@@ -259,8 +268,9 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
             : '';
         const question = rawQuestion.trim().slice(0, 500);
         const profile = store.getProfile() || {};
+        const lcHandle = extractLeetCodeUsername(profile?.socialLinks?.leetcode, 'ayush7162');
         const leetcodeStats = await Promise.race([
-          getLeetCodeMetrics().catch(() => null),
+          getLeetCodeMetrics(lcHandle).catch(() => null),
           new Promise((resolve) => setTimeout(() => resolve(null), 2500))
         ]);
         const publishedMilestones = (Array.isArray(profile.learningJourney) ? profile.learningJourney : []).filter(
@@ -451,10 +461,53 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
         return sendJson(res, 400, { error: 'Validation failed', details: validation.errors });
       }
       const saved = store.createMessage(validation.data);
-      const profileName = (store.getProfile()?.name || 'The portfolio owner').trim();
+      const profile = store.getProfile() || {};
+      const settings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
+      const profileName = (profile.displayName || profile.name || 'The portfolio owner').trim();
+
+      let ownerNotified = false;
+      const ownerEmail = resolveOwnerEmail(config, store);
+      const emailProvider = resolveEmailProvider(config);
+      if (ownerEmail && emailProvider) {
+        const firstClientOrigin = String(config.clientOrigin || '').split(',')[0].trim().replace(/\/+$/, '');
+        const configuredSiteUrl = typeof config.publicSiteUrl === 'string'
+          ? config.publicSiteUrl.trim().replace(/\/+$/, '')
+          : '';
+        const canonicalBase = typeof settings.canonicalUrl === 'string' && /^https?:\/\//i.test(settings.canonicalUrl.trim())
+          ? settings.canonicalUrl.trim().replace(/\/+$/, '')
+          : (/^https?:\/\//i.test(configuredSiteUrl) ? configuredSiteUrl : firstClientOrigin);
+        const adminInboxUrl = /^https?:\/\//i.test(canonicalBase) ? `${canonicalBase}/admin?tab=messages` : '';
+        const template = buildNewContactAlertTemplate({
+          senderName: saved.name,
+          senderEmail: saved.email,
+          subject: saved.subject,
+          message: saved.message,
+          receivedAt: saved.createdAt,
+          adminInboxUrl,
+          brandName: settings.siteName || profileName
+        });
+        try {
+          await sendEmail(
+            {
+              to: ownerEmail,
+              toName: profileName,
+              subject: template.subject,
+              text: template.text,
+              html: template.html,
+              replyTo: saved.email
+            },
+            { config, store }
+          );
+          ownerNotified = true;
+        } catch (notifyErr) {
+          console.warn('[Contact] Owner email notification skipped/failed:', notifyErr.message);
+        }
+      }
+
       return sendJson(res, 201, {
         message: `Thank you! Your message has been sent successfully. ${profileName} will review it shortly.`,
         deliveryMode: 'database-persisted',
+        ownerNotified,
         record: {
           id: saved.id,
           createdAt: saved.createdAt
@@ -462,16 +515,18 @@ function createPublicController({ store, contactLimiter, aiPublicLimiter, config
       });
     },
 
+    getRobotsTxt(req, res) {
+      const publicSettings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
+      const origin = resolvePublicOrigin(req, publicSettings, config);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.end(buildRobotsTxt(origin));
+    },
+
     getSitemap(req, res) {
       const publicSettings = typeof store.getPublicSettings === 'function' ? (store.getPublicSettings() || {}) : {};
-      const configuredCanonical = typeof publicSettings.canonicalUrl === 'string'
-        ? publicSettings.canonicalUrl.trim().replace(/\/+$/, '')
-        : '';
-      const host = req.headers.host || 'localhost:5000';
-      const protocol = String(req.headers['x-forwarded-proto'] || (host.includes('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')).split(',')[0].trim();
-      const origin = /^https?:\/\//i.test(configuredCanonical)
-        ? configuredCanonical
-        : `${protocol}://${host}`;
+      const origin = resolvePublicOrigin(req, publicSettings, config);
 
       const now = new Date().toISOString().split('T')[0];
       const projects = store.getPublicProjects() || [];

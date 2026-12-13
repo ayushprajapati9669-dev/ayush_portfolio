@@ -20,8 +20,8 @@ Last verified against the repository on **2026-12-07**.
 
 | Check | Result |
 | --- | --- |
-| `npm test` (`server/tests/run-tests.js`) | Passed: **41/41** isolated backend, security, PDF certificate, and Ask Ayush AI regression tests |
+| `npm test` (`server/tests/run-tests.js`) | Passed: **44/44** isolated backend, security, PDF certificate, Ask Ayush AI, and pre-deployment hardening tests |
 | `npm run build:client` (`vite build`) | Passed: production bundle built into `client/dist/` |
-| Ask Ayush AI Regression & Chromium E2E (`Local` + `gemini-3.5-flash-lite`) | Passed (`CONSOLE_ERRORS_COUNT=0`, `PAGE_ERRORS_COUNT=0`): verified 43 grounded Q&A scenarios across Skills/Projects/Certificates/Personal/Negative/Hindi/Hinglish/Follow-ups, boundary/security/rate-limit checks, desktop (`1440x900`) & mobile (`390x844`) responsive drawer/retry/z-index layout, early project-page queuing, and `/admin` AI Overview/Skills panels |
+| Pre-Deployment Browser & Responsive Audit | Passed (`0` overflows, `0` console/page errors, `0` broken images): verified 7 responsive widths (`320`–`1440`), prompt FontAwesome & floating widget loading, `/journey` Spotlight (`375px` & `1440px`), accessible `/certificates` PDF dialog, live footer clock, and all 15 Admin CMS tabs |
 
 For local setup and environment variable documentation, see [SETUP.md](./SETUP.md). For endpoints, see [API.md](./API.md).

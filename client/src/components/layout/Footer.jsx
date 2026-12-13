@@ -7,6 +7,33 @@ import { useAuth } from '../../app/providers/AuthProvider';
 import { apiRequest } from '../../services/api';
 import { playTick } from '../../utils/audio';
 
+function formatLiveTime(format = 'IST') {
+  const now = new Date();
+  if (format === 'IST') {
+    return (
+      now.toLocaleTimeString('en-IN', {
+        hour12: false,
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }) + ' IST'
+    );
+  }
+  if (format === 'UTC') {
+    return (
+      now.toLocaleTimeString('en-GB', {
+        hour12: false,
+        timeZone: 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }) + ' UTC'
+    );
+  }
+  return now.toLocaleTimeString([], { hour12: false }) + ' LOCAL';
+}
+
 export function Footer() {
   const { appState, showToast, openResumeModal } = usePortfolio();
   const { session } = useAuth();
@@ -15,7 +42,7 @@ export function Footer() {
   const isAdmin = location.pathname.startsWith('/admin');
 
   const [timeFormat, setTimeFormat] = useState('IST');
-  const [liveTimeString, setLiveTimeString] = useState('');
+  const [liveTimeString, setLiveTimeString] = useState(() => formatLiveTime('IST'));
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -74,34 +101,12 @@ export function Footer() {
     };
   }, [location.pathname]);
 
-  // Live Clock (IST / UTC / LOCAL) — active only when footer is in view
+  // Live Clock (IST / UTC / LOCAL) — active when footer is in view, initialized dynamically
   useEffect(() => {
     const updateTime = () => {
-      const now = new Date();
-      let str = '';
-      if (timeFormat === 'IST') {
-        str =
-          now.toLocaleTimeString('en-IN', {
-            hour12: false,
-            timeZone: 'Asia/Kolkata',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-          }) + ' IST';
-      } else if (timeFormat === 'UTC') {
-        str =
-          now.toLocaleTimeString('en-GB', {
-            hour12: false,
-            timeZone: 'UTC',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-          }) + ' UTC';
-      } else {
-        str = now.toLocaleTimeString([], { hour12: false }) + ' LOCAL';
-      }
-      setLiveTimeString(str);
+      setLiveTimeString(formatLiveTime(timeFormat));
     };
+    updateTime();
 
     let interval = null;
     let observer = null;
@@ -303,7 +308,7 @@ export function Footer() {
                 <span>{p.availabilityLabel || 'Available for Roles'}</span>
               </span>
               <span className="text-[11px] font-mono" style={{ color: '#d4af37' }}>
-                {liveTimeString || '09:00 PM IST'}
+                {liveTimeString}
               </span>
             </div>
           </div>

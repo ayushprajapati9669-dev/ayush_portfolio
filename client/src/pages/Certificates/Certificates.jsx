@@ -9,6 +9,8 @@ import { resolveCertificateMedia } from '../../utils/certificateMedia';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
+import { useFocusTrap } from '../../utils/focusTrap';
+import { useScrollLock } from '../../utils/scrollLock';
 import {
   formatEditorialString,
   DEFAULT_CERTIFICATES_EYEBROW,
@@ -45,6 +47,10 @@ export function CertificatesPage() {
   const initialTouchRef = useRef({ distance: 0, zoom: 1.0 });
 
   const modalBodyRef = useRef(null);
+  const modalContentRef = useRef(null);
+
+  useScrollLock(Boolean(activeCert));
+  useFocusTrap(modalContentRef, Boolean(activeCert), { initialFocusSelector: '.btn-modal-close' });
 
   const openModal = (cert) => {
     playTick();
@@ -52,12 +58,10 @@ export function CertificatesPage() {
     setViewMode('document');
     setZoom(1.0);
     setPan({ x: 0, y: 0 });
-    document.body.style.overflow = 'hidden';
   };
 
   const closeModal = useCallback(() => {
     setActiveCert(null);
-    document.body.style.overflow = '';
   }, []);
 
   const zoomIn = () => {
@@ -344,14 +348,21 @@ export function CertificatesPage() {
             }}
           >
             {activeCert && (
-              <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div
+                ref={modalContentRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="cert-lightbox-title"
+                className="modal-content"
+                onClick={(e) => e.stopPropagation()}
+              >
                 {/* Modal Header */}
                 <div className="modal-header">
                   <div className="modal-title-wrap">
                     <span className="modal-meta">
                       {(activeCert.issuer || 'CREDENTIAL').toUpperCase()}{Boolean(activeCert.issueDate || activeCert.year) ? ` · ${activeCert.issueDate || activeCert.year}` : ''}
                     </span>
-                    <h2 className="modal-title">{activeCert.title || 'Certificate'}</h2>
+                    <h2 id="cert-lightbox-title" className="modal-title">{activeCert.title || 'Certificate'}</h2>
                   </div>
                   <div className="modal-controls">
                     {activeMedia?.isPdf && activeMedia?.pdfUrl && activeMedia?.previewImageUrl && (

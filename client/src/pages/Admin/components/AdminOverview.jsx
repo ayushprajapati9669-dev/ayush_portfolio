@@ -250,7 +250,7 @@ export function AdminOverview({
       type: 'project',
       title: p.title || 'Portfolio Project',
       sub: p.category || 'Full-Stack Application',
-      iconElement: <i className="devicon-react-original colored" />,
+      iconElement: <i className="fa-solid fa-layer-group text-yellow-400" />,
       iconBg: 'rgba(0, 240, 255, 0.1)',
       iconBorder: '1px solid rgba(0, 240, 255, 0.2)',
       badgeClass: 'success',
@@ -268,11 +268,7 @@ export function AdminOverview({
         type: 'certificate',
         title: c.title || 'Technical Certificate',
         sub: `${c.issuer || 'Credential'} · ${c.issueDate || 'Verified'}`,
-        iconElement: isAws ? (
-          <i className="devicon-amazonwebservices-plain colored icon-fix" />
-        ) : (
-          <i className="fa-solid fa-certificate text-purple-400" />
-        ),
+        iconElement: <i className={`fa-solid ${isAws ? 'fa-award text-amber-400' : 'fa-certificate text-purple-400'}`} />,
         iconBg: 'rgba(162,89,255,0.1)',
         iconBorder: '1px solid rgba(162,89,255,0.2)',
         badgeClass: 'info',
@@ -363,16 +359,18 @@ export function AdminOverview({
             <i className={`fa-solid ${isAuditing ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`} />
             <span>{isAuditing ? 'Auditing...' : 'AI Readiness Audit'}</span>
           </button>
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            className="btn-create-project"
-            onClick={() => showToast('Live portfolio opened in new tab')}
-          >
-            <i className="fa-solid fa-arrow-up-right-from-square" />
-            <span>View Live Site</span>
-          </a>
+          <div className="md:hidden">
+            <a
+              href="/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-create-project"
+              onClick={() => showToast('Live portfolio opened in new tab')}
+            >
+              <i className="fa-solid fa-arrow-up-right-from-square" />
+              <span>View Live Site</span>
+            </a>
+          </div>
         </div>
       </div>
 

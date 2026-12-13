@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { resolveMediaUrl } from '../../services/api';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
 import { personSchema } from '../../utils/seo';
@@ -113,13 +114,13 @@ export function JourneyPage() {
             icon: m.icon || 'fa-layer-group',
             status: m.status,
             metric: m.metric,
-            image: m.image || (Array.isArray(m.images) && m.images[0]) || null,
-            images: Array.isArray(m.images) && m.images.length > 0 ? m.images : (m.image ? [m.image] : []),
-            hdImages: Array.isArray(m.hdImages) && m.hdImages.length > 0 ? m.hdImages : (Array.isArray(m.images) && m.images.length > 0 ? m.images : (m.image ? [m.image] : [])),
+            image: resolveMediaUrl(m.image || (Array.isArray(m.images) && m.images[0]) || null),
+            images: (Array.isArray(m.images) && m.images.length > 0 ? m.images : (m.image ? [m.image] : [])).map(resolveMediaUrl),
+            hdImages: (Array.isArray(m.hdImages) && m.hdImages.length > 0 ? m.hdImages : (Array.isArray(m.images) && m.images.length > 0 ? m.images : (m.image ? [m.image] : []))).map(resolveMediaUrl),
             link: m.link || '',
             progress: m.progress !== undefined ? Number(m.progress) : null,
             rating: m.rating !== undefined ? Number(m.rating) : 0,
-            spotlight: m.spotlight !== undefined ? Boolean(m.spotlight) : Boolean(m.pinned),
+            spotlight: Boolean(m.spotlight),
             pinned: Boolean(m.pinned),
             skills: Array.isArray(m.skills) && m.skills.length > 0
               ? m.skills
@@ -143,9 +144,9 @@ export function JourneyPage() {
     return milestones;
   }, [milestones]);
 
-  // Pass all verified milestones to spotlight slider (it prioritizes featured first)
+  // Only milestones explicitly marked for Spotlight appear in the top Featured Spotlight Carousel
   const spotlightMilestones = useMemo(() => {
-    return milestones;
+    return milestones.filter((m) => m.spotlight === true);
   }, [milestones]);
 
   // 3D Card Tilt Physics
@@ -228,17 +229,21 @@ export function JourneyPage() {
       .then((gsap) => {
         if (cancelled || !containerRef.current) return;
         ctx = gsap.context(() => {
-          gsap.fromTo(
-            '.spotlight-section .spotlight-card',
-            { y: 20 },
-            { y: 0, duration: 0.5, ease: 'power2.out', clearProps: 'transform' }
-          );
+          if (containerRef.current.querySelector('.spotlight-section .spotlight-card')) {
+            gsap.fromTo(
+              '.spotlight-section .spotlight-card',
+              { y: 20 },
+              { y: 0, duration: 0.5, ease: 'power2.out', clearProps: 'transform' }
+            );
+          }
 
-          gsap.fromTo(
-            '.timeline-item',
-            { x: -12 },
-            { x: 0, duration: 0.45, stagger: 0.05, delay: 0.1, ease: 'power2.out', clearProps: 'transform' }
-          );
+          if (containerRef.current.querySelector('.timeline-item')) {
+            gsap.fromTo(
+              '.timeline-item',
+              { x: -12 },
+              { x: 0, duration: 0.45, stagger: 0.05, delay: 0.1, ease: 'power2.out', clearProps: 'transform' }
+            );
+          }
         }, containerRef);
       })
       .catch(() => {});
@@ -286,16 +291,18 @@ export function JourneyPage() {
         </ScrollWriteText>
       </div>
 
-      {/* Part 1: Featured Milestone Spotlight Carousel */}
-      <div className="spotlight-section">
-        <MilestoneSpotlightSlider
-          milestones={spotlightMilestones}
-          onCardMouseMove={handleCardMouseMove}
-          onCardMouseLeave={handleCardMouseLeave}
-          onMagneticMouseMove={handleMagneticMouseMove}
-          onMagneticMouseLeave={handleMagneticMouseLeave}
-        />
-      </div>
+      {/* Part 1: Featured Milestone Spotlight Carousel (hidden cleanly when 0 spotlight milestones exist) */}
+      {spotlightMilestones.length > 0 && (
+        <div className="spotlight-section">
+          <MilestoneSpotlightSlider
+            milestones={spotlightMilestones}
+            onCardMouseMove={handleCardMouseMove}
+            onCardMouseLeave={handleCardMouseLeave}
+            onMagneticMouseMove={handleMagneticMouseMove}
+            onMagneticMouseLeave={handleMagneticMouseLeave}
+          />
+        </div>
+      )}
 
       {/* Part 2 & 3: Horizontally Resizable Row (LeetCode & Achievements, or full-width Achievements when LeetCode card hidden) */}
       <div

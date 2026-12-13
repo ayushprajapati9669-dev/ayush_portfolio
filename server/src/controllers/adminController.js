@@ -15,6 +15,13 @@ const { isCloudinaryConfigured } = require('../config/cloudinary');
 const analyticsService = require('../services/analyticsService');
 const { generateCaseStudyDraft, runAdminAiAssist } = require('../services/aiAssistantService');
 const { isGeminiConfigured, resolveGeminiConfig } = require('../services/geminiClient');
+const {
+  isValidEmailAddress,
+  resolveOwnerEmail,
+  getEmailCapabilities,
+  sendEmail,
+  buildInquiryReplyEmailTemplate
+} = require('../services/emailService');
 
 const BG_REMOVAL_SCRIPT_PATH = path.join(__dirname, '../../scripts/remove_bg.py');
 let cachedBgCapability = null;
@@ -81,7 +88,8 @@ function createAdminController({ store, config }) {
         reason: backgroundRemoval.reason || ''
       },
       cloudinary: isCloudinaryConfigured(config),
-      aiConfigured: isGeminiConfigured(config)
+      aiConfigured: isGeminiConfigured(config),
+      email: getEmailCapabilities(config, store)
     };
   }
 
@@ -420,6 +428,118 @@ function createAdminController({ store, config }) {
 
     listMessages(req, res) {
       return sendJson(res, 200, { messages: store.getMessagesAdmin() });
+    },
+
+    async replyToMessage(req, res, pathname) {
+      const id = safeDecodeURIComponent(
+        pathname.replace('/api/admin/messages/', '').replace(/\/reply$/, '')
+      );
+      const targetMsg = store.getMessageByIdAdmin(id);
+      if (!targetMsg) {
+        return sendJson(res, 404, { error: 'Message not found.' });
+      }
+
+      const body = await readJsonBody(req);
+      const replyText = sanitizeText(body?.replyText ?? body?.text ?? '', 8000);
+      if (!replyText) {
+        return sendJson(res, 400, { error: 'Reply message text is required.' });
+      }
+
+      const defaultSubject = `Re: ${targetMsg.subject || 'Your Portfolio Inquiry'}`;
+      const replySubject = sanitizeText(body?.subject || defaultSubject, 200) || defaultSubject;
+      const sendEmailFlag = body?.sendEmail !== false;
+      const sendCopyToSelf = Boolean(body?.sendCopyToSelf);
+
+      const profile = store.getProfile() || {};
+      const settings = store.getSettings() || {};
+      const senderName = sanitizeText(
+        profile.displayName || profile.name || settings.siteName || 'Ayush Prajapati',
+        100
+      ) || 'Ayush Prajapati';
+      const brandName = sanitizeText(settings.siteName || senderName, 100);
+      const ownerEmail = resolveOwnerEmail(config, store);
+
+      let deliveryMeta = null;
+      if (sendEmailFlag) {
+        if (!isValidEmailAddress(targetMsg.email)) {
+          return sendJson(res, 400, {
+            error: 'This inquiry does not have a valid recipient email address.'
+          });
+        }
+
+        const portfolioUrl = typeof settings.canonicalUrl === 'string' && /^https?:\/\//i.test(settings.canonicalUrl.trim())
+          ? settings.canonicalUrl.trim().replace(/\/+$/, '')
+          : '';
+        const template = buildInquiryReplyEmailTemplate({
+          recipientName: targetMsg.name,
+          originalSubject: targetMsg.subject,
+          originalMessage: targetMsg.message,
+          replySubject,
+          replyText,
+          senderName,
+          brandName,
+          portfolioUrl
+        });
+
+        const shouldBccOwner =
+          sendCopyToSelf &&
+          ownerEmail &&
+          ownerEmail.toLowerCase() !== String(targetMsg.email || '').trim().toLowerCase();
+
+        try {
+          deliveryMeta = await sendEmail(
+            {
+              to: targetMsg.email,
+              toName: targetMsg.name,
+              subject: template.subject,
+              text: template.text,
+              html: template.html,
+              replyTo: ownerEmail,
+              bcc: shouldBccOwner ? [ownerEmail] : null
+            },
+            { config, store }
+          );
+        } catch (err) {
+          return sendJson(res, err?.statusCode || 502, {
+            error: err?.message || 'Failed to deliver email reply to visitor.'
+          });
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const nowDate = new Date();
+      const replyEntry = {
+        id: `reply-${Date.now()}`,
+        sender: sendEmailFlag ? `${senderName} (Email)` : `${senderName} (Note)`,
+        subject: replySubject,
+        text: replyText,
+        sentViaEmail: Boolean(sendEmailFlag),
+        recipientEmail: sendEmailFlag ? targetMsg.email : '',
+        ccOwner: Boolean(sendEmailFlag && sendCopyToSelf && ownerEmail),
+        emailProvider: deliveryMeta?.provider || null,
+        emailMessageId: deliveryMeta?.messageId || null,
+        sentAt: nowIso,
+        time: nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: nowDate.toLocaleDateString()
+      };
+
+      const nextStatus = sendEmailFlag
+        ? 'replied'
+        : (targetMsg.status === 'replied' ? 'replied' : 'read');
+      const updated = store.appendMessageReply(id, replyEntry, { nextStatus });
+      if (!updated) {
+        return sendJson(res, 404, { error: 'Message not found.' });
+      }
+      await flushMongoPersistence('replyToMessage');
+
+      return sendJson(res, 200, {
+        ok: true,
+        emailSent: Boolean(sendEmailFlag),
+        copySentToOwner: Boolean(replyEntry.ccOwner),
+        provider: deliveryMeta?.provider || null,
+        message: updated,
+        reply: replyEntry
+      });
     },
 
     async updateMessageStatus(req, res, pathname) {

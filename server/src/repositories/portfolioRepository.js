@@ -10,8 +10,12 @@ const {
   LEGACY_SKILLS_HEADING,
   sanitizeUiLabelsPatch,
   validateSettingsPatch,
-  validateProjectInput
+  validateProjectInput,
+  validateSkillsCollection,
+  validateMessagesCollection
 } = require('../validators/portfolioValidators');
+
+const RASTER_IMAGE_DATA_URL_REGEX = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
 
 function stripObsoleteProfileFields(profile) {
   if (!profile || typeof profile !== 'object') return false;
@@ -130,17 +134,25 @@ function normalizeDecommissionedAssets(state) {
           m.image = null;
           mutated = true;
         }
+        if (m.image === '/uploads/milestone_img_1796802636144_927.jpg') {
+          m.image = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg';
+          mutated = true;
+        }
         if (Array.isArray(m.images)) {
-          const filtered = m.images.filter((u) => u && u !== '/images/ayush-workshop-lead.jpg');
-          if (filtered.length !== m.images.length) {
-            m.images = filtered;
+          const healed = m.images
+            .filter((u) => u && u !== '/images/ayush-workshop-lead.jpg')
+            .map((u) => (u === '/uploads/milestone_img_1796802636144_927.jpg' ? 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg' : u));
+          if (JSON.stringify(healed) !== JSON.stringify(m.images)) {
+            m.images = healed;
             mutated = true;
           }
         }
         if (Array.isArray(m.hdImages)) {
-          const filteredHd = m.hdImages.filter((u) => u && u !== '/images/ayush-workshop-lead.jpg');
-          if (filteredHd.length !== m.hdImages.length) {
-            m.hdImages = filteredHd;
+          const healedHd = m.hdImages
+            .filter((u) => u && u !== '/images/ayush-workshop-lead.jpg')
+            .map((u) => (u === '/uploads/milestone_img_1796802636144_927.jpg' ? 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg' : u));
+          if (JSON.stringify(healedHd) !== JSON.stringify(m.hdImages)) {
+            m.hdImages = healedHd;
             mutated = true;
           }
         }
@@ -290,22 +302,27 @@ class PortfolioDataStore {
   }
 
   _saveBase64ToUploads(dataUrl, prefix = 'hero_portrait') {
-    if (!dataUrl || typeof dataUrl !== 'string' || (!dataUrl.startsWith('data:image/') && !dataUrl.startsWith('data:application/pdf'))) {
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return dataUrl;
+    }
+    const isPdf = dataUrl.startsWith('data:application/pdf');
+    const isRasterImg = RASTER_IMAGE_DATA_URL_REGEX.test(dataUrl);
+    if (!isPdf && !isRasterImg) {
       return dataUrl;
     }
     try {
       let ext = 'jpg';
       let base64Data = '';
-      if (dataUrl.startsWith('data:application/pdf')) {
+      if (isPdf) {
         ext = 'pdf';
-        const match = dataUrl.match(/^data:application\/pdf(?:;[a-zA-Z0-9=-]+)*;base64,(.+)$/);
+        const match = dataUrl.match(/^data:application\/pdf(?:;[a-zA-Z0-9=+-]+)*;base64,(.+)$/);
         if (!match) return dataUrl;
         base64Data = match[1];
       } else {
-        const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        const match = dataUrl.match(/^data:image\/(png|jpe?g|webp|gif);base64,(.+)$/i);
         if (!match) return dataUrl;
         const rawExt = match[1].toLowerCase();
-        ext = rawExt === 'jpeg' ? 'jpg' : rawExt === 'webp' ? 'webp' : rawExt === 'png' ? 'png' : 'jpg';
+        ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
         base64Data = match[2];
       }
       const buffer = Buffer.from(base64Data, 'base64');
@@ -321,6 +338,43 @@ class PortfolioDataStore {
       console.warn('[PortfolioDataStore] Failed to save base64 to uploads:', err.message);
       return dataUrl;
     }
+  }
+
+  _normalizeLearningJourney(list) {
+    if (!Array.isArray(list)) return { list, mutated: false };
+    let mutated = false;
+    const normalized = list.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      let itemChanged = false;
+      const copy = { ...item };
+      if (typeof copy.image === 'string' && RASTER_IMAGE_DATA_URL_REGEX.test(copy.image)) {
+        const offloaded = this._saveBase64ToUploads(copy.image, 'milestone_img');
+        if (offloaded !== copy.image) {
+          copy.image = offloaded;
+          itemChanged = true;
+        }
+      }
+      for (const arrKey of ['images', 'hdImages']) {
+        if (Array.isArray(copy[arrKey])) {
+          let arrChanged = false;
+          const nextArr = copy[arrKey].map((src) => {
+            if (typeof src === 'string' && RASTER_IMAGE_DATA_URL_REGEX.test(src)) {
+              const offloaded = this._saveBase64ToUploads(src, 'milestone_img');
+              if (offloaded !== src) arrChanged = true;
+              return offloaded;
+            }
+            return src;
+          });
+          if (arrChanged) {
+            copy[arrKey] = nextArr;
+            itemChanged = true;
+          }
+        }
+      }
+      if (itemChanged) mutated = true;
+      return copy;
+    });
+    return { list: normalized, mutated };
   }
 
   _ensureLoaded() {
@@ -367,6 +421,13 @@ class PortfolioDataStore {
           if (JSON.stringify(this.state.profile.particleSlides) !== JSON.stringify(normalizedSlides)) {
             this.state.profile.particleSlides = normalizedSlides;
             mutated = true;
+          }
+          if (Array.isArray(this.state.profile.learningJourney)) {
+            const normalizedJourney = this._normalizeLearningJourney(this.state.profile.learningJourney);
+            if (normalizedJourney.mutated) {
+              this.state.profile.learningJourney = normalizedJourney.list;
+              mutated = true;
+            }
           }
         }
         if (this.state.settings && this.state.settings.mongodbUri) {
@@ -539,6 +600,9 @@ class PortfolioDataStore {
     }
     if (cleanedPatch.particleSlides !== undefined) {
       cleanedPatch.particleSlides = sanitizeParticleSlides(cleanedPatch.particleSlides, { fallbackToDefault: true }).slides;
+    }
+    if (Array.isArray(cleanedPatch.learningJourney)) {
+      cleanedPatch.learningJourney = this._normalizeLearningJourney(cleanedPatch.learningJourney).list;
     }
 
     this.state.profile = {
@@ -992,10 +1056,28 @@ class PortfolioDataStore {
     return JSON.parse(JSON.stringify(this.state.messages || []));
   }
 
+  getMessageByIdAdmin(id) {
+    const found = (this.state.messages || []).find((m) => m.id === id);
+    return found ? JSON.parse(JSON.stringify(found)) : null;
+  }
+
   updateMessageStatus(id, status) {
     const found = (this.state.messages || []).find(m => m.id === id);
     if (!found) return null;
-    found.status = status === 'read' ? 'read' : 'unread';
+    found.status = status === 'read' ? 'read' : (status === 'replied' ? 'replied' : 'unread');
+    found.updatedAt = new Date().toISOString();
+    this._persist();
+    return JSON.parse(JSON.stringify(found));
+  }
+
+  appendMessageReply(id, replyEntry, { nextStatus = 'replied' } = {}) {
+    const found = (this.state.messages || []).find((m) => m.id === id);
+    if (!found) return null;
+    if (!Array.isArray(found.replies)) found.replies = [];
+    found.replies.push(replyEntry);
+    if (nextStatus === 'replied' || nextStatus === 'read' || nextStatus === 'unread') {
+      found.status = nextStatus;
+    }
     found.updatedAt = new Date().toISOString();
     this._persist();
     return JSON.parse(JSON.stringify(found));
@@ -1190,6 +1272,9 @@ class PortfolioDataStore {
       if (pCopy.particleSlides !== undefined) {
         pCopy.particleSlides = sanitizeParticleSlides(pCopy.particleSlides, { fallbackToDefault: true }).slides;
       }
+      if (Array.isArray(pCopy.learningJourney)) {
+        pCopy.learningJourney = this._normalizeLearningJourney(pCopy.learningJourney).list;
+      }
 
       this.state.profile = { ...this.state.profile, ...pCopy };
       if (!Array.isArray(this.state.profile.particleSlides) || this.state.profile.particleSlides.length === 0) {
@@ -1228,8 +1313,12 @@ class PortfolioDataStore {
       });
       this.state.projects = validatedProjects.map((proj) => this._normalizeProjectMedia(proj));
     }
-    if (Array.isArray(payload.skills)) {
-      this.state.skills = payload.skills;
+    if (payload.skills !== undefined) {
+      const skillsCheck = validateSkillsCollection(payload.skills);
+      if (!skillsCheck.valid) {
+        throw Object.assign(new Error(skillsCheck.error), { statusCode: 400 });
+      }
+      this.state.skills = skillsCheck.data;
     }
     if (Array.isArray(payload.certificates)) {
       this.state.certificates = payload.certificates.map((cert) => this._normalizeCertificateMedia(cert));
@@ -1244,8 +1333,12 @@ class PortfolioDataStore {
         return updatedResume;
       });
     }
-    if (Array.isArray(payload.messages)) {
-      this.state.messages = payload.messages;
+    if (payload.messages !== undefined) {
+      const messagesCheck = validateMessagesCollection(payload.messages);
+      if (!messagesCheck.valid) {
+        throw Object.assign(new Error(messagesCheck.error), { statusCode: 400 });
+      }
+      this.state.messages = messagesCheck.data;
     }
     if (Array.isArray(payload.media)) {
       this.state.media = payload.media.filter((item) => item && typeof item === 'object');

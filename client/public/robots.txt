@@ -1,5 +1,3 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://ayushprajapati.dev/api/public/sitemap.xml
-Sitemap: https://ayushprajapati.dev/sitemap.xml
+Disallow: /admin

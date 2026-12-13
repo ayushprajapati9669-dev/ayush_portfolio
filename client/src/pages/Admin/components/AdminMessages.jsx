@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { playTick } from '../../../utils/audio';
-import { adminAiAssist } from '../../../services/api';
+import { adminAiAssist, getAdminSummary, sendAdminMessageReply } from '../../../services/api';
 
 // Pre-crafted fast response templates for client inquiries
 const QUICK_TEMPLATES = [
@@ -46,7 +46,12 @@ export function AdminMessages({
   const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'replied' | 'starred'
   const [searchQuery, setSearchQuery] = useState('');
   const [leftPanelWidth, setLeftPanelWidth] = useState(380);
+  const [replySubject, setReplySubject] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [replyMode, setReplyMode] = useState('email'); // 'email' | 'note'
+  const [sendCopyToSelf, setSendCopyToSelf] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const [emailCapabilities, setEmailCapabilities] = useState(null);
   const [isSendingReply, setIsSendingReply] = useState(false);
   const [isGeneratingAiReply, setIsGeneratingAiReply] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState(null);
@@ -54,7 +59,24 @@ export function AdminMessages({
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'detail' for mobile screens
 
   useEffect(() => {
+    let active = true;
+    getAdminSummary()
+      .then((res) => {
+        if (active && res?.capabilities?.email) {
+          setEmailCapabilities(res.capabilities.email);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     setAiAnalysis(null);
+    setReplyError('');
+    const current = messages.find((m) => m.id === activeMailId);
+    setReplySubject(current ? `Re: ${current.subject || 'Your Portfolio Inquiry'}` : '');
   }, [activeMailId]);
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, targetId: null });
 
@@ -302,42 +324,49 @@ export function AdminMessages({
     if (res?.ok) showToast(`Marked as ${nextStatus}.`, 'fa-check');
   };
 
-  // Reply submission
+  // Reply submission (direct email dispatch + DB persistence)
   const handleSendReply = async () => {
     const text = replyText.trim();
     if (!text || !activeMail) return;
+    const isEmailMode = replyMode === 'email';
+    const subjectLine = (replySubject || `Re: ${activeMail.subject || 'Portfolio Inquiry'}`).trim();
+
     playTick();
     setIsSendingReply(true);
+    setReplyError('');
 
     try {
-      const newReply = {
-        id: `reply-${Date.now()}`,
-        sender: 'You (Admin)',
-        text: text,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: new Date().toLocaleDateString()
-      };
+      const res = await sendAdminMessageReply(activeMail.id, {
+        subject: subjectLine,
+        replyText: text,
+        sendEmail: isEmailMode,
+        sendCopyToSelf: isEmailMode && sendCopyToSelf
+      });
 
-      const res = await updateAppState(
-        (prev) => ({
+      if (res?.message) {
+        await updateAppState((prev) => ({
           ...prev,
           messages: (prev.messages || []).map((m) =>
-            m.id === activeMail.id
-              ? {
-                  ...m,
-                  status: 'replied',
-                  replies: [...(m.replies || []), newReply]
-                }
-              : m
+            m.id === activeMail.id ? res.message : m
           )
-        }),
-        csrfOrToken
-      );
-
-      if (res?.ok) {
-        setReplyText('');
-        showToast('Reply persisted in message thread!', 'fa-paper-plane');
+        }));
       }
+
+      setReplyText('');
+      if (res?.emailSent) {
+        showToast(
+          res.copySentToOwner
+            ? `Email reply sent to ${activeMail.email} (+ copy sent to you)!`
+            : `Email reply sent directly to ${activeMail.email}!`,
+          'fa-paper-plane'
+        );
+      } else {
+        showToast('Internal note saved in conversation history.', 'fa-note-sticky');
+      }
+    } catch (err) {
+      const msg = err?.message || 'Could not send reply right now.';
+      setReplyError(msg);
+      showToast(msg, 'fa-triangle-exclamation');
     } finally {
       setIsSendingReply(false);
     }
@@ -917,11 +946,30 @@ export function AdminMessages({
                         key={reply.id || rIdx}
                         className="rounded-xl border border-white/10 bg-[#070c14]/90 p-4 space-y-1.5 relative overflow-hidden"
                       >
-                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-yellow-400" />
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-yellow-300">{reply.sender}</span>
+                        <div className={`absolute left-0 top-0 bottom-0 w-1 ${reply.sentViaEmail ? 'bg-emerald-400' : 'bg-yellow-400'}`} />
+                        <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-yellow-300">{reply.sender}</span>
+                            {reply.sentViaEmail ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+                                <i className="fa-solid fa-envelope-circle-check text-[9px]" />
+                                Emailed{reply.recipientEmail ? ` to ${reply.recipientEmail}` : ''}
+                                {reply.ccOwner ? ' + Copy to You' : ''}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono text-amber-300">
+                                <i className="fa-regular fa-note-sticky text-[9px]" />
+                                Saved Note Only
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono text-[10px] text-slate-500">{reply.time || reply.date}</span>
                         </div>
+                        {reply.subject && (
+                          <div className="text-[11px] font-mono text-slate-400 pl-1">
+                            Subject: {reply.subject}
+                          </div>
+                        )}
                         <p className="text-xs text-slate-300 leading-relaxed pl-1 whitespace-pre-wrap">
                           {reply.text}
                         </p>
@@ -1017,8 +1065,108 @@ export function AdminMessages({
                 </div>
 
                 {/* Interactive Reply Box (⌘ + Enter to Send) */}
-                <div className="pt-1">
+                <div className="pt-1 space-y-2.5">
+                  {emailCapabilities && !emailCapabilities.configured && replyMode === 'email' && (
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-200 flex items-center justify-between gap-3 flex-wrap">
+                      <span>
+                        <i className="fa-solid fa-triangle-exclamation text-amber-400 mr-1.5" />
+                        Server email transport isn&apos;t configured yet (<code className="font-mono">BREVO_API_KEY</code> or <code className="font-mono">SMTP_USER/PASS</code>). Use <strong>Save Note Only</strong> or <strong>Open in Mail</strong> until keys are added.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReplyMode('note')}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 font-mono text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+                      >
+                        Switch to Note Only
+                      </button>
+                    </div>
+                  )}
+
+                  {replyError && (
+                    <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300 flex items-center justify-between gap-3 flex-wrap">
+                      <span>{replyError}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyMode('note');
+                          setReplyError('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-mono text-white"
+                      >
+                        Save as Note Only instead
+                      </button>
+                    </div>
+                  )}
+
                   <div className="rounded-xl border border-white/15 bg-[#070c14] overflow-hidden focus-within:border-yellow-400/60 focus-within:ring-1 focus-within:ring-yellow-400/60 transition-all shadow-inner">
+                    {/* Delivery Mode & Editable Subject Bar */}
+                    <div className="px-3.5 py-2.5 bg-black/35 border-b border-white/10 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="inline-flex items-center rounded-lg bg-black/50 border border-white/10 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTick();
+                              setReplyMode('email');
+                              setReplyError('');
+                            }}
+                            className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                              replyMode === 'email'
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                                : 'text-slate-400 hover:text-white border border-transparent'
+                            }`}
+                          >
+                            <i className="fa-solid fa-envelope text-[10px]" />
+                            <span>Send Email to {activeMail.email}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTick();
+                              setReplyMode('note');
+                              setReplyError('');
+                            }}
+                            className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                              replyMode === 'note'
+                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                                : 'text-slate-400 hover:text-white border border-transparent'
+                            }`}
+                          >
+                            <i className="fa-regular fa-note-sticky text-[10px]" />
+                            <span>Save Note Only</span>
+                          </button>
+                        </div>
+
+                        {replyMode === 'email' && (
+                          <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={sendCopyToSelf}
+                              onChange={(e) => setSendCopyToSelf(e.target.checked)}
+                              className="rounded border-white/25 bg-black/60 accent-yellow-400"
+                            />
+                            <span>Send copy to my email</span>
+                          </label>
+                        )}
+                      </div>
+
+                      {replyMode === 'email' && (
+                        <div className="flex items-center gap-2">
+                          <label htmlFor="reply-subject-input" className="text-[11px] font-mono text-slate-400 shrink-0">
+                            Subject:
+                          </label>
+                          <input
+                            id="reply-subject-input"
+                            type="text"
+                            value={replySubject}
+                            onChange={(e) => setReplySubject(e.target.value)}
+                            placeholder={`Re: ${activeMail.subject || 'Portfolio Inquiry'}`}
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white placeholder-slate-500 outline-none focus:border-yellow-400/60"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     <textarea
                       rows={4}
                       value={replyText}
@@ -1029,11 +1177,15 @@ export function AdminMessages({
                           handleSendReply();
                         }
                       }}
-                      placeholder="Write your reply to this inquiry..."
+                      placeholder={
+                        replyMode === 'email'
+                          ? `Write your email reply to ${activeMail.email}...`
+                          : 'Write an internal note for this inquiry (not emailed)...'
+                      }
                       className="w-full bg-transparent p-4 text-xs text-white placeholder-slate-500 outline-none resize-none leading-relaxed font-sans"
                     />
 
-                    <div className="px-4 py-2.5 bg-black/40 border-t border-white/5 flex items-center justify-between">
+                    <div className="px-4 py-2.5 bg-black/40 border-t border-white/5 flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
                         <i className="fa-regular fa-keyboard text-[9px]" /> Press ⌘ + Enter to dispatch
                       </span>
@@ -1050,12 +1202,12 @@ export function AdminMessages({
                         {isSendingReply ? (
                           <>
                             <i className="fa-solid fa-circle-notch fa-spin text-xs" />
-                            <span>Sending...</span>
+                            <span>{replyMode === 'email' ? 'Sending Email...' : 'Saving Note...'}</span>
                           </>
                         ) : (
                           <>
-                            <span>Send Reply</span>
-                            <i className="fa-solid fa-paper-plane text-[10px]" />
+                            <span>{replyMode === 'email' ? 'Send Email Reply' : 'Save Internal Note'}</span>
+                            <i className={`fa-solid ${replyMode === 'email' ? 'fa-paper-plane' : 'fa-bookmark'} text-[10px]`} />
                           </>
                         )}
                       </button>

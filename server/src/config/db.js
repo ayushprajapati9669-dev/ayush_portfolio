@@ -212,21 +212,32 @@ async function syncStoreToMongoCollections(state) {
  * Connect to MongoDB Atlas.
  * Loads existing live data FROM database collections into the store.
  */
-async function connectMongoDB(mongoUri, store) {
+async function connectMongoDB(mongoUri, store, options = {}) {
+  const allowFallback =
+    options.allowFileFallback !== undefined
+      ? Boolean(options.allowFileFallback)
+      : String(process.env.ALLOW_FILE_DB_FALLBACK || 'true').toLowerCase() === 'true';
+
   if (!mongoose) {
+    if (!allowFallback) {
+      throw new Error('Mongoose driver is unavailable while ALLOW_FILE_DB_FALLBACK=false.');
+    }
     console.log('[Argon Portfolio Server] Mongoose is not available. Using local JSON store.');
     return null;
   }
 
-  const uri = mongoUri || process.env.MONGODB_URI;
+  const uri = mongoUri !== undefined ? mongoUri : process.env.MONGODB_URI;
   if (!uri) {
+    if (!allowFallback) {
+      throw new Error('MONGODB_URI is required when ALLOW_FILE_DB_FALLBACK=false.');
+    }
     console.log('[Argon Portfolio Server] No MONGODB_URI configured. Using local JSON store.');
     return null;
   }
 
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 15000
+      serverSelectionTimeoutMS: options.serverSelectionTimeoutMS || 15000
     });
 
     console.log('[Argon Portfolio Server] [MongoDB] Successfully connected to database.');
@@ -361,6 +372,13 @@ async function connectMongoDB(mongoUri, store) {
             store.state.profile.particleSlides = normalizedSlides;
             needSync = true;
           }
+          if (typeof store._normalizeLearningJourney === 'function' && Array.isArray(store.state.profile.learningJourney)) {
+            const normalizedJourney = store._normalizeLearningJourney(store.state.profile.learningJourney);
+            if (normalizedJourney.mutated) {
+              store.state.profile.learningJourney = normalizedJourney.list;
+              needSync = true;
+            }
+          }
         }
         if (store.state.uiLabels && stripObsoleteUiLabels(store.state.uiLabels)) {
           needSync = true;
@@ -391,6 +409,10 @@ async function connectMongoDB(mongoUri, store) {
 
     return mongoose.connection;
   } catch (err) {
+    if (!allowFallback) {
+      console.error(`[Argon Portfolio Server] [MongoDB] Fatal connection error (${err.message}). File fallback disabled (ALLOW_FILE_DB_FALLBACK=false).`);
+      throw err;
+    }
     console.warn(`[Argon Portfolio Server] [MongoDB] Connection warning (${err.message}). Falling back to local JSON document store.`);
     if (store) {
       store.mode = 'json-document-store';

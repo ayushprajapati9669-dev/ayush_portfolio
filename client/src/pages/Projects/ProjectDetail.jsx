@@ -6,7 +6,7 @@ import { SEO } from '../../components/SEO';
 import { projectSchema } from '../../utils/seo';
 import { MarkdownView } from '../../components/common/MarkdownView';
 import { playTick } from '../../utils/audio';
-import { buildApiUrl } from '../../services/api';
+import { buildApiUrl, resolveMediaUrl } from '../../services/api';
 import { getTechIcon } from '../../components/projects/ProjectCard';
 import '../../styles/pages/project-detail.css';
 
@@ -194,18 +194,21 @@ export function ProjectDetailPage() {
   const features = Array.isArray(project.implementedFeatures) ? project.implementedFeatures : [];
   const metrics = Array.isArray(cs.result?.metrics) ? cs.result.metrics : [];
 
-  const projectCoverImage =
+  const projectCoverImage = resolveMediaUrl(
     project.thumbnailUrl ||
     project.coverImage ||
     project.imageUrl ||
-    '';
+    ''
+  );
 
   const rawGallery = Array.isArray(project.galleryImages) && project.galleryImages.length > 0
     ? project.galleryImages
     : Array.isArray(cs.afterScreenshots) && cs.afterScreenshots.length > 0
       ? cs.afterScreenshots
       : [];
-  const galleryImages = rawGallery.filter((img) => typeof img === 'string' && img.trim().length > 0);
+  const galleryImages = rawGallery
+    .filter((img) => typeof img === 'string' && img.trim().length > 0)
+    .map(resolveMediaUrl);
 
   return (
     <main className="project-detail-page" ref={containerRef}>

@@ -34,7 +34,7 @@ export function SoundscapeStudio() {
             if (diff > 12 && currentY > 80) {
               setIsScrollingDown(true);
               if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
-              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 900);
+              idleRestoreTimer = setTimeout(() => setIsScrollingDown(false), 450);
             } else if (diff < -8 || currentY <= 80) {
               if (idleRestoreTimer) clearTimeout(idleRestoreTimer);
               setIsScrollingDown(false);

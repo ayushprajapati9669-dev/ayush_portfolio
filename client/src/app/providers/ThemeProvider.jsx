@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { getDefaultPortfolioState, STORAGE_KEY, SESSION_KEY } from '../../services/defaultPortfolioState';
-import { apiRequest, syncStateToMongoBackend } from '../../services/api';
+import { apiRequest, resolveMediaUrl, syncStateToMongoBackend } from '../../services/api';
 import { applyThemeTokensToRoot } from '../../utils/themeTokens';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
 
@@ -415,7 +415,7 @@ export function ThemeProvider({ children }) {
   const downloadOrPrintResume = useCallback(() => {
     const activeResume = (appState.resumes || []).find((r) => r.isActive) || (appState.resumes || [])[0];
     const rawHref = appState.profile?.resumeUrl || activeResume?.fileUrl || '';
-    const pdfHref = rawHref === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawHref;
+    const pdfHref = resolveMediaUrl(rawHref === '/images/Ayush_Prajapati_Resume.pdf' ? '' : rawHref);
     const fileName = activeResume?.fileName || 'Ayush_Prajapati_Resume.pdf';
 
     if (!pdfHref || !pdfHref.trim()) {

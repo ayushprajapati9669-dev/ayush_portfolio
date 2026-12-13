@@ -35,13 +35,24 @@ function loadDotEnvFile() {
 
 loadDotEnvFile();
 
+function normalizeSameSite(rawValue) {
+  const cleaned = String(rawValue || 'Strict').trim().toLowerCase();
+  if (cleaned === 'none') return 'None';
+  if (cleaned === 'lax') return 'Lax';
+  return 'Strict';
+}
+
 function getEnvConfig() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const rawSessionSecret = (process.env.SESSION_SECRET || process.env.JWT_SECRET || '').trim();
+  const cookieSameSite = normalizeSameSite(process.env.COOKIE_SAMESITE);
   const hasExplicitCookieSecure = process.env.COOKIE_SECURE !== undefined && process.env.COOKIE_SECURE !== '';
   const cookieSecure = hasExplicitCookieSecure
     ? process.env.COOKIE_SECURE.toLowerCase() === 'true'
-    : nodeEnv === 'production';
+    : (nodeEnv === 'production' || cookieSameSite === 'None');
+  if (cookieSameSite === 'None' && !cookieSecure) {
+    console.warn('[env] COOKIE_SAMESITE=None requires HTTPS (COOKIE_SECURE=true) in modern browsers.');
+  }
   const hasExplicitTrustProxy = process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY !== '';
   const trustProxy = hasExplicitTrustProxy
     ? process.env.TRUST_PROXY.toLowerCase() === 'true'
@@ -60,22 +71,34 @@ function getEnvConfig() {
   // Accommodate base64 expansion (~4/3x binary) plus JSON envelope fields
   const maxJsonBodyBytes = Math.max(1024 * 1024, Math.ceil((maxUploadBytes * 4) / 3) + 256 * 1024);
 
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const rawSmtpHost = (process.env.SMTP_HOST || '').trim();
+  const smtpHost = rawSmtpHost || (smtpUser.toLowerCase().endsWith('@gmail.com') ? 'smtp.gmail.com' : '');
+  const parsedSmtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
+  const smtpPort = Number.isFinite(parsedSmtpPort) && parsedSmtpPort > 0 ? parsedSmtpPort : 587;
+  const hasExplicitSmtpSecure = process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== '';
+  const smtpSecure = hasExplicitSmtpSecure
+    ? process.env.SMTP_SECURE.toLowerCase() === 'true'
+    : smtpPort === 465;
+
   return {
     nodeEnv,
     port: safePort,
     clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5174',
+    publicSiteUrl: (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, ''),
     mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ayush_portfolio',
     allowFileFallback: (process.env.ALLOW_FILE_DB_FALLBACK || 'true').toLowerCase() === 'true',
     allowLocalUploadFallback: (process.env.ALLOW_LOCAL_UPLOAD_FALLBACK || '').toLowerCase() === 'true',
     sessionSecretExplicit: rawSessionSecret.length >= 16,
     sessionSecret: rawSessionSecret || crypto.randomBytes(32).toString('hex'),
-    adminRecoveryKey: (process.env.ADMIN_RECOVERY_KEY || '').trim(),
     trustProxy,
     cookieSecure,
-    cookieSameSite: process.env.COOKIE_SAMESITE || 'Strict',
+    cookieSameSite,
     sessionTtlMs: parseInt(process.env.SESSION_TTL_HOURS || '12', 10) * 3600 * 1000,
     loginWindowMs: parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || '900000', 10),
     loginMaxAttempts: parseInt(process.env.LOGIN_RATE_LIMIT_MAX || '5', 10),
+    otpWindowMs: parseInt(process.env.OTP_RATE_LIMIT_WINDOW_MS || '900000', 10),
+    otpMaxAttempts: parseInt(process.env.OTP_RATE_LIMIT_MAX || '5', 10),
     contactWindowMs: parseInt(process.env.CONTACT_RATE_LIMIT_WINDOW_MS || '3600000', 10),
     contactMaxAttempts: parseInt(process.env.CONTACT_RATE_LIMIT_MAX || '5', 10),
     maxUploadBytes,
@@ -83,8 +106,17 @@ function getEnvConfig() {
     cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
     cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',
-    adminEmail: process.env.ADMIN_EMAIL || '',
-    adminPhone: process.env.ADMIN_PHONE || '',
+    adminEmail: (process.env.ADMIN_EMAIL || '').trim(),
+    emailProvider: (process.env.EMAIL_PROVIDER || 'auto').trim().toLowerCase(),
+    mailFrom: (process.env.MAIL_FROM || '').trim(),
+    mailFromName: (process.env.MAIL_FROM_NAME || '').trim(),
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    smtpHost,
+    smtpPort,
+    smtpSecure,
+    smtpUser,
+    smtpPass: (process.env.SMTP_PASS || '').trim(),
     dataDir: process.env.DATA_DIR || path.join(__dirname, '../../data'),
     uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads'),
     geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),

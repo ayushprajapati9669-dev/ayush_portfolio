@@ -1,12 +1,19 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { SESSION_KEY } from '../../services/defaultPortfolioState';
-import { apiRequest, setCsrfToken, refreshSessionFromServer } from '../../services/api';
+import {
+  apiRequest,
+  setCsrfToken,
+  refreshSessionFromServer,
+  requestPasswordResetOtp,
+  verifyPasswordResetOtp
+} from '../../services/api';
 import { usePortfolio } from './ThemeProvider';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const { appState, updateAppState, showToast } = usePortfolio();
+  const { updateAppState, showToast } = usePortfolio();
+  const [emailRecoveryEnabled, setEmailRecoveryEnabled] = useState(true);
 
   const [session, setSession] = useState(() => {
     try {
@@ -29,6 +36,12 @@ export function AuthProvider({ children }) {
     let active = true;
 
     const syncAuthSession = async () => {
+      try {
+        const sessionProbe = await apiRequest('/api/auth/session').catch(() => null);
+        if (active && typeof sessionProbe?.emailRecoveryEnabled === 'boolean') {
+          setEmailRecoveryEnabled(sessionProbe.emailRecoveryEnabled);
+        }
+      } catch (_e) {}
       const csrf = await refreshSessionFromServer();
       if (!active) return;
       if (csrf) {
@@ -158,15 +171,33 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const recoverAdminPassword = useCallback(async ({ usernameOrEmail, recoveryKey, newPassword }) => {
+  const requestAdminPasswordOtp = useCallback(async (usernameOrEmail) => {
     try {
-      const res = await apiRequest('/api/auth/reset-password', {
-        method: 'POST',
-        body: { usernameOrEmail, recoveryKey, newPassword }
-      });
+      const res = await requestPasswordResetOtp(usernameOrEmail);
+      return {
+        ok: true,
+        message: res?.message || 'Verification OTP sent to the registered administrator email.',
+        cooldownSeconds: res?.cooldownSeconds || 60
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: err.status,
+        error: err.message || 'Unable to send OTP verification email.'
+      };
+    }
+  }, []);
+
+  const verifyAdminPasswordOtp = useCallback(async ({ usernameOrEmail, otp, newPassword }) => {
+    try {
+      const res = await verifyPasswordResetOtp({ usernameOrEmail, otp, newPassword });
       return { ok: true, message: res?.message || 'Password reset successfully!' };
     } catch (err) {
-      return { ok: false, error: err.message || 'Failed to reset password.' };
+      return {
+        ok: false,
+        status: err.status,
+        error: err.message || 'Failed to verify OTP and reset password.'
+      };
     }
   }, []);
 
@@ -174,10 +205,12 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         session,
+        emailRecoveryEnabled,
         loginAdmin,
         logoutAdmin,
         resetAdminPassword,
-        recoverAdminPassword
+        requestAdminPasswordOtp,
+        verifyAdminPasswordOtp
       }}
     >
       {children}

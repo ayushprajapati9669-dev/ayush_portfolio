@@ -37,7 +37,15 @@ import { useScrollAnimation } from '../../hooks/useScrollAnimation';
 
 export function AdminPage() {
   const { appState, updateAppState, refreshFromBackend, showToast, openConfirmModal } = usePortfolio();
-  const { session, loginAdmin, logoutAdmin, resetAdminPassword, recoverAdminPassword } = useAuth();
+  const {
+    session,
+    emailRecoveryEnabled,
+    loginAdmin,
+    logoutAdmin,
+    resetAdminPassword,
+    requestAdminPasswordOtp,
+    verifyAdminPasswordOtp
+  } = useAuth();
 
   // Ensure Admin CMS hydrates authoritative state (drafts, messages, settings, uiLabels) whenever signed in
   useEffect(() => {
@@ -133,7 +141,7 @@ export function AdminPage() {
   // Defer Devicon stylesheet (773KB icon font) strictly to authenticated sessions & icon-heavy tabs after idle
   useEffect(() => {
     if (!session) return;
-    const needsDevicon = ['dashboard', 'skills', 'projects', 'profile'].includes(activeTab);
+    const needsDevicon = ['skills', 'projects', 'profile'].includes(activeTab);
     if (!needsDevicon) return;
 
     const deviconId = 'devicon-stylesheet-admin';
@@ -318,8 +326,9 @@ export function AdminPage() {
       <div className="admin-auth-screen">
         <AdminAuthModal
           loginAdmin={loginAdmin}
-          resetAdminPassword={resetAdminPassword}
-          recoverAdminPassword={recoverAdminPassword}
+          emailRecoveryEnabled={emailRecoveryEnabled}
+          requestAdminPasswordOtp={requestAdminPasswordOtp}
+          verifyAdminPasswordOtp={verifyAdminPasswordOtp}
           showToast={showToast}
         />
       </div>
@@ -360,7 +369,7 @@ export function AdminPage() {
         <SEO
           title="Admin Management Studio & Milestones CMS"
           description="Administrative management studio for Ayush Prajapati's developer portfolio, managing career milestones, projects, skills, and verified credentials."
-          url="https://ayushprajapati.dev/admin"
+          robots="noindex, nofollow"
         />
         {/* 1. Admin Sidebar with Focus Mode */}
         <AdminSidebar

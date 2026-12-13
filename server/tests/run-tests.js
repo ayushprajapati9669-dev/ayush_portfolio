@@ -47,7 +47,13 @@ async function runTests() {
     port: 0,
     dataFilePath: TEST_DB_PATH,
     uploadsDir: TEST_UPLOADS_DIR,
-    adminRecoveryKey: '',
+    adminEmail: '',
+    mailFrom: '',
+    brevoApiKey: '',
+    resendApiKey: '',
+    smtpHost: '',
+    smtpUser: '',
+    smtpPass: '',
     geminiApiKey: '',
     cloudinaryCloudName: '',
     cloudinaryApiKey: '',
@@ -1469,7 +1475,13 @@ async function runTests() {
     console.log('✓ [34/34] Contact Direct Reach status badge, >240-char description & DB persistence verified');
     passed++;
 
-    // Test 35: Production Security Hardening (Reset-Password Backdoor Removal, CORS, API 404, Cookie Resilience, Sitemap)
+    // Test 35: Production Security Hardening (Static Recovery Key Removal, CORS, API 404, Cookie Resilience, Sitemap)
+    const disabledRecoveryReqRes = await requestJson(baseUrl, '/api/auth/forgot-password/request', {
+      method: 'POST',
+      body: { usernameOrEmail: 'ayush_admin' }
+    });
+    assert.strictEqual(disabledRecoveryReqRes.status, 503, 'Email OTP request must return 503 when email transport is unconfigured');
+
     const disabledRecoveryRes = await requestJson(baseUrl, '/api/auth/reset-password', {
       method: 'POST',
       body: {
@@ -1478,7 +1490,7 @@ async function runTests() {
         newPassword: 'AttackerPassword#2026!'
       }
     });
-    assert.strictEqual(disabledRecoveryRes.status, 503, 'Recovery must be disabled (503) when ADMIN_RECOVERY_KEY is unset');
+    assert.strictEqual(disabledRecoveryRes.status, 503, 'Legacy reset-password must be disabled (503) when email transport is unset');
 
     const prodDbPath = path.join(__dirname, '../data/portfolio.prodtest.runtime.json');
     const prodUploadsDir = path.join(__dirname, '../uploads.prodtest.runtime');
@@ -1509,11 +1521,17 @@ async function runTests() {
         if (savedSessionSecret !== undefined) process.env.SESSION_SECRET = savedSessionSecret;
       }
 
+      const prodSentEmails = [];
       const { server: prodServer, store: prodStore } = createPortfolioServer({
         port: 0,
         nodeEnv: 'production',
         sessionSecret: 'VerifiedProdSessionSecret#2026!',
-        adminRecoveryKey: 'HighEntropyRecovery#Key2026!',
+        adminEmail: 'owner-verified@example.dev',
+        otpResendCooldownMs: 0,
+        sendEmailTransport: async (payload) => {
+          prodSentEmails.push(payload);
+          return { provider: 'custom', messageId: `mock-${prodSentEmails.length}` };
+        },
         clientOrigin: 'https://ayushprajapati.dev',
         trustProxy: true,
         dataFilePath: prodDbPath,
@@ -1547,8 +1565,8 @@ async function runTests() {
         });
         assert.strictEqual(goodCorsRes.headers.get('access-control-allow-origin'), 'https://ayushprajapati.dev');
 
-        // Public email/phone/handle must NOT unlock password reset
-        for (const leakedGuess of ['9669802554', 'ayushprajapati9669@gmail.com', 'ayush7162']) {
+        // Legacy static recoveryKey must NEVER unlock password reset (OTP strictly required)
+        for (const leakedGuess of ['9669802554', 'ayushprajapati9669@gmail.com', 'HighEntropyRecovery#Key2026!']) {
           const guessRes = await requestJson(prodBase, '/api/auth/reset-password', {
             method: 'POST',
             body: {
@@ -1557,19 +1575,66 @@ async function runTests() {
               newPassword: 'AttackerPassword#2026!'
             }
           });
-          assert.strictEqual(guessRes.status, 403, `Public hint "${leakedGuess}" must never reset admin password`);
+          assert.strictEqual(guessRes.status, 400, `Static recoveryKey "${leakedGuess}" must fail OTP validation`);
         }
 
-        // Only configured high-entropy ADMIN_RECOVERY_KEY succeeds
-        const validResetRes = await requestJson(prodBase, '/api/auth/reset-password', {
+        // Request OTP for prod_admin -> delivers ONLY to owner-verified@example.dev
+        const otpReqRes = await requestJson(prodBase, '/api/auth/forgot-password/request', {
+          method: 'POST',
+          body: { usernameOrEmail: 'prod_admin' }
+        });
+        assert.strictEqual(otpReqRes.status, 200);
+        assert.strictEqual(prodSentEmails.length, 1);
+        assert.strictEqual(prodSentEmails[0].to, 'owner-verified@example.dev');
+        const otpMatch = prodSentEmails[0].text.match(/\b(\d{6})\b/);
+        assert.ok(otpMatch, 'OTP email body must include a 6-digit numeric code');
+        const issuedOtp = otpMatch[1];
+
+        // Unknown attacker username must NOT send an email
+        const unknownOtpReq = await requestJson(prodBase, '/api/auth/forgot-password/request', {
+          method: 'POST',
+          body: { usernameOrEmail: 'attacker@evil.dev' }
+        });
+        assert.strictEqual(unknownOtpReq.status, 200);
+        assert.strictEqual(prodSentEmails.length, 1, 'Unknown account must never trigger an outbound OTP email');
+
+        // Wrong OTP rejected (403)
+        const wrongOtpVerify = await requestJson(prodBase, '/api/auth/forgot-password/verify', {
           method: 'POST',
           body: {
             usernameOrEmail: 'prod_admin',
-            recoveryKey: 'HighEntropyRecovery#Key2026!',
+            otp: issuedOtp === '000000' ? '111111' : '000000',
+            newPassword: 'WrongAttemptPassword#2026!'
+          }
+        });
+        assert.strictEqual(wrongOtpVerify.status, 403);
+
+        // Valid 6-digit OTP resets password and cannot be replayed
+        const validResetRes = await requestJson(prodBase, '/api/auth/forgot-password/verify', {
+          method: 'POST',
+          body: {
+            usernameOrEmail: 'prod_admin',
+            otp: issuedOtp,
             newPassword: 'RotatedProdPassword#2026!'
           }
         });
         assert.strictEqual(validResetRes.status, 200);
+
+        const replayOtpRes = await requestJson(prodBase, '/api/auth/forgot-password/verify', {
+          method: 'POST',
+          body: {
+            usernameOrEmail: 'prod_admin',
+            otp: issuedOtp,
+            newPassword: 'ReplayedProdPassword#2026!'
+          }
+        });
+        assert.strictEqual(replayOtpRes.status, 403, 'Single-use OTP must reject replay after successful reset');
+
+        const rotatedLogin = await requestJson(prodBase, '/api/auth/login', {
+          method: 'POST',
+          body: { username: 'prod_admin', password: 'RotatedProdPassword#2026!' }
+        });
+        assert.strictEqual(rotatedLogin.status, 200, 'Login with OTP-rotated password must succeed');
 
         // Sitemap must honor canonicalUrl and include /journey
         const sitemapRes = await fetch(`${prodBase}/sitemap.xml`);
@@ -1585,7 +1650,7 @@ async function runTests() {
       if (fs.existsSync(prodUploadsDir)) fs.rmSync(prodUploadsDir, { recursive: true, force: true });
       if (fs.existsSync(prodDistDir)) fs.rmSync(prodDistDir, { recursive: true, force: true });
     }
-    console.log('✓ [35/36] Production hardening (recovery guard, API 404, cookie resilience, strict CORS, sitemap) verified');
+    console.log('✓ [35/36] Production hardening (Email OTP recovery, zero static key, API 404, cookie resilience, strict CORS, sitemap) verified');
     passed++;
 
     // Test 36: Sync validation bypass protection & deleted milestone permanence across reload
@@ -2115,11 +2180,397 @@ async function runTests() {
     });
     assert.strictEqual(rBadJsonAsk.status, 400, 'Malformed JSON to /api/public/ask-ai must return 400 instead of 500');
 
-    console.log('✓ [41/41] Comprehensive Ask Ayush AI regression tests (grounding, boundaries, follow-ups, malformed JSON) verified');
+    console.log('✓ [41/42] Comprehensive Ask Ayush AI regression tests (grounding, boundaries, follow-ups, malformed JSON) verified');
     passed++;
 
-    console.log(`\nALL ${passed}/41 BACKEND & SECURITY TESTS PASSED.`);
+    // Test 42: Email Service, Direct Admin Inbox Reply, Note-Only Fallback & Contact Inquiry Owner Alerts
+    const emailDbPath = path.join(__dirname, '../data/portfolio.emailtest.runtime.json');
+    const emailUploadsDir = path.join(__dirname, '../uploads.emailtest.runtime');
+    try {
+      if (fs.existsSync(emailDbPath)) fs.unlinkSync(emailDbPath);
+      if (fs.existsSync(emailUploadsDir)) fs.rmSync(emailUploadsDir, { recursive: true, force: true });
+
+      const deliveredEmails = [];
+      let failTransportOnce = false;
+      const { server: emailServer, store: emailStore } = createPortfolioServer({
+        port: 0,
+        dataFilePath: emailDbPath,
+        uploadsDir: emailUploadsDir,
+        adminEmail: 'ayush-owner@example.dev',
+        mailFrom: 'Ayush Prajapati <ayush-owner@example.dev>',
+        sendEmailTransport: async (payload) => {
+          if (failTransportOnce) {
+            failTransportOnce = false;
+            throw Object.assign(new Error('Simulated SMTP outage'), { statusCode: 502 });
+          }
+          deliveredEmails.push(payload);
+          return { provider: 'custom', messageId: `msg-mail-${deliveredEmails.length}` };
+        }
+      });
+      emailStore.upsertAdminUser('mail_admin', hashPassword('StrongMailAdmin#2026!'));
+      await new Promise(resolve => emailServer.listen(0, '127.0.0.1', resolve));
+      const emailBase = `http://127.0.0.1:${emailServer.address().port}`;
+
+      try {
+        // 42.1 Public contact submission persists message and notifies owner email
+        const contactRes = await requestJson(emailBase, '/api/public/contact', {
+          method: 'POST',
+          body: {
+            name: 'Rohit Prajapati',
+            email: 'rohit@gmail.com',
+            subject: 'Hiring Inquiry',
+            message: 'Dear Ayush Prajapati, I would like to hire you for a Full-Stack role.'
+          }
+        });
+        assert.strictEqual(contactRes.status, 201);
+        assert.strictEqual(contactRes.data.ownerNotified, true);
+        assert.strictEqual(deliveredEmails.length, 1);
+        assert.strictEqual(deliveredEmails[0].to, 'ayush-owner@example.dev');
+        assert.strictEqual(deliveredEmails[0].replyTo, 'rohit@gmail.com');
+        assert.ok(deliveredEmails[0].subject.includes('Hiring Inquiry'));
+        const inquiryId = contactRes.data.record.id;
+
+        // 42.2 Even if outbound alert email fails temporarily, /contact still saves & returns 201
+        failTransportOnce = true;
+        const contactOnOutageRes = await requestJson(emailBase, '/api/public/contact', {
+          method: 'POST',
+          body: {
+            name: 'Backup Visitor',
+            email: 'visitor2@gmail.com',
+            subject: 'Quick Question',
+            message: 'Testing resilient contact persistence during email outage.'
+          }
+        });
+        assert.strictEqual(contactOnOutageRes.status, 201);
+        assert.strictEqual(contactOnOutageRes.data.ownerNotified, false);
+
+        // Authenticate Admin
+        const adminLoginRes = await requestJson(emailBase, '/api/auth/login', {
+          method: 'POST',
+          body: { username: 'mail_admin', password: 'StrongMailAdmin#2026!' }
+        });
+        assert.strictEqual(adminLoginRes.status, 200);
+        const mailCookie = adminLoginRes.setCookie.split(';')[0];
+        const mailCsrf = adminLoginRes.data.csrfToken;
+
+        // 42.3 Summary exposes email capabilities cleanly
+        const summaryRes = await requestJson(emailBase, '/api/admin/summary', {
+          headers: { Cookie: mailCookie, 'X-CSRF-Token': mailCsrf }
+        });
+        assert.strictEqual(summaryRes.status, 200);
+        assert.strictEqual(summaryRes.data.capabilities?.email?.configured, true);
+
+        // 42.4 Unauthenticated or CSRF-missing direct reply must be rejected
+        const blockedReplyRes = await requestJson(emailBase, `/api/admin/messages/${inquiryId}/reply`, {
+          method: 'POST',
+          headers: { Cookie: mailCookie },
+          body: { subject: 'Re: Hiring Inquiry', replyText: 'Thanks Rohit!' }
+        });
+        assert.strictEqual(blockedReplyRes.status, 403);
+
+        // 42.5 Failed email send must NOT falsely mark inquiry as replied
+        failTransportOnce = true;
+        const failedReplyRes = await requestJson(emailBase, `/api/admin/messages/${inquiryId}/reply`, {
+          method: 'POST',
+          headers: { Cookie: mailCookie, 'X-CSRF-Token': mailCsrf },
+          body: { subject: 'Re: Hiring Inquiry', replyText: 'Will fail delivery.' }
+        });
+        assert.strictEqual(failedReplyRes.status, 502);
+        const msgAfterFail = emailStore.getMessageByIdAdmin(inquiryId);
+        assert.strictEqual(msgAfterFail.status, 'unread', 'Failed email send must not mark inquiry as replied');
+
+        // 42.6 Valid direct email reply with custom subject + copy to owner succeeds & persists
+        const directReplyRes = await requestJson(emailBase, `/api/admin/messages/${inquiryId}/reply`, {
+          method: 'POST',
+          headers: { Cookie: mailCookie, 'X-CSRF-Token': mailCsrf },
+          body: {
+            subject: 'Re: Full-Stack Interview Availability',
+            replyText: 'Hi Rohit, thank you for reaching out! I am available tomorrow at 4 PM IST.',
+            sendEmail: true,
+            sendCopyToSelf: true
+          }
+        });
+        assert.strictEqual(directReplyRes.status, 200);
+        assert.strictEqual(directReplyRes.data.emailSent, true);
+        assert.strictEqual(directReplyRes.data.copySentToOwner, true);
+        assert.strictEqual(directReplyRes.data.message.status, 'replied');
+        assert.strictEqual(directReplyRes.data.message.replies.length, 1);
+        assert.strictEqual(directReplyRes.data.message.replies[0].sentViaEmail, true);
+
+        const lastEmail = deliveredEmails[deliveredEmails.length - 1];
+        assert.strictEqual(lastEmail.to, 'rohit@gmail.com');
+        assert.strictEqual(lastEmail.replyTo, 'ayush-owner@example.dev');
+        assert.strictEqual(lastEmail.subject, 'Re: Full-Stack Interview Availability');
+        assert.deepStrictEqual(lastEmail.bcc, ['ayush-owner@example.dev']);
+
+        // 42.7 Save Internal Note Only skips email sending while appending thread note
+        const emailCountBeforeNote = deliveredEmails.length;
+        const noteOnlyRes = await requestJson(emailBase, `/api/admin/messages/${inquiryId}/reply`, {
+          method: 'POST',
+          headers: { Cookie: mailCookie, 'X-CSRF-Token': mailCsrf },
+          body: {
+            replyText: 'Internal reminder: follow up on Friday.',
+            sendEmail: false
+          }
+        });
+        assert.strictEqual(noteOnlyRes.status, 200);
+        assert.strictEqual(noteOnlyRes.data.emailSent, false);
+        assert.strictEqual(deliveredEmails.length, emailCountBeforeNote, 'Note-only mode must not send email');
+        assert.strictEqual(noteOnlyRes.data.message.replies.length, 2);
+        assert.strictEqual(noteOnlyRes.data.message.replies[1].sentViaEmail, false);
+      } finally {
+        await new Promise(resolve => emailServer.close(resolve));
+      }
+    } finally {
+      if (fs.existsSync(emailDbPath)) fs.unlinkSync(emailDbPath);
+      if (fs.existsSync(emailUploadsDir)) fs.rmSync(emailUploadsDir, { recursive: true, force: true });
+    }
+    console.log('✓ [42/43] Email Service, Direct Admin Inbox Reply, Note-Only Fallback & Contact Alerts verified');
+    passed++;
+
+    // Test 43: Domain-Agnostic Dynamic /robots.txt, .me Switching, & AI Crawler Semantic SSR Injection
+    const seoDbPath = path.join(__dirname, '../data/portfolio.seotest.runtime.json');
+    const seoUploadsDir = path.join(__dirname, '../uploads.seotest.runtime');
+    const seoDistDir = path.join(__dirname, '../dist.seotest.runtime');
+    try {
+      if (fs.existsSync(seoDbPath)) fs.unlinkSync(seoDbPath);
+      if (fs.existsSync(seoUploadsDir)) fs.rmSync(seoUploadsDir, { recursive: true, force: true });
+      fs.mkdirSync(seoDistDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(seoDistDir, 'index.html'),
+        '<!doctype html><html><head><title>Static</title><meta name="description" content="old" /></head><body><div id="root"></div></body></html>'
+      );
+
+      const { server: seoServer, store: seoStore } = createPortfolioServer({
+        port: 0,
+        dataFilePath: seoDbPath,
+        uploadsDir: seoUploadsDir,
+        clientDistDir: seoDistDir
+      });
+      seoStore.updateSettings({ canonicalUrl: '' });
+      seoStore.updateProfile({
+        name: 'Ayush Prajapati',
+        displayName: 'Ayush Prajapati',
+        learningJourney: [
+          {
+            id: 'ms-web-winner',
+            title: 'Website Making Competition Winner',
+            period: 'Sep 2025',
+            description: 'Won 1st place at SISTec Bhopal.',
+            spotlight: true
+          }
+        ]
+      });
+      seoStore.createProject({
+        slug: 'public-ai-project',
+        title: 'Public AI Portfolio Engine',
+        shortDescription: 'Scalable full-stack portfolio built with React and Node.js.',
+        status: 'published',
+        technologies: ['React', 'Node.js']
+      });
+      seoStore.createProject({
+        slug: 'secret-draft-seo',
+        title: 'Secret Unpublished SEO Draft',
+        shortDescription: 'Must never appear to search crawlers.',
+        status: 'draft'
+      });
+
+      await new Promise(resolve => seoServer.listen(0, '127.0.0.1', resolve));
+      const seoBase = `http://127.0.0.1:${seoServer.address().port}`;
+
+      try {
+        // 43.1 Dynamic robots.txt auto-adapts to current live host when canonicalUrl is empty
+        const autoRobotsRes = await fetch(`${seoBase}/robots.txt`);
+        const autoRobotsTxt = await autoRobotsRes.text();
+        assert.strictEqual(autoRobotsRes.status, 200);
+        assert.ok(autoRobotsTxt.includes(`Sitemap: ${seoBase}/sitemap.xml`), 'robots.txt must use active request origin when canonicalUrl is empty');
+        assert.ok(autoRobotsTxt.includes('OAI-SearchBot') && autoRobotsTxt.includes('Disallow: /admin'));
+
+        // 43.2 Switching canonicalUrl to .me custom domain dynamically updates robots.txt, sitemap.xml, canonical & AI SSR HTML
+        seoStore.updateSettings({ canonicalUrl: 'https://ayushprajapati.me' });
+
+        const meRobotsRes = await fetch(`${seoBase}/robots.txt`);
+        const meRobotsTxt = await meRobotsRes.text();
+        assert.ok(meRobotsTxt.includes('Sitemap: https://ayushprajapati.me/sitemap.xml'), 'robots.txt must adapt immediately to .me domain');
+
+        const meSitemapRes = await fetch(`${seoBase}/sitemap.xml`);
+        const meSitemapXml = await meSitemapRes.text();
+        assert.ok(meSitemapXml.includes('<loc>https://ayushprajapati.me/</loc>'));
+        assert.ok(!meSitemapXml.includes('ayushprajapati.dev'), 'Sitemap must not leak hardcoded .dev placeholder');
+
+        const aiHomeRes = await fetch(`${seoBase}/`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0' }
+        });
+        const aiHomeHtml = await aiHomeRes.text();
+        assert.strictEqual(aiHomeRes.status, 200);
+        assert.ok(aiHomeHtml.includes('<link rel="canonical" href="https://ayushprajapati.me/" />'));
+        assert.ok(aiHomeHtml.includes('"@type":"Person"'), 'AI crawler must receive Person schema JSON-LD');
+        assert.ok(aiHomeHtml.includes('Public AI Portfolio Engine'), 'AI crawler SSR HTML must expose live published projects');
+        assert.ok(aiHomeHtml.includes('Website Making Competition Winner'), 'AI crawler SSR HTML must expose live milestones');
+        assert.ok(!aiHomeHtml.includes('Secret Unpublished SEO Draft'), 'Draft projects must never leak to crawlers');
+
+        const aiAdminRes = await fetch(`${seoBase}/admin`, {
+          headers: { 'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' }
+        });
+        const aiAdminHtml = await aiAdminRes.text();
+        assert.ok(aiAdminHtml.includes('content="noindex, nofollow"'), '/admin must serve noindex, nofollow to crawlers');
+      } finally {
+        await new Promise(resolve => seoServer.close(resolve));
+      }
+    } finally {
+      if (fs.existsSync(seoDbPath)) fs.unlinkSync(seoDbPath);
+      if (fs.existsSync(seoUploadsDir)) fs.rmSync(seoUploadsDir, { recursive: true, force: true });
+      if (fs.existsSync(seoDistDir)) fs.rmSync(seoDistDir, { recursive: true, force: true });
+    }
+    console.log('✓ [43/43] Dynamic /robots.txt, .me custom-domain adaptability & AI crawler SSR verified');
+    passed++;
+
+    // TEST 44: Pre-Deployment Hardening (ALLOW_FILE_DB_FALLBACK, learningJourney base64, sync validation, LeetCode handle, Analytics DATA_DIR)
+    const os = require('os');
+    const { connectMongoDB } = require('../src/config/db');
+    const { extractLeetCodeUsername } = require('../src/services/leetcodeService');
+    const { PortfolioDataStore } = require('../src/repositories/portfolioRepository');
+    const hardenDir = fs.mkdtempSync(path.join(os.tmpdir(), 'argon-harden-'));
+    try {
+      await assert.rejects(
+        () => connectMongoDB('', null, { allowFileFallback: false }),
+        /MONGODB_URI is required/i,
+        'connectMongoDB must fail fast when allowFileFallback=false and MONGODB_URI is empty'
+      );
+      await assert.rejects(
+        () => connectMongoDB('mongodb://127.0.0.1:1/nonexistent_test_db', null, { allowFileFallback: false, serverSelectionTimeoutMS: 250 }),
+        /ECONNREFUSED|timed out|selection|connect/i,
+        'connectMongoDB must fail fast when allowFileFallback=false and MongoDB is unreachable'
+      );
+
+      assert.strictEqual(extractLeetCodeUsername('https://leetcode.com/u/custom_dev/'), 'custom_dev');
+      assert.strictEqual(extractLeetCodeUsername('validHandle_99'), 'validHandle_99');
+
+      const samplePngBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const svgDataUrl = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==';
+      const hDb = path.join(hardenDir, 'portfolio.json');
+      const hUploads = path.join(hardenDir, 'uploads');
+      const hStore = new PortfolioDataStore(hDb, hUploads);
+      hStore.syncPortfolioState({
+        profile: {
+          learningJourney: [
+            { id: 'ms-1', title: 'Gallery Test', images: [samplePngBase64, svgDataUrl], spotlight: true }
+          ]
+        }
+      });
+      const savedJourneyImg = hStore.getProfile().learningJourney[0].images;
+      assert.ok(savedJourneyImg[0].startsWith('/uploads/milestone_img_'), 'Raster base64 in learningJourney must offload to /uploads/');
+      assert.ok(savedJourneyImg[1].startsWith('data:image/svg+xml;base64,'), 'Inline vector SVG visuals must stay intact');
+
+      assert.throws(
+        () => hStore.syncPortfolioState({ skills: 'invalid-non-array' }),
+        /Skills payload must be an array/i
+      );
+      assert.throws(
+        () => hStore.syncPortfolioState({ messages: 'invalid-non-array' }),
+        /Messages payload must be an array/i
+      );
+
+      const originalDataDir = path.dirname(analyticsFilePath);
+      analyticsService.configureDataDir(hardenDir);
+      analyticsService.recordEvent({ type: 'page_view', path: '/test-dir' });
+      await analyticsService.persistNow();
+      assert.ok(fs.existsSync(path.join(hardenDir, 'analytics.json')), 'Analytics must honor custom DATA_DIR');
+      analyticsService.configureDataDir(originalDataDir);
+    } finally {
+      if (fs.existsSync(hardenDir)) fs.rmSync(hardenDir, { recursive: true, force: true });
+    }
+    console.log('✓ [44/44] Pre-deployment hardening (fallback guard, learningJourney offload, sync validation, DATA_DIR) verified');
+    passed++;
+
+    // Test 45: Split-Origin Deployment Portability (Trailing-Slash CORS, SameSite=None, PUBLIC_SITE_URL, Broken Upload Healing)
+    const splitDir = path.join(__dirname, '../data/split-deploy-test.runtime');
+    if (fs.existsSync(splitDir)) fs.rmSync(splitDir, { recursive: true, force: true });
+    fs.mkdirSync(splitDir, { recursive: true });
+    const splitDbPath = path.join(splitDir, 'portfolio.json');
+    fs.writeFileSync(
+      splitDbPath,
+      JSON.stringify({
+        profile: {
+          name: 'Test Owner',
+          learningJourney: [
+            { id: 'ms-heal', title: 'Test', images: ['/uploads/milestone_img_1796802636144_927.jpg'] }
+          ]
+        },
+        projects: [],
+        skills: [],
+        certificates: [],
+        resumes: [],
+        media: [],
+        messages: [],
+        settings: { canonicalUrl: '' },
+        uiLabels: {},
+        users: []
+      })
+    );
+
+    const { server: splitServer, store: splitStore } = createPortfolioServer({
+      port: 0,
+      nodeEnv: 'production',
+      sessionSecret: 'VerifiedSplitDeploySecret#2026!',
+      clientOrigin: 'https://portfolio-frontend.vercel.app/, https://ayushprajapati.me/',
+      publicSiteUrl: 'https://portfolio-frontend.vercel.app/',
+      cookieSameSite: 'None',
+      cookieSecure: true,
+      trustProxy: true,
+      dataFilePath: splitDbPath,
+      uploadsDir: path.join(splitDir, 'uploads')
+    });
+    splitStore.upsertAdminUser('split_admin', hashPassword('SplitAdminPass#2026!'));
+    await new Promise(resolve => splitServer.listen(0, '127.0.0.1', resolve));
+    const splitBase = `http://127.0.0.1:${splitServer.address().port}`;
+    try {
+      // 45.1 Broken milestone /uploads/ reference must auto-heal to verified Cloudinary asset
+      const healedImgs = splitStore.getProfile().learningJourney[0].images;
+      assert.strictEqual(
+        healedImgs[0],
+        'https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg',
+        'Broken local milestone upload path must auto-heal to verified Cloudinary URL'
+      );
+
+      // 45.2 Trailing-slash CLIENT_ORIGIN must allow exact origin without trailing slash
+      const corsRes = await fetch(`${splitBase}/api/health`, {
+        headers: { Origin: 'https://portfolio-frontend.vercel.app' }
+      });
+      assert.strictEqual(
+        corsRes.headers.get('access-control-allow-origin'),
+        'https://portfolio-frontend.vercel.app',
+        'CORS must allow Vercel origin even when CLIENT_ORIGIN had a trailing slash'
+      );
+      assert.strictEqual(corsRes.headers.get('access-control-allow-credentials'), 'true');
+
+      // 45.3 Cross-origin SameSite=None + Secure cookie attribute on login
+      const splitLogin = await requestJson(splitBase, '/api/auth/login', {
+        method: 'POST',
+        body: { username: 'split_admin', password: 'SplitAdminPass#2026!' }
+      });
+      assert.strictEqual(splitLogin.status, 200);
+      assert.ok(splitLogin.setCookie && splitLogin.setCookie.includes('SameSite=None'), 'Cookie must honor SameSite=None');
+      assert.ok(splitLogin.setCookie && splitLogin.setCookie.includes('Secure'), 'Cookie must include Secure when SameSite=None');
+
+      // 45.4 PUBLIC_SITE_URL must drive /robots.txt and /sitemap.xml when canonicalUrl is blank
+      const splitRobots = await fetch(`${splitBase}/robots.txt`);
+      const splitRobotsTxt = await splitRobots.text();
+      assert.ok(splitRobotsTxt.includes('Sitemap: https://portfolio-frontend.vercel.app/sitemap.xml'));
+
+      const splitSitemap = await fetch(`${splitBase}/sitemap.xml`);
+      const splitSitemapXml = await splitSitemap.text();
+      assert.ok(splitSitemapXml.includes('<loc>https://portfolio-frontend.vercel.app/</loc>'));
+    } finally {
+      await new Promise(resolve => splitServer.close(resolve));
+      if (fs.existsSync(splitDir)) fs.rmSync(splitDir, { recursive: true, force: true });
+    }
+    console.log('✓ [45/45] Split-origin deployment portability (trailing-slash CORS, SameSite=None, PUBLIC_SITE_URL, asset healing) verified');
+    passed++;
+
+    console.log(`\nALL ${passed}/45 BACKEND & SECURITY TESTS PASSED.`);
   } finally {
+    analyticsService.configureDataDir(path.dirname(analyticsFilePath));
     analyticsService.restoreSnapshot(initialAnalyticsSnapshot);
     if (hadAnalyticsFile && initialAnalyticsFileRaw !== null) {
       fs.writeFileSync(analyticsFilePath, initialAnalyticsFileRaw, 'utf8');

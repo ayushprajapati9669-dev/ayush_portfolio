@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from '../services/api';
+
 const LEGACY_REMOVED_CERT_IMG = '/images/apna-college-delta-certificate.webp';
 
 /**
@@ -103,9 +105,9 @@ export function resolveCertificateMedia(cert = {}) {
 
   return {
     isPdf,
-    pdfUrl,
-    previewImageUrl,
-    downloadUrl,
+    pdfUrl: resolveMediaUrl(pdfUrl),
+    previewImageUrl: resolveMediaUrl(previewImageUrl),
+    downloadUrl: resolveMediaUrl(downloadUrl),
     downloadFileName,
     fileName: cert.fileName || downloadFileName,
     hasMedia: Boolean(pdfUrl || previewImageUrl || downloadUrl)

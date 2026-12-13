@@ -11,8 +11,17 @@ async function handleAuthRoutes(req, res, pathname, authController) {
     await authController.changePassword(req, res);
     return true;
   }
-  if (req.method === 'POST' && (pathname === '/api/auth/reset-password' || pathname === '/api/auth/forgot-password')) {
-    await authController.resetPassword(req, res);
+  if (req.method === 'POST' && pathname === '/api/auth/forgot-password/request') {
+    await authController.requestPasswordResetOtp(req, res);
+    return true;
+  }
+  if (
+    req.method === 'POST' &&
+    (pathname === '/api/auth/forgot-password/verify' ||
+      pathname === '/api/auth/reset-password' ||
+      pathname === '/api/auth/forgot-password')
+  ) {
+    await authController.verifyPasswordResetOtp(req, res);
     return true;
   }
   if (req.method === 'GET' && pathname === '/api/auth/session') {

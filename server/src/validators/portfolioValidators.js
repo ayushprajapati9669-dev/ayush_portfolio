@@ -1,3 +1,5 @@
+const { getEnvConfig } = require('../config/env');
+
 function sanitizeText(val, maxLen = 2000) {
   if (typeof val !== 'string') return '';
   return val
@@ -5,6 +7,22 @@ function sanitizeText(val, maxLen = 2000) {
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
     .trim()
     .slice(0, maxLen);
+}
+
+function validateInlineImageDataUrl(url, label = 'Image') {
+  if (!url || typeof url !== 'string' || !url.startsWith('data:image/')) {
+    return null;
+  }
+  const match = url.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/i);
+  if (!match) {
+    return `${label} data URL must be base64-encoded.`;
+  }
+  const maxBytes = getEnvConfig().maxUploadBytes || 5 * 1024 * 1024;
+  const decodedBytes = Buffer.from(match[2], 'base64').length;
+  if (decodedBytes > maxBytes) {
+    return `${label} exceeds ${formatByteLimit(maxBytes)} upload limit.`;
+  }
+  return null;
 }
 
 function isValidUrlOrEmpty(val) {
@@ -73,11 +91,16 @@ function validateProjectInput(body, isPartial = false, { allowTrash = false } = 
   if (body.disclaimer !== undefined) data.disclaimer = sanitizeText(body.disclaimer, 1000);
   if (body.thumbnailType !== undefined) data.thumbnailType = sanitizeText(body.thumbnailType, 80);
   if (body.thumbnailUrl !== undefined) {
-    const rawThumb = typeof body.thumbnailUrl === 'string' ? body.thumbnailUrl : '';
-    const maxLen = rawThumb.startsWith('data:image/') ? 2000000 : 500;
-    const url = sanitizeText(rawThumb, maxLen);
-    if (!isValidUrlOrEmpty(url)) errors.push('Thumbnail URL must be a valid URL or /uploads/ path.');
-    data.thumbnailUrl = url;
+    const rawThumb = typeof body.thumbnailUrl === 'string' ? body.thumbnailUrl.trim() : '';
+    if (rawThumb.startsWith('data:image/')) {
+      const sizeErr = validateInlineImageDataUrl(rawThumb, 'Thumbnail image');
+      if (sizeErr) errors.push(sizeErr);
+      data.thumbnailUrl = rawThumb;
+    } else {
+      const url = sanitizeText(rawThumb, 500);
+      if (!isValidUrlOrEmpty(url)) errors.push('Thumbnail URL must be a valid URL or /uploads/ path.');
+      data.thumbnailUrl = url;
+    }
   }
 
   if (body.galleryImages !== undefined) {
@@ -89,7 +112,15 @@ function validateProjectInput(body, isPartial = false, { allowTrash = false } = 
       }
       const cleanedGallery = body.galleryImages
         .slice(0, 5)
-        .map(s => sanitizeText(String(s || ''), 2000000))
+        .map((s) => {
+          const str = String(s || '').trim();
+          if (str.startsWith('data:image/')) {
+            const sizeErr = validateInlineImageDataUrl(str, 'Gallery image');
+            if (sizeErr) errors.push(sizeErr);
+            return str;
+          }
+          return sanitizeText(str, 500);
+        })
         .filter(Boolean);
       if (cleanedGallery.some(url => !isValidUrlOrEmpty(url))) {
         errors.push('Each gallery image must be a valid http(s) URL, /uploads/, /images/, or image data URL.');
@@ -151,18 +182,35 @@ function validateProjectInput(body, isPartial = false, { allowTrash = false } = 
       data.caseStudy = null;
     } else {
       const cs = body.caseStudy;
+      const normalizeCaseImageList = (list, label) => {
+        if (!Array.isArray(list)) return [];
+        return list.slice(0, 5).map((item) => {
+          const str = String(item || '').trim();
+          if (str.startsWith('data:image/')) {
+            const sizeErr = validateInlineImageDataUrl(str, label);
+            if (sizeErr) errors.push(sizeErr);
+            return str;
+          }
+          return sanitizeText(str, 500);
+        }).filter(Boolean);
+      };
+      const rawArch = typeof cs.architectureDiagramUrl === 'string' ? cs.architectureDiagramUrl.trim() : '';
+      let archUrl = '';
+      if (rawArch.startsWith('data:image/')) {
+        const sizeErr = validateInlineImageDataUrl(rawArch, 'Architecture diagram');
+        if (sizeErr) errors.push(sizeErr);
+        archUrl = rawArch;
+      } else {
+        archUrl = sanitizeText(rawArch, 500);
+      }
       const caseStudyData = {
         problem: sanitizeText(cs.problem, 5000),
         approach: sanitizeText(cs.approach, 5000),
         techDecisions: sanitizeText(cs.techDecisions, 5000),
         learnings: sanitizeText(cs.learnings, 5000),
-        architectureDiagramUrl: sanitizeText(cs.architectureDiagramUrl, 2000000),
-        beforeScreenshots: Array.isArray(cs.beforeScreenshots)
-          ? cs.beforeScreenshots.slice(0, 5).map(s => sanitizeText(s, 2000000)).filter(Boolean)
-          : [],
-        afterScreenshots: Array.isArray(cs.afterScreenshots)
-          ? cs.afterScreenshots.slice(0, 5).map(s => sanitizeText(s, 2000000)).filter(Boolean)
-          : [],
+        architectureDiagramUrl: archUrl,
+        beforeScreenshots: normalizeCaseImageList(cs.beforeScreenshots, 'Before screenshot'),
+        afterScreenshots: normalizeCaseImageList(cs.afterScreenshots, 'After screenshot'),
         result: {
           summary: sanitizeText(cs.result?.summary, 5000),
           metrics: Array.isArray(cs.result?.metrics)
@@ -447,6 +495,63 @@ function validateSettingsPatch(body = {}, current = {}) {
   return { valid: true, error: null, data };
 }
 
+function validateSkillsCollection(skills) {
+  if (!Array.isArray(skills)) {
+    return { valid: false, error: 'Skills payload must be an array.', data: null };
+  }
+  const cleaned = skills
+    .filter((cat) => cat && typeof cat === 'object' && !Array.isArray(cat))
+    .map((cat, idx) => {
+      const items = Array.isArray(cat.items)
+        ? cat.items
+            .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+            .map((item) => ({
+              ...item,
+              ...(item.id !== undefined ? { id: sanitizeText(String(item.id), 80) } : {}),
+              name: sanitizeText(String(item.name || ''), 80),
+              ...(item.icon !== undefined ? { icon: sanitizeText(String(item.icon), 120) } : {}),
+              ...(item.level !== undefined ? { level: sanitizeText(String(item.level), 40) } : {}),
+              ...(item.note !== undefined ? { note: sanitizeText(String(item.note), 240) } : {}),
+              isVisible: item.isVisible !== false
+            }))
+            .filter((item) => item.name)
+        : [];
+      return {
+        ...cat,
+        id: sanitizeText(String(cat.id || ''), 80) || `cat-${idx + 1}`,
+        ...(cat.category !== undefined ? { category: sanitizeText(String(cat.category), 100) } : {}),
+        ...(cat.title !== undefined ? { title: sanitizeText(String(cat.title), 100) } : {}),
+        ...(cat.name !== undefined ? { name: sanitizeText(String(cat.name), 100) } : {}),
+        isVisible: cat.isVisible !== false,
+        ...(cat.displayOrder !== undefined && Number.isFinite(Number(cat.displayOrder))
+          ? { displayOrder: Number(cat.displayOrder) }
+          : {}),
+        items
+      };
+    })
+    .filter((cat) => cat.category || cat.title || cat.name || cat.items.length > 0);
+  return { valid: true, error: null, data: cleaned };
+}
+
+function validateMessagesCollection(messages) {
+  if (!Array.isArray(messages)) {
+    return { valid: false, error: 'Messages payload must be an array.', data: null };
+  }
+  const cleaned = messages
+    .filter((msg) => msg && typeof msg === 'object' && !Array.isArray(msg))
+    .map((msg) => ({
+      ...msg,
+      ...(msg.id !== undefined ? { id: sanitizeText(String(msg.id), 80) } : {}),
+      ...(msg.name !== undefined ? { name: sanitizeText(String(msg.name), 120) } : {}),
+      ...(msg.email !== undefined ? { email: sanitizeText(String(msg.email), 160) } : {}),
+      ...(msg.subject !== undefined ? { subject: sanitizeText(String(msg.subject), 200) } : {}),
+      ...(msg.message !== undefined ? { message: sanitizeText(String(msg.message), 4000) } : {}),
+      status: ['unread', 'read', 'replied'].includes(msg.status) ? msg.status : 'unread'
+    }))
+    .filter((msg) => msg.id || msg.email || msg.message);
+  return { valid: true, error: null, data: cleaned };
+}
+
 module.exports = {
   MAX_PARTICLE_SLIDES,
   DEFAULT_PARTICLE_SLIDES,
@@ -462,5 +567,7 @@ module.exports = {
   validateContactInput,
   validateProjectInput,
   validateMediaUpload,
-  validateSettingsPatch
+  validateSettingsPatch,
+  validateSkillsCollection,
+  validateMessagesCollection
 };
