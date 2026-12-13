@@ -1,16 +1,17 @@
 {
-  "totalPageViews": 252,
-  "uniqueVisitors": 21,
+  "totalPageViews": 1132,
+  "uniqueVisitors": 72,
   "resumeDownloads": 1,
-  "cliLaunches": 10,
-  "apiSandboxExecutions": 0,
-  "chatQueries": 6,
+  "cliLaunches": 21,
+  "apiSandboxExecutions": 1,
+  "chatQueries": 45,
   "referrers": {
-    "Direct / URL": 24
+    "Direct / URL": 127,
+    "Google / Search": 1
   },
   "topProjects": {
     "full-stack-airbnb-clone": {
-      "views": 4,
+      "views": 9,
       "title": "Full-Stack Airbnb Clone"
     },
     "ai-chat-assistant": {
@@ -24,517 +25,528 @@
     "case-study-e2e-verifier": {
       "views": 4,
       "title": "Case Study E2E Verifier"
+    },
+    "my-personal-os-personal-placement-management-system": {
+      "views": 10,
+      "title": "My Personal OS — Personal & Placement Management System"
     }
   },
   "devices": {
-    "desktop": 252,
-    "mobile": 0,
+    "desktop": 1123,
+    "mobile": 9,
     "tablet": 0
   },
   "browsers": {
-    "Chrome": 252
+    "Chrome": 1082,
+    "Edge": 50
   },
   "dailyViews": {
-    "2026-12-03": 252
+    "2026-12-03": 253,
+    "2026-12-04": 18,
+    "2026-12-05": 33,
+    "2026-12-06": 435,
+    "2026-12-07": 187,
+    "2026-12-08": 133,
+    "2026-12-09": 73
   },
   "recentEvents": [
     {
-      "id": "ev-1796320616481-6tf8",
+      "id": "ev-1796810321727-bohi",
       "type": "page_view",
       "path": "/",
       "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:56:56.481Z",
+      "timestamp": "2026-12-09T09:58:41.727Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320106654-swjo",
+      "id": "ev-1796810317093-jjp9",
       "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
+      "path": "/about",
+      "title": "About & Academic Profile | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:26.654Z",
+      "timestamp": "2026-12-09T09:58:37.093Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320103322-2y4s",
+      "id": "ev-1796810313084-sjbf",
       "type": "page_view",
       "path": "/certificates",
       "title": "Verified Certificates & Professional Credentials | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:23.322Z",
+      "timestamp": "2026-12-09T09:58:33.084Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320099693-5es1",
+      "id": "ev-1796810310092-dof2",
+      "type": "page_view",
+      "path": "/projects",
+      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:58:30.092Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796810305840-yiyl",
       "type": "page_view",
       "path": "/skills",
       "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:19.693Z",
+      "timestamp": "2026-12-09T09:58:25.840Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320095864-tfv9",
+      "id": "ev-1796810298059-wrt4",
       "type": "page_view",
       "path": "/journey",
       "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:15.864Z",
+      "timestamp": "2026-12-09T09:58:18.059Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320092953-tbjk",
+      "id": "ev-1796810294980-7q14",
       "type": "page_view",
       "path": "/about",
       "title": "About & Academic Profile | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:12.953Z",
+      "timestamp": "2026-12-09T09:58:14.980Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320080608-ji0q",
+      "id": "ev-1796810287918-xcki",
       "type": "page_view",
       "path": "/",
       "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T17:48:00.608Z",
+      "timestamp": "2026-12-09T09:58:07.918Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796320077593-tlzr",
-      "type": "page_view",
-      "path": "/about",
-      "title": "About & Academic Profile | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T17:47:57.593Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796319810257-yysz",
-      "type": "page_view",
-      "path": "/about",
-      "title": "About & Academic Profile | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T17:43:30.257Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796319777755-envp",
-      "type": "page_view",
-      "path": "/about",
-      "title": "About & Academic Profile | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T17:42:57.755Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796319765989-8bmb",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T17:42:45.989Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796316376902-14v8",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct / URL",
-      "timestamp": "2026-12-03T16:46:16.902Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303746643-dmwt",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:15:46.643Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303569289-k8in",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:12:49.289Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303284793-9f99",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:08:04.793Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303160545-b1sp",
-      "type": "page_view",
-      "path": "/certificates",
-      "title": "Verified Certificates & Professional Credentials | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:06:00.545Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303158612-y95h",
+      "id": "ev-1796810286567-l9k5",
       "type": "page_view",
       "path": "/journey",
       "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:58.612Z",
+      "timestamp": "2026-12-09T09:58:06.567Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796303156605-nvom",
-      "type": "page_view",
-      "path": "/skills",
-      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:56.605Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303155122-gaz5",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:55.122Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303152294-xvpv",
+      "id": "ev-1796810285309-07h7",
       "type": "page_view",
       "path": "/about",
       "title": "About & Academic Profile | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:52.294Z",
+      "timestamp": "2026-12-09T09:58:05.309Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796303150041-wegu",
+      "id": "ev-1796809603704-fk0j",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: how goo is ayush in communicating",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:46:43.704Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809581826-53e9",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: What programming languages does Ayush kn",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:46:21.826Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809573618-zca3",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: What are Ayush's LeetCode statistics?",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:46:13.618Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809558148-uume",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: What is Ayush's educational background?",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:45:58.148Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809551377-b5bn",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: what's the age of ayush",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:45:51.377Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809540020-d9g2",
       "type": "page_view",
       "path": "/",
       "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:50.041Z",
+      "timestamp": "2026-12-09T09:45:40.020Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796303146629-xo0d",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
+      "id": "ev-1796809374375-zxp0",
+      "type": "chat_query",
+      "path": "/ai-chat",
+      "title": "Query: give me code to create a linked linst in",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:46.629Z",
+      "timestamp": "2026-12-09T09:42:54.375Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796303138265-nti0",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct / URL",
-      "timestamp": "2026-12-03T13:05:38.265Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303134324-n98x",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:34.324Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303125945-lovp",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:05:25.945Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796303124579-9xz1",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct / URL",
-      "timestamp": "2026-12-03T13:05:24.579Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302880398-4p2x",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:20.398Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302872113-bt9r",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct / URL",
-      "timestamp": "2026-12-03T13:01:12.113Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302868416-4a6w",
-      "type": "page_view",
-      "path": "/journey",
-      "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:08.416Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302865471-mdak",
-      "type": "page_view",
-      "path": "/skills",
-      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:05.471Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302863924-qv7s",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:03.924Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302862841-4amd",
-      "type": "page_view",
-      "path": "/skills",
-      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:02.841Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302861849-333c",
-      "type": "page_view",
-      "path": "/journey",
-      "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:01.849Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302860817-57to",
-      "type": "page_view",
-      "path": "/about",
-      "title": "About & Academic Profile | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:01:00.817Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302859621-vues",
+      "id": "ev-1796809348583-098b",
       "type": "page_view",
       "path": "/",
       "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T13:00:59.621Z",
+      "timestamp": "2026-12-09T09:42:28.583Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796302846937-0wev",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:00:46.937Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302845259-4kq7",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T13:00:45.259Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302660255-dsfq",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:57:40.255Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302650125-v6uj",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:57:30.125Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302648956-rwu9",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct / URL",
-      "timestamp": "2026-12-03T12:57:28.956Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302419910-s06y",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:53:39.910Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302403977-j63m",
-      "type": "page_view",
-      "path": "/",
-      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:53:23.977Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302198333-jvwa",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:58.333Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302176974-srr0",
-      "type": "page_view",
-      "path": "/contact",
-      "title": "Hire & Contact AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:36.974Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302171822-uf1s",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:31.822Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302168281-7zcq",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:28.281Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302159914-diqn",
-      "type": "page_view",
-      "path": "/projects",
-      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
-      "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:19.914Z",
-      "country": "Localhost",
-      "city": "Local Dev"
-    },
-    {
-      "id": "ev-1796302155961-ln7c",
+      "id": "ev-1796809340403-m03a",
       "type": "cli_launch",
-      "path": "/projects",
+      "path": "/contact",
       "title": "Terminal CLI Opened",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T12:49:15.961Z",
+      "timestamp": "2026-12-09T09:42:20.403Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796302128254-cllk",
+      "id": "ev-1796809336385-8av2",
+      "type": "page_view",
+      "path": "/contact",
+      "title": "Hire & Contact AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:42:16.385Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809332202-v4b4",
+      "type": "page_view",
+      "path": "/certificates",
+      "title": "Verified Certificates & Professional Credentials | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:42:12.202Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809330006-4q04",
       "type": "page_view",
       "path": "/projects",
       "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T12:48:48.254Z",
+      "timestamp": "2026-12-09T09:42:10.006Z",
       "country": "Localhost",
       "city": "Local Dev"
     },
     {
-      "id": "ev-1796302122865-51px",
+      "id": "ev-1796809327474-rmlf",
       "type": "page_view",
       "path": "/skills",
       "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
       "referrer": "Direct",
-      "timestamp": "2026-12-03T12:48:42.865Z",
+      "timestamp": "2026-12-09T09:42:07.474Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809324332-5rvv",
+      "type": "page_view",
+      "path": "/journey",
+      "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:42:04.332Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809321732-wm4i",
+      "type": "page_view",
+      "path": "/about",
+      "title": "About & Academic Profile | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:42:01.732Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809315417-3mdu",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:55.417Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809303363-iruf",
+      "type": "page_view",
+      "path": "/certificates",
+      "title": "Verified Certificates & Professional Credentials | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:43.363Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809301955-ol3m",
+      "type": "page_view",
+      "path": "/projects",
+      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:41.955Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809299493-4ojq",
+      "type": "page_view",
+      "path": "/skills",
+      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:39.493Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809298031-prll",
+      "type": "page_view",
+      "path": "/journey",
+      "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:38.031Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809296634-lgnq",
+      "type": "page_view",
+      "path": "/about",
+      "title": "About & Academic Profile | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:36.634Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809262385-boh9",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:02.385Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809260949-kzow",
+      "type": "page_view",
+      "path": "/about",
+      "title": "About & Academic Profile | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:41:00.949Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809259490-p5wt",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:59.490Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809237381-yyri",
+      "type": "page_view",
+      "path": "/about",
+      "title": "About & Academic Profile | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:37.381Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809235069-grlk",
+      "type": "page_view",
+      "path": "/journey",
+      "title": "Journey & Career Milestones | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:35.069Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809233865-12b9",
+      "type": "page_view",
+      "path": "/skills",
+      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:33.865Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809232322-ab9c",
+      "type": "page_view",
+      "path": "/certificates",
+      "title": "Verified Certificates & Professional Credentials | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:32.322Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809230480-hnho",
+      "type": "page_view",
+      "path": "/projects",
+      "title": "Featured Projects & Live Software | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:30.480Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809227482-1ppz",
+      "type": "page_view",
+      "path": "/skills",
+      "title": "Skills & Tech Stack | AYUSH PRAJAPATI",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:40:27.482Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796809097675-wxe3",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct",
+      "timestamp": "2026-12-09T09:38:17.675Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808384615-71r7",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:24.615Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808380638-bhkw",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:20.638Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808376714-0tja",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:16.714Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808373704-h0xi",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:13.704Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808369480-x7hq",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:09.480Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808365354-rb1o",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:05.354Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808360388-kay2",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:26:00.388Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808309301-7lc8",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:25:09.301Z",
+      "country": "Localhost",
+      "city": "Local Dev"
+    },
+    {
+      "id": "ev-1796808212016-ynd6",
+      "type": "page_view",
+      "path": "/",
+      "title": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
+      "referrer": "Direct / URL",
+      "timestamp": "2026-12-09T09:23:32.016Z",
       "country": "Localhost",
       "city": "Local Dev"
     }
@@ -560,6 +572,57 @@
     "f3e363ebefd2ca6978532754",
     "da994a305a0ab7483838d37d",
     "0d3d86d8cbba4cf976b6a1ea",
-    "f02a271af1447077a896a3bd"
+    "f02a271af1447077a896a3bd",
+    "9813ec364999504bf7f4a8ec",
+    "b258cf5a4122f1091768632c",
+    "2677d8eb9e36dce419e82cc9",
+    "55f75bc5549818edc89a7310",
+    "a167c5ada880646ccab64e87",
+    "246e1b84ac4c59fe1ed91269",
+    "ecd8f271b89555eabc244338",
+    "39db44c8fc906e5c72a96a76",
+    "462f34278464ac7d51ea8797",
+    "734e015ce309db597f32eb4f",
+    "5ab9a863505a5c5d4e2ada4c",
+    "06c53c6b5baaec82c959b3b2",
+    "e37670e8f61ee1882dff8823",
+    "7d48f823133c04470767686e",
+    "ebb8c262635c2573e2c22378",
+    "42741a4f3ad7f83a86c0bb55",
+    "61972620fe019d33e3d8a5a9",
+    "cd37a0c972c7e89891078bd8",
+    "fe02137632fc256e91a694c9",
+    "edbefbd63b3fcf7346e54b32",
+    "3b96f07f0cad3e20f446d2b4",
+    "4d1986708a032d8e611cf93d",
+    "6870d6a44b2e864d57e4a447",
+    "0f9bb4d3be57c48af5d31f98",
+    "4478771d6a944d4f32e0a28e",
+    "436cbe85fcd4160754819f6f",
+    "e7d655460ec48c9e577af9c8",
+    "d85a635c0c92b452810ce2da",
+    "5ca6cfe22c8556a2cc1afd02",
+    "cdd55078e7ec8d262dc8fe80",
+    "0a082b3811ada0d3e42ee2a0",
+    "0a9ffbe1b3c80786e5874ac3",
+    "d19c06b874f7b46accb43608",
+    "b89f472b7fc486061e51a8e0",
+    "ee543e7e5887c398dd5aec6f",
+    "8d4df801ab0197aa4b523dbf",
+    "f92843897ac75ca5479b3e7e",
+    "e9abc798402b16f3f50e6539",
+    "d2a94b654c2d528ad8e32473",
+    "09706d147af49e3d61936043",
+    "f7e4e4e430af5adc1541e643",
+    "44e3e9465826de3b5e31f114",
+    "f54ff5081f53b38df8fad519",
+    "dd377bf8980d7cc330d1e7a3",
+    "66b3b4b4aafa9c22f11f8480",
+    "d0d6fc9b8d55e1078fc09a4f",
+    "bccb550b68d29874288b31db",
+    "3c7962e40de9ca9cc4ad1255",
+    "1502a29e2105fbee14d7e610",
+    "a270bef2bbfea56c54093283",
+    "970c109d435d5fea2782583a"
   ]
 }

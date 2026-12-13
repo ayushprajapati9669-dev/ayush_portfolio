@@ -1,11 +1,11 @@
 {
   "profile": {
     "aboutBio": [
-      "I am Ayush Prajapati, a Computer Science & Engineering (CSE) undergraduate at SISTec, Bhopal (2024–2028 batch) maintaining a CGPA of 8.42, after completing my Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani, Madhya Pradesh with 83.5% in 2022.",
+      "I am Ayush Prajapati, a Computer Science & Engineering (CSE) undergraduate at SISTec, Bhopal (2024–2028 batch) maintaining a CGPA of 8.12, after completing my Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani, Madhya Pradesh with 83.5% in 2022.",
       "My core technical stack spans programming in C, Java, JavaScript, and Python alongside full-stack web engineering with HTML, CSS, Bootstrap, React.js, Node.js, Express.js, MySQL, MongoDB, Git, and GitHub.",
       "I have built and deployed real-world full-stack applications—including a live Airbnb Clone on Render, a Stock Trading Platform with Market/Limit order execution, and a ChatGPT Clone powered by the Gemini API—and won a website-making competition at my college."
     ],
-    "availabilityLabel": "CSE @ SISTec, Bhopal · CGPA: 8.42 (2028)",
+    "availabilityLabel": "CSE @ SISTec, Bhopal · CGPA: 8.12 | (2026)",
     "createdAt": "2026-10-18T15:13:45.304Z",
     "displayName": "AYUSH  PRAJAPATI",
     "education": {
@@ -17,7 +17,7 @@
       "schoolScore": "83.5% | 2022",
       "location": "Bhopal, Madhya Pradesh, India"
     },
-    "eyebrow": "FULL-STACK MERN DEVELOPER · B.TECH CSE (2028)",
+    "eyebrow": "FULL-STACK MERN DEVELOPER · B.TECH CSE",
     "focusAreas": [
       {
         "title": "College Website Competition Winner",
@@ -28,55 +28,124 @@
         "detail": "Building end-to-end applications with React.js, Node.js, Express.js, MongoDB Atlas, and Cloudinary media pipelines."
       },
       {
-        "title": "Strong Academic Record (8.42 CGPA)",
-        "detail": "Consistent academic excellence in B.Tech CSE at SISTec, Bhopal (8.42 CGPA) and 83.5% in MP Board Class XII."
+        "title": "Strong Academic Record (8.12 CGPA)",
+        "detail": "Consistent academic excellence in B.Tech CSE at SISTec, Bhopal (8.12 CGPA) and 83.5% in MP Board Class XII."
       },
       {
         "title": "Core Programming & AI APIs",
         "detail": "Problem solving in C, Java, JavaScript, and Python, plus integrating Gemini AI REST APIs into full-stack apps."
       }
     ],
-    "headline": "From blank screen to live product.",
+    "headline": "*From* blank screen to live product.",
     "learningJourney": [
       {
-        "id": "m-workshop-mern-lead",
-        "title": "🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop",
-        "desc": "<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>",
-        "description": "Organized and conducted a flagship 2-day technical bootcamp on MERN Stack Engineering and Cloud Deployment at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.",
-        "year": "Year 3",
-        "yearBadge": "Year 3",
+        "id": "m-1796735158718",
+        "title": "Winner — College Website Making Competition (SISTec - GN)",
+        "desc": "<div><br></div><div><span style=\"font-size: 14.08px;\">Awarded Winner of the Website Making Competition organized by the Department of Computer Science &amp; Engineering at SISTec - GN (Sagar Institute of Science and Technology, Bhopal) on 13th September 2025.</span></div><div><span style=\"font-size: 14.08px;\"><br></span></div><div><span style=\"font-size: 14.08px;\">Key Highlights</span></div><div><span style=\"font-size: 14.08px;\">• Recognized with a Certificate of Appreciation for creativity, technical execution, and innovative web design.</span></div><div><span style=\"font-size: 14.08px;\">• Certified by Prof. Nargish Gupta (HoD, CSE), Dr. Swati Saxena (Vice Principal, SISTec - GN), and Dr. Manish Billore (Principal, SISTec - GN).</span></div><div><span style=\"font-size: 14.08px;\">• Designed and delivered a responsive, user-friendly website submission within competition guidelines.</span></div>",
+        "description": "<div><br></div><div><span style=\"font-size: 14.08px;\">Awarded Winner of the Website Making Competition organized by the Department of Computer Science &amp; Engineering at SISTec - GN (Sagar Institute of Science and Technology, Bhopal) on 13th September 2025.</span></div><div><span style=\"font-size: 14.08px;\"><br></span></div><div><span style=\"font-size: 14.08px;\">Key Highlights</span></div><div><span style=\"font-size: 14.08px;\">• Recognized with a Certificate of Appreciation for creativity, technical execution, and innovative web design.</span></div><div><span style=\"font-size: 14.08px;\">• Certified by Prof. Nargish Gupta (HoD, CSE), Dr. Swati Saxena (Vice Principal, SISTec - GN), and Dr. Manish Billore (Principal, SISTec - GN).</span></div><div><span style=\"font-size: 14.08px;\">• Designed and delivered a responsive, user-friendly website submission within competition guidelines.</span></div>",
+        "year": "Year 2",
+        "yearBadge": "Year 2",
         "status": "completed",
-        "metaLabel": "Workshop · Technical Leadership",
-        "phase": "Workshop · Technical Leadership",
+        "metaLabel": "Competition Winner · Dept. of CSE, SISTec",
+        "phase": "Competition Winner · Dept. of CSE, SISTec",
+        "progress": 100,
+        "rating": 5,
+        "tags": [
+          "HTML",
+          "CSS",
+          "JavaScript",
+          "Responsive UI",
+          "UI Design"
+        ],
+        "skills": [
+          "HTML",
+          "CSS",
+          "JavaScript",
+          "Responsive UI",
+          "UI Design"
+        ],
+        "icon": "fa-trophy",
+        "image": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796734892/oi8whfnmjajbxacp1yia.jpg",
+        "images": [
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796734892/oi8whfnmjajbxacp1yia.jpg",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796735424/anohqd0lrv0bnsjotigl.jpg",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg"
+        ],
+        "hdImages": [],
+        "imageAlt": "",
+        "link": "",
+        "metric": "Winner (1st Place) · 13 Sep 2025 · Dept. of CSE",
+        "badgeText": "1st Place Winner",
+        "badgeIcon": "fa-solid fa-trophy",
+        "challenge": "",
+        "solution": "",
+        "outcome": "",
+        "metrics": [
+          {
+            "value": "Winner",
+            "label": "Competition Rank"
+          },
+          {
+            "value": "13 Sep 2025",
+            "label": "Event Date"
+          },
+          {
+            "value": "CSE · SISTec",
+            "label": "Organized By"
+          }
+        ],
+        "links": [],
+        "deepdive": "",
+        "proofs": [],
+        "published": true,
+        "pinned": false,
+        "spotlight": true,
+        "views": 0,
+        "createdAt": "2026-12-08T13:05:58.718Z"
+      },
+      {
+        "id": "m-1796735898221",
+        "title": "Completed Full-Stack Web Development (MERN Stack)",
+        "desc": "<br>",
+        "description": "<br>",
+        "year": "Year 2",
+        "yearBadge": "Year 2",
+        "status": "completed",
+        "metaLabel": "Certification · Full-Stack Engineering",
+        "phase": "Certification · Full-Stack Engineering",
         "progress": 100,
         "rating": 5,
         "tags": [
           "React JS",
           "Node.js",
-          "MongoDB",
-          "Socket.io",
           "Express.js",
-          "Tailwind CSS"
+          "MongoDB",
+          "Mongoose",
+          "REST APIs",
+          "Cloudinary",
+          "Git",
+          "Redux & Toolkit"
         ],
         "skills": [
           "React JS",
           "Node.js",
-          "MongoDB",
-          "Socket.io",
           "Express.js",
-          "Tailwind CSS"
+          "MongoDB",
+          "Mongoose",
+          "REST APIs",
+          "Cloudinary",
+          "Git",
+          "Redux & Toolkit"
         ],
-        "icon": "fa-chalkboard-user",
-        "image": "/images/ayush-workshop-lead.jpg",
-        "images": [
-          "/images/ayush-workshop-lead.jpg"
-        ],
+        "icon": "fa-layer-group",
+        "image": null,
+        "images": [],
         "hdImages": [],
-        "imageAlt": "Ayush Prajapati delivering MERN Stack Workshop on stage in front of students",
-        "link": "https://github.com/ayushprajapati9669-dev",
-        "metric": "120+ Attendees · 2-Day Live Coding Lab & Project Deployment",
-        "badgeText": "",
-        "badgeIcon": "",
+        "imageAlt": "",
+        "link": "",
+        "metric": "Apna College Certified · Live MERN Deployment",
+        "badgeText": "Apna College Certified",
+        "badgeIcon": "fa-solid fa-layer-group",
         "challenge": "",
         "solution": "",
         "outcome": "",
@@ -85,16 +154,62 @@
         "deepdive": "",
         "proofs": [],
         "published": true,
-        "pinned": true,
-        "spotlight": true,
-        "views": 320,
-        "createdAt": "2026-10-24T19:30:00.000Z"
+        "pinned": false,
+        "spotlight": false,
+        "views": 0,
+        "createdAt": "2026-12-08T13:18:18.221Z"
+      },
+      {
+        "id": "m-1796736767887",
+        "title": "Currently Learning AI & Machine Learning",
+        "desc": "",
+        "description": "",
+        "year": "Year 3",
+        "yearBadge": "Year 3",
+        "status": "focus",
+        "metaLabel": "Current Learning · AI & ML",
+        "phase": "Current Learning · AI & ML",
+        "progress": 20,
+        "rating": 4,
+        "tags": [
+          "Python",
+          "AI / ML",
+          "Google Gemini AI",
+          "Machine Learning"
+        ],
+        "skills": [
+          "Python",
+          "AI / ML",
+          "Google Gemini AI",
+          "Machine Learning"
+        ],
+        "icon": "fa-layer-group",
+        "image": null,
+        "images": [],
+        "hdImages": [],
+        "imageAlt": "",
+        "link": "",
+        "metric": "Python + ML Fundamentals + Gemini AI Integration",
+        "badgeText": "",
+        "badgeIcon": "fa-trophy",
+        "challenge": "",
+        "solution": "",
+        "outcome": "",
+        "metrics": [],
+        "links": [],
+        "deepdive": "",
+        "proofs": [],
+        "published": true,
+        "pinned": false,
+        "spotlight": false,
+        "views": 0,
+        "createdAt": "2026-12-08T13:32:47.887Z"
       },
       {
         "id": "m-1",
-        "title": "B.Tech CSE — SISTec, Bhopal (CGPA: 8.42)",
-        "desc": "Pursuing Bachelor of Technology in Computer Science & Engineering at SISTec, Bhopal with an 8.42 CGPA (Batch 2024 – 2028). Completed Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani with 83.5% (2022).",
-        "description": "Pursuing Bachelor of Technology in Computer Science & Engineering at SISTec, Bhopal with an 8.42 CGPA (Batch 2024 – 2028). Completed Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani with 83.5% (2022).",
+        "title": "B.Tech CSE — SISTec, Bhopal (CGPA: 8.12)",
+        "desc": "Pursuing Bachelor of Technology in Computer Science & Engineering at SISTec, Bhopal with an 8.12 CGPA (Batch 2024 – 2028). Completed Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani with 83.5% (2022).",
+        "description": "Pursuing Bachelor of Technology in Computer Science & Engineering at SISTec, Bhopal with an 8.12 CGPA (Batch 2024 – 2028). Completed Class XII (MP Board) from Kasturba Vidhya Mandir, Jamani with 83.5% (2022).",
         "year": "Year 3",
         "yearBadge": "Year 3",
         "status": "focus",
@@ -127,28 +242,38 @@
         "createdAt": "2026-12-02T13:14:25.807Z"
       },
       {
-        "id": "m-2",
-        "title": "Stock Trading Platform & Gemini AI ChatGPT Clone",
-        "desc": "Engineered a full-stack Stock Trading Platform (holdings, orders, positions, funds, Market/Limit Buy & Sell) and a ChatGPT Clone using React.js, Node.js, Express.js, MongoDB, and Gemini API.",
-        "description": "Engineered a full-stack Stock Trading Platform (holdings, orders, positions, funds, Market/Limit Buy & Sell) and a ChatGPT Clone using React.js, Node.js, Express.js, MongoDB, and Gemini API.",
-        "year": "Year 1-2",
-        "yearBadge": "Year 1-2",
+        "id": "m-1796736632074",
+        "title": "Programming Foundations: C Language & OOP with Java",
+        "desc": "",
+        "description": "",
+        "year": "Year 1",
+        "yearBadge": "Year 1",
         "status": "completed",
-        "metaLabel": "ACADEMIC PROJECTS · MERN & AI",
-        "phase": "ACADEMIC PROJECTS · MERN & AI",
+        "metaLabel": "1st Year · Core CS & OOP",
+        "phase": "1st Year · Core CS & OOP",
         "progress": 100,
         "rating": 5,
-        "tags": [],
-        "skills": [],
+        "tags": [
+          "C",
+          "Java",
+          "Object-Oriented Programming",
+          "Programming Fundamentals"
+        ],
+        "skills": [
+          "C",
+          "Java",
+          "Object-Oriented Programming",
+          "Programming Fundamentals"
+        ],
         "icon": "fa-layer-group",
         "image": null,
         "images": [],
         "hdImages": [],
         "imageAlt": "",
         "link": "",
-        "metric": "",
+        "metric": "C Programming  + Java OOP Completed",
         "badgeText": "",
-        "badgeIcon": "",
+        "badgeIcon": "fa-trophy",
         "challenge": "",
         "solution": "",
         "outcome": "",
@@ -159,32 +284,44 @@
         "published": true,
         "pinned": false,
         "spotlight": false,
-        "views": 150,
-        "createdAt": "2026-12-02T13:14:25.807Z"
+        "views": 0,
+        "createdAt": "2026-12-08T13:30:32.074Z"
       },
       {
-        "id": "m-3",
-        "title": "Airbnb Clone Live Deployment & Competition Winner",
-        "desc": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
-        "description": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
-        "year": "Present",
-        "yearBadge": "Present",
+        "id": "m-1796736062148",
+        "title": "Completed Data Structures & Algorithms (DSA) with Java",
+        "desc": "",
+        "description": "",
+        "year": "Year 2",
+        "yearBadge": "Year 2",
         "status": "completed",
-        "metaLabel": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
-        "phase": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
+        "metaLabel": "Algorithmic Mastery · Apna College",
+        "phase": "Algorithmic Mastery · Apna College",
         "progress": 100,
         "rating": 5,
-        "tags": [],
-        "skills": [],
+        "tags": [
+          "Java",
+          "DSA",
+          "Object-Oriented Programming",
+          "Problem Solving",
+          "Algorithms"
+        ],
+        "skills": [
+          "Java",
+          "DSA",
+          "Object-Oriented Programming",
+          "Problem Solving",
+          "Algorithms"
+        ],
         "icon": "fa-layer-group",
         "image": null,
         "images": [],
         "hdImages": [],
         "imageAlt": "",
         "link": "",
-        "metric": "",
+        "metric": "Apna College Certified · Core DSA in Java",
         "badgeText": "",
-        "badgeIcon": "",
+        "badgeIcon": "fa-trophy",
         "challenge": "",
         "solution": "",
         "outcome": "",
@@ -195,14 +332,14 @@
         "published": true,
         "pinned": false,
         "spotlight": false,
-        "views": 175,
-        "createdAt": "2026-12-02T13:14:25.807Z"
+        "views": 0,
+        "createdAt": "2026-12-08T13:21:02.148Z"
       }
     ],
     "monogram": "AP",
     "name": "AYUSH  PRAJAPATI",
     "portrait": {
-      "url": "/uploads/hero_cutout_1794562459704_847.webp",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp",
       "alt": "Ayush Prajapati - Hero Portrait",
       "scale": 1,
       "offsetX": 0,
@@ -217,8 +354,8 @@
       "linkedin": "https://www.linkedin.com/in/ayush-prajapati-b9042424a/",
       "instagram": "https://www.instagram.com/ayush7162/"
     },
-    "supportingHeadline": "From blank screen to live product.",
-    "updatedAt": "2026-12-03T18:11:12.108Z",
+    "supportingHeadline": "*From* blank screen to live product.",
+    "updatedAt": "2026-12-13T18:24:59.328Z",
     "academicProjects": [
       {
         "title": "Stock Trading Platform",
@@ -248,18 +385,18 @@
     "fontFamily": "'Plus Jakarta Sans', sans-serif",
     "location": "Bhopal, Madhya Pradesh, India",
     "phone": "(+91) 9669802554",
-    "photoUrl": "/uploads/hero_cutout_1794562459704_847.webp",
+    "photoUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp",
     "portfolioSlug": "hero-section",
-    "resumePreviewUrl": "/images/ayush-resume-preview.jpg",
-    "resumeSummary": "Computer Science & Engineering undergraduate at SISTec, Bhopal (CGPA: 8.42, 2028) with strong foundations in C, Java, JavaScript, and Python, and hands-on expertise in building full-stack web applications using HTML, CSS, Bootstrap, React.js, Node.js, Express.js, MySQL, MongoDB, and Cloudinary.",
-    "resumeUrl": "/images/Ayush_Prajapati_Resume.pdf",
+    "resumePreviewUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1/v1796208013/nxpjpjapizzcl3xh6qs9.jpg",
+    "resumeSummary": "Computer Science & Engineering undergraduate at SISTec, Bhopal (CGPA: 8.12 | (2026)) with strong foundations in C, Java, JavaScript, and Python, and hands-on expertise in building full-stack web applications using HTML, CSS, Bootstrap, React.js, Node.js, Express.js, MySQL, MongoDB, and Cloudinary.",
+    "resumeUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf",
     "themeColor": "#0ea5e9",
     "workbenchSnippets": [
       {
         "id": "profile",
         "filename": "ayushResume.js",
-        "code": "const ayush = {\n  name: \"Ayush Prajapati\",\n  email: \"ayushprajapati9669@gmail.com\",\n  phone: \"(+91) 9669802554\",\n  education: \"CSE | SISTec, Bhopal (CGPA: 8.42)\",\n  skills: [\"C\", \"Java\", \"JS\", \"Python\", \"MERN\", \"MySQL\"]\n};",
-        "output": "✓ Verified Resume Profile: CGPA 8.42 | SISTec, Bhopal (2026)"
+        "code": "const ayush = {\n  name: \"Ayush Prajapati\",\n  email: \"ayushprajapati9669@gmail.com\",\n  phone: \"(+91) 9669802554\",\n  education: \"CSE | SISTec, Bhopal (CGPA: 8.12)\",\n  skills: [\"C\", \"Java\", \"JS\", \"Python\", \"MERN\", \"MySQL\"]\n};",
+        "output": "✓ Verified Resume Profile: CGPA 8.12 | SISTec, Bhopal (2026)"
       },
       {
         "id": "db",
@@ -285,161 +422,143 @@
   },
   "projects": [
     {
-      "id": "proj-ai-chat-assistant",
-      "title": "AI Chat Assistant",
-      "slug": "ai-chat-assistant",
-      "category": "AI & Machine Learning",
-      "shortDescription": "Conversational AI assistant built with React, Node.js, Express, and Google Gemini API, with persistent chat thread and message management in MongoDB.",
-      "problemContext": "",
-      "approachArchitecture": "",
-      "implementedFeatures": [],
-      "lessonsLearned": "",
-      "disclaimer": "",
-      "technologies": [
-        "React JS",
-        "Node.js",
-        "Express.js",
-        "MongoDB",
-        "Gemini API"
-      ],
-      "thumbnailType": "image",
-      "thumbnailUrl": "/images/ai-chat-preview.webp",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "liveDemoUrl": "",
-      "featured": true,
-      "status": "published",
-      "displayOrder": 3,
-      "createdAt": "2026-10-31T08:13:37.247Z",
-      "updatedAt": "2026-12-03T18:11:11.982Z",
-      "caseStudy": null
-    },
-    {
-      "id": "proj-stock-trading-sim",
-      "title": "Stock Trading Simulation Platform",
-      "slug": "stock-trading-platform",
-      "category": "Full-Stack Web App",
-      "shortDescription": "Full-stack trading application featuring portfolio holdings, positions, real-time funds calculation, and Buy/Sell execution with Market and Limit orders.",
-      "problemContext": "Simulates financial trading environment with accurate balance updates, order validation, and position tracking.",
-      "approachArchitecture": "FinTech dashboard with modular holdings, positions, and order book execution with transactional MongoDB updates.",
-      "implementedFeatures": [
-        "Market & Limit Order Execution",
-        "Holdings & Positions Calculation",
-        "Available Funds & Margin Validation",
-        "Interactive Data Tables & Portfolio Summary"
-      ],
-      "lessonsLearned": "Financial data precision, transactional integrity, and state consistency across order life cycles.",
-      "disclaimer": "",
-      "technologies": [
-        "React JS",
-        "Node.js",
-        "Express.js",
-        "MongoDB"
-      ],
-      "thumbnailType": "image",
-      "thumbnailUrl": "/images/ai-chat-preview.webp",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "liveDemoUrl": "",
-      "featured": true,
-      "status": "published",
-      "displayOrder": 4,
-      "createdAt": "2026-10-31T08:13:37.348Z",
-      "updatedAt": "2026-12-03T18:11:11.982Z"
-    },
-    {
       "id": "proj-airbnb-clone",
       "title": "Full-Stack Airbnb Clone",
       "slug": "full-stack-airbnb-clone",
       "category": "Full-Stack Web App",
-      "shortDescription": "Full-stack rental marketplace built with React, Node.js, Express, and MongoDB, featuring authentication, Cloudinary media uploads, dynamic listings, and booking management.",
-      "problemContext": "Designed to solve end-to-end property discovery, booking workflow, and user review management with a responsive interface.",
-      "approachArchitecture": "Decoupled MERN stack with RESTful API endpoints, JWT-based user authentication, and Cloudinary storage pipeline for listing images.",
+      "shortDescription": "A full-stack rental marketplace built with the MERN stack, featuring property management, secure authentication, interactive maps, cloud image storage, and user reviews.",
+      "problemContext": "- Property discovery requires users to understand listing details and their geographical locations.\n- Managing property listings and user-generated reviews requires organized data and access control.\n- The objective was to develop a centralized rental marketplace with an intuitive browsing and management experience.\n- The project focuses on combining property management, authentication, media handling, and interactive maps in one application.",
+      "approachArchitecture": "- **Frontend:** React.js for reusable components, page layouts, and interactive user interfaces.\n- **Backend:** Node.js and Express.js for server-side logic and RESTful API development.\n- **Database:** MongoDB with Mongoose for structured data modeling and relationships.\n- **Authentication:** JWT-based authentication and protected routes.\n- **Media Storage:** Cloudinary for external property image storage and delivery.\n- **Map Integration:** Leaflet with OpenStreetMap for rendering interactive property locations.\n- **Code Organization:** Separate client and server responsibilities for maintainability and modular development.",
       "implementedFeatures": [
-        "JWT Authentication & Session Management",
-        "Dynamic Property Search with Filters",
-        "Multi-Image Upload via Cloudinary",
-        "Interactive User Reviews & Rating System",
-        "Responsive Mobile-First Interface"
+        "User Authentication:   Secure registration, login, logout, and protected user operations.",
+        "Property Management: Create, view, update, and delete property listings.",
+        "Image Management: Upload and manage property images using Cloudinary.",
+        "Interactive Maps: Display property locations using Leaflet and OpenStreetMap.",
+        "Review System: Allow users to submit ratings and reviews for properties.",
+        "Authorization: Restrict listing and review modifications based on resource ownership.",
+        "Responsive Interface: Build an interface that adapts to mobile, tablet, and desktop screens."
       ],
-      "lessonsLearned": "Mastered multi-part form data processing with Multer, MongoDB relational referencing, and resilient deployment on Render.",
-      "disclaimer": "",
+      "lessonsLearned": "- Developed practical experience with full-stack MERN application architecture.\n- Improved understanding of React components and frontend-backend integration.\n- Learned to design REST APIs and manage MongoDB relationships.\n- Implemented authentication, authorization, and protected operations.\n- Integrated Cloudinary for external media management.\n- Explored interactive map rendering using Leaflet and OpenStreetMap.\n- Improved debugging, error handling, and application deployment skills.",
+      "disclaimer": "This is an independent educational project inspired by Airbnb's rental marketplace concept. It is not affiliated with, endorsed by, or associated with Airbnb, Inc.",
       "technologies": [
         "React JS",
         "Node.js",
         "Express.js",
         "MongoDB",
-        "Cloudinary"
+        "Cloudinary",
+        "javascript",
+        "mongoose",
+        "multer",
+        "css",
+        "bootstrap",
+        "git and github",
+        "joi",
+        "passport.js",
+        "OpenStrreMap",
+        "jwt"
       ],
       "thumbnailType": "image",
-      "thumbnailUrl": "/images/airbnb-clone-preview.jpg",
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
+      "thumbnailUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623527/jzocweiuhajytl9efj7g.png",
+      "galleryImages": [
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623545/kgfko901pj3hbnhrnqly.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623559/ozbkf02jgrveg8excphz.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623561/f5lruott0whmpmi3dt3f.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623624/kt0jdnoku8amrwygsfan.png"
+      ],
+      "githubUrl": "https://github.com/ayushprajapati9669-dev/AIRBNBCLONE2",
       "liveDemoUrl": "https://airbnbclone2-8519.onrender.com",
       "featured": true,
       "status": "published",
       "displayOrder": 1,
       "createdAt": "2026-10-31T08:13:37.186Z",
-      "updatedAt": "2026-12-03T18:11:11.982Z",
+      "updatedAt": "2026-12-13T18:24:59.135Z",
       "caseStudy": {
-        "problem": "Designed to solve end-to-end property discovery, booking workflow, and user review management with a responsive interface.",
-        "approach": "Decoupled MERN stack with RESTful API endpoints, JWT-based user authentication, and Cloudinary storage pipeline for listing images.",
-        "techDecisions": "",
-        "learnings": "Mastered multi-part form data processing with Multer, MongoDB relational referencing, and resilient deployment on Render.",
+        "problem": "- Property discovery requires users to understand listing details and their geographical locations.\n- Managing property listings and user-generated reviews requires organized data and access control.\n- The objective was to develop a centralized rental marketplace with an intuitive browsing and management experience.\n- The project focuses on combining property management, authentication, media handling, and interactive maps in one application.",
+        "approach": "- **Frontend:** React.js for reusable components, page layouts, and interactive user interfaces.\n- **Backend:** Node.js and Express.js for server-side logic and RESTful API development.\n- **Database:** MongoDB with Mongoose for structured data modeling and relationships.\n- **Authentication:** JWT-based authentication and protected routes.\n- **Media Storage:** Cloudinary for external property image storage and delivery.\n- **Map Integration:** Leaflet with OpenStreetMap for rendering interactive property locations.\n- **Code Organization:** Separate client and server responsibilities for maintainability and modular development.",
+        "techDecisions": "- **React.js:** Selected for reusable components and efficient UI development.\n- **Express.js:** Used to build organized REST APIs and backend middleware.\n- **MongoDB:** Chosen for flexible document-based data storage.\n- **Mongoose:** Used for schema definitions, validation, and database operations.\n- **JWT:** Used for stateless authentication and protected API access.\n- **Cloudinary:** Selected to keep image storage separate from application data.\n- **Leaflet + OpenStreetMap:** Integrated to provide interactive maps without depending on a proprietary mapping platform.\n- **Modular Architecture:** Helps separate responsibilities and simplify future feature development.",
+        "learnings": "- Developed practical experience with full-stack MERN application architecture.\n- Improved understanding of React components and frontend-backend integration.\n- Learned to design REST APIs and manage MongoDB relationships.\n- Implemented authentication, authorization, and protected operations.\n- Integrated Cloudinary for external media management.\n- Explored interactive map rendering using Leaflet and OpenStreetMap.\n- Improved debugging, error handling, and application deployment skills.",
         "architectureDiagramUrl": "",
         "beforeScreenshots": [],
-        "afterScreenshots": [],
+        "afterScreenshots": [
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623545/kgfko901pj3hbnhrnqly.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623559/ozbkf02jgrveg8excphz.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623561/f5lruott0whmpmi3dt3f.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623624/kt0jdnoku8amrwygsfan.png"
+        ],
         "result": {
-          "summary": "",
+          "summary": "- Developed a full-stack rental marketplace with property management functionality.\n- Integrated frontend and backend through RESTful APIs.\n- Implemented user authentication and ownership-based authorization.\n- Enabled cloud-based property image management.\n- Integrated interactive geographical visualization of properties.\n- Added user reviews and ratings to support property feedback.\n- Structured the application for easier maintenance and future expansion.",
           "metrics": []
         }
       }
     },
     {
-      "id": "proj-ai-agentic-workspace",
-      "approachArchitecture": "Modular agent architecture executing multi-step reasoning tasks with contextual tool execution.",
-      "category": "AI & Machine Learning",
-      "createdAt": "2026-12-02T12:54:18.114Z",
+      "id": "proj-1796648010198",
+      "approachArchitecture": "Design and engineer a unified, mobile-first 'Personal Operating System' (My Personal OS) that consolidates daily productivity, academic tracking, placement applications, and career documentation into a single real-time cloud workspace. The architecture prioritizes offline resilience via PWA capabilities, type-safe end-to-end data flows, secure client-side document encryption, and contextual AI coaching powered by Gemini to optimize study schedules and resume parsing.\n\n**Architecture Layers:**\n- **Client UI / PWA** (React, TypeScript, Tailwind CSS, Vite PWA): Delivers a responsive, mobile-first dashboard with offline fallback capabilities, instant page loads, and type-safe component state.\n- **API & Middleware Gateway** (Node.js, Express.js): Handles server-side validation, rate limiting, secure proxying to Gemini AI, and batch orchestration for heavy file processing.\n- **Persistence & Auth** (Firebase Auth, Cloud Firestore): Manages Google/Email authentication and provides real-time NoSQL document synchronization with granular security rules.\n- **Analytics & Parsing** (Recharts, PDF.js, SheetJS): Renders interactive performance graphs for placement conversion funnels and extracts structured text locally from uploaded documents.",
+      "caseStudy": {
+        "problem": "As a senior undergraduate CSE student preparing for technical placements, I found myself context-switching across a fragmented toolchain—Notion for notes, LeetCode for DSA tracking, spreadsheets for placement applications, Google Drive for resume variants, and separate finance/todo apps. This tool fatigue led to missed application follow-ups, unstructured DSA revision cycles, and a lack of unified performance analytics.",
+        "approach": "Design and engineer a unified, mobile-first 'Personal Operating System' (My Personal OS) that consolidates daily productivity, academic tracking, placement applications, and career documentation into a single real-time cloud workspace. The architecture prioritizes offline resilience via PWA capabilities, type-safe end-to-end data flows, secure client-side document encryption, and contextual AI coaching powered by Gemini to optimize study schedules and resume parsing.\n\n**Architecture Layers:**\n- **Client UI / PWA** (React, TypeScript, Tailwind CSS, Vite PWA): Delivers a responsive, mobile-first dashboard with offline fallback capabilities, instant page loads, and type-safe component state.\n- **API & Middleware Gateway** (Node.js, Express.js): Handles server-side validation, rate limiting, secure proxying to Gemini AI, and batch orchestration for heavy file processing.\n- **Persistence & Auth** (Firebase Auth, Cloud Firestore): Manages Google/Email authentication and provides real-time NoSQL document synchronization with granular security rules.\n- **Analytics & Parsing** (Recharts, PDF.js, SheetJS): Renders interactive performance graphs for placement conversion funnels and extracts structured text locally from uploaded documents.",
+        "techDecisions": "Chose Cloud Firestore over a relational PostgreSQL database to accelerate frontend prototyping and enable out-of-the-box real-time multi-device sync. While this simplified schema evolution during rapid undergraduate feature additions, it required careful client-side joining for complex relational queries (e.g., mapping sub-tasks to multi-layered placement milestones) and strict security rule design.",
+        "learnings": "Gained production-grade experience in enforcing strict TypeScript boundaries across asynchronous API boundaries, designing secure Firebase Firestore security rules, managing client-side heavy file processing without blocking the main event loop, and integrating LLM APIs safely through an Express backend gateway.",
+        "architectureDiagramUrl": "",
+        "beforeScreenshots": [],
+        "afterScreenshots": [
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649435/xq2svujl45gwvji4c3iq.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649438/vxglyrzw0uumnnexxvnn.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649441/ggl8r8hd8xpatcvngzmo.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649443/gtezjnzhk93wmujttyoa.png",
+          "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649446/ua3vt3he6b2hpgw4ejqk.png"
+        ],
+        "result": {
+          "summary": "Successfully deployed and utilized daily throughout the final year placement cycle, helping manage 40+ company applications, track 300+ DSA problems with spaced repetition, and keep personal academics structured without relying on scattered third-party SaaS tools.",
+          "metrics": []
+        }
+      },
+      "category": "Full-Stack Web App",
+      "createdAt": "2026-12-07T12:53:30.276Z",
       "disclaimer": "",
       "displayOrder": 2,
       "featured": true,
-      "galleryImages": [],
-      "githubUrl": "https://github.com/ayushprajapati9669-dev",
-      "implementedFeatures": [
-        "Multi-Agent Task Orchestration",
-        "Context Memory & Execution History",
-        "Interactive Web UI with Real-Time Feedback",
-        "Live Cloud Deployment on Render"
+      "galleryImages": [
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649435/xq2svujl45gwvji4c3iq.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649438/vxglyrzw0uumnnexxvnn.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649441/ggl8r8hd8xpatcvngzmo.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649443/gtezjnzhk93wmujttyoa.png",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649446/ua3vt3he6b2hpgw4ejqk.png"
       ],
-      "lessonsLearned": "Managing asynchronous agent states, event queues, and error recovery in distributed workflows.",
-      "liveDemoUrl": "https://agentic-workspace.onrender.com",
-      "problemContext": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
-      "shortDescription": "Autonomous multi-agent workspace built with modern full-stack tools, featuring contextual task workflows and intelligent orchestration.",
-      "slug": "ai-agentic-workspace",
+      "githubUrl": "https://github.com/ayushprajapati9669-dev/my-personal-os",
+      "implementedFeatures": [
+        "Real-time synchronized dashboard tracking daily tasks, GPA metrics, active placement pipelines, and dynamic DSA revision queues.",
+        "Secure PIN-protected document vault utilizing client-side hashing for storing sensitive career assets, resumes, and identification docs.",
+        "Gemini AI-powered assistant integrated for instant code debugging support, mock interview question generation, and resume bullet point refinement.",
+        "Comprehensive data import/export engine supporting bulk CSV/Excel (SheetJS) ingestion for legacy tracker migration and PDF report generation."
+      ],
+      "lessonsLearned": "Gained production-grade experience in enforcing strict TypeScript boundaries across asynchronous API boundaries, designing secure Firebase Firestore security rules, managing client-side heavy file processing without blocking the main event loop, and integrating LLM APIs safely through an Express backend gateway.",
+      "liveDemoUrl": "https://my-personal-os.ai.studio",
+      "problemContext": "As a senior undergraduate CSE student preparing for technical placements, I found myself context-switching across a fragmented toolchain—Notion for notes, LeetCode for DSA tracking, spreadsheets for placement applications, Google Drive for resume variants, and separate finance/todo apps. This tool fatigue led to missed application follow-ups, unstructured DSA revision cycles, and a lack of unified performance analytics.",
+      "shortDescription": "A full-stack, mobile-first personal operating system built with React, TypeScript, Express, Firebase, and Gemini AI to unify DSA tracking, placement roadmaps, academics, tasks, goals, finances, and encrypted-style PIN-protected document lockers in one real-time cloud workspace.",
+      "slug": "my-personal-os-personal-placement-management-system",
       "status": "published",
       "technologies": [
         "React JS",
+        "TypeScript",
+        "Tailwind CSS",
         "Node.js",
         "Express.js",
-        "MongoDB"
+        "Firebase",
+        "Cloud Firestore",
+        "Firebase Auth",
+        "Google Gemini AI",
+        "Vite",
+        "Recharts",
+        "PDF.js",
+        "SheetJS",
+        "Vite PWA"
       ],
       "thumbnailType": "image",
-      "thumbnailUrl": "/images/ai-agentic-preview.webp",
-      "title": "AI Agentic Workspace",
-      "updatedAt": "2026-12-03T18:11:11.982Z",
-      "caseStudy": {
-        "problem": "Simplifies developer workflows through autonomous task breakdown, tool coordination, and real-time state tracking.",
-        "approach": "Modular agent architecture executing multi-step reasoning tasks with contextual tool execution.",
-        "techDecisions": "",
-        "learnings": "Managing asynchronous agent states, event queues, and error recovery in distributed workflows.",
-        "architectureDiagramUrl": "",
-        "beforeScreenshots": [],
-        "afterScreenshots": [],
-        "result": {
-          "summary": "",
-          "metrics": []
-        }
-      }
+      "thumbnailUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649092/cjh3adpx7qr4zngyexdr.jpg",
+      "title": "My Personal OS — Personal & Placement Management System",
+      "updatedAt": "2026-12-13T18:24:59.135Z",
+      "previousStatus": "published"
     }
   ],
   "skills": [
@@ -492,9 +611,10 @@
         }
       ],
       "tabIcon": "languages",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Languages",
-      "color": "#00D4FF"
+      "color": "#00D4FF",
+      "isVisible": true
     },
     {
       "id": "skill-frontend",
@@ -506,7 +626,7 @@
         {
           "id": "skill-skill-frontend-0-reactjs",
           "name": "React JS",
-          "logoKey": "react",
+          "logoKey": "reactjs",
           "icon": "devicon-react-original",
           "isVisible": true,
           "createdAt": 1796217258012
@@ -528,14 +648,6 @@
           "createdAt": 1796217248012
         },
         {
-          "id": "skill-skill-frontend-3-tailwindcss",
-          "name": "Tailwind CSS",
-          "logoKey": "tailwind",
-          "icon": "devicon-tailwindcss-original",
-          "isVisible": true,
-          "createdAt": 1796217243012
-        },
-        {
           "id": "skill-skill-frontend-4-bootstrap",
           "name": "Bootstrap",
           "logoKey": "bootstrap",
@@ -547,23 +659,16 @@
           "id": "skill-skill-frontend-5-responsiveui",
           "name": "Responsive UI",
           "logoKey": "responsive",
-          "icon": null,
+          "icon": "null",
           "isVisible": true,
           "createdAt": 1796217233012
-        },
-        {
-          "id": "skill-skill-frontend-6-vitejs",
-          "name": "Vite JS",
-          "logoKey": "vite",
-          "icon": "devicon-vitejs-plain",
-          "isVisible": true,
-          "createdAt": 1796217228012
         }
       ],
       "tabIcon": "frontend",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Frontend",
-      "color": "#3B82F6"
+      "color": "#3B82F6",
+      "isVisible": true
     },
     {
       "id": "skill-backend",
@@ -572,6 +677,22 @@
       "description": "Server runtimes and REST API architecture.",
       "displayOrder": 3,
       "items": [
+        {
+          "id": "skill_1796653454436_386",
+          "name": "jwt",
+          "logoKey": "jwt",
+          "icon": "null",
+          "isVisible": true,
+          "createdAt": 1796653454437
+        },
+        {
+          "id": "skill_1796653431088_833",
+          "name": "Firebase Auth",
+          "logoKey": "firebaseauth",
+          "icon": "devicon-firebase-plain",
+          "isVisible": true,
+          "createdAt": 1796653431088
+        },
         {
           "id": "skill-skill-backend-0-nodejs",
           "name": "Node.js",
@@ -592,15 +713,16 @@
           "id": "skill-skill-backend-2-restapis",
           "name": "REST APIs",
           "logoKey": "api",
-          "icon": null,
+          "icon": "null",
           "isVisible": true,
           "createdAt": 1796217248012
         }
       ],
       "tabIcon": "backend",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Backend",
-      "color": "#A855F7"
+      "color": "#A855F7",
+      "isVisible": true
     },
     {
       "id": "skill-databases",
@@ -609,6 +731,14 @@
       "description": "Relational and NoSQL document database management.",
       "displayOrder": 4,
       "items": [
+        {
+          "id": "skill_1796653415292_380",
+          "name": "mongoose",
+          "logoKey": "mongoose",
+          "icon": "devicon-go-original-wordmark",
+          "isVisible": true,
+          "createdAt": 1796653415292
+        },
         {
           "id": "skill-skill-databases-0-mongodb",
           "name": "MongoDB",
@@ -627,9 +757,10 @@
         }
       ],
       "tabIcon": "databases",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Databases",
-      "color": "#10B981"
+      "color": "#10B981",
+      "isVisible": true
     },
     {
       "id": "skill-tools",
@@ -638,6 +769,14 @@
       "description": "Version control, cloud media storage, and developer workflow tools.",
       "displayOrder": 5,
       "items": [
+        {
+          "id": "skill_1796653434068_209",
+          "name": "joi",
+          "logoKey": "joi",
+          "icon": "null",
+          "isVisible": true,
+          "createdAt": 1796653434068
+        },
         {
           "id": "skill-skill-tools-0-git",
           "name": "Git",
@@ -680,9 +819,10 @@
         }
       ],
       "tabIcon": "tools",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Tools & Workflow",
-      "color": "#F59E0B"
+      "color": "#F59E0B",
+      "isVisible": true
     },
     {
       "id": "skill-dsa",
@@ -692,119 +832,590 @@
       "displayOrder": 6,
       "items": [
         {
-          "id": "skill-skill-dsa-0-datastructuresalgorithms",
-          "name": "Data Structures & Algorithms",
+          "id": "skill_1796621510181",
+          "name": "DSA",
           "logoKey": "dsa",
-          "icon": "devicon-c-plain",
+          "icon": "null",
           "isVisible": true,
-          "createdAt": 1796217258013
+          "createdAt": 1796621510181
         }
       ],
       "tabIcon": "dsa",
-      "updatedAt": "2026-12-03T18:11:11.998Z",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
       "categoryName": "Problem Solving",
-      "color": "#EC4899"
+      "color": "#EC4899",
+      "isVisible": true
+    },
+    {
+      "id": "cat_1796653616892",
+      "category": "Api",
+      "categoryName": "Api",
+      "color": "#00D4FF",
+      "createdAt": "2026-12-07T14:26:56.962Z",
+      "description": "",
+      "displayOrder": 7,
+      "items": [
+        {
+          "id": "skill_1796653464121_127",
+          "name": "Google Gemini AI",
+          "logoKey": "googlegeminiai",
+          "icon": "devicon-go-original-wordmark",
+          "isVisible": true,
+          "createdAt": 1796653464121
+        }
+      ],
+      "tabIcon": "code",
+      "updatedAt": "2026-12-13T18:24:59.081Z",
+      "isVisible": true
     }
   ],
   "certificates": [
     {
-      "id": "cert-apna-college-delta",
-      "title": "Delta Full Stack Web Development",
-      "issuer": "Apna College",
-      "issueDate": "2024",
-      "credentialId": "DELTA-FSWD-2024",
+      "id": "cert-1796634643775",
+      "category": "NPTEL",
+      "createdAt": "2026-12-07T09:10:43.870Z",
+      "credentialId": "NPTE-2025-NJ9G",
       "credentialUrl": "",
-      "skillsCovered": "React JS, Node.js, Express.js, MongoDB, JavaScript, REST APIs, Git & GitHub",
-      "imageUrl": "",
-      "featured": true,
-      "createdAt": "2024-06-15T00:00:00.000Z",
-      "skills": "React JS, Node.js, Express.js, MongoDB, JavaScript, REST APIs, Git & GitHub",
-      "badgeText": "Certified MERN Developer",
-      "status": "verified",
+      "description": "Successfully completed the Introduction to Programming in C course, gaining foundational knowledge of C programming and developing basic programming and problem-solving skills.\n\n**Key Learning Outcomes:**\n- Understanding the fundamentals of C programming.\n- Learning variables, data types and operators.\n- Understanding conditional statements and loops.\n- Working with functions and arrays.\n- Developing logical thinking and problem-solving abilities.\n- Writing and executing basic C programs.",
+      "downloadUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634628/zo87n7lghbvsjrxm3bze.pdf",
+      "featured": false,
+      "fileName": "Introduction to Programming in C.pdf",
+      "fileType": "pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634628/zo87n7lghbvsjrxm3bze.pdf",
+      "imageUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1796634628/zo87n7lghbvsjrxm3bze.jpg",
+      "issueDate": "2025",
+      "issuer": "NPTEL",
       "published": true,
-      "displayOrder": 1,
-      "updatedAt": "2026-12-03T18:11:11.997Z",
+      "skillsCovered": "",
+      "status": "Verified",
+      "title": "Introduction to Programming in C",
+      "updatedAt": "2026-12-13T18:24:59.093Z",
+      "year": "2025"
+    },
+    {
+      "id": "cert-1796634963832",
       "category": "Full Stack Development",
-      "year": "2024"
+      "createdAt": "2026-12-07T09:16:03.931Z",
+      "credentialId": "APNA-2026-X6JV",
+      "credentialUrl": "",
+      "description": "Successfully completed the Full Stack Web Development course from Apna College, gaining practical knowledge of modern web development technologies and full-stack application development.\n\n**Key Learning Outcomes:**\n\n- HTML5 and CSS3 for website structure and styling.\n- JavaScript fundamentals and DOM manipulation.\n- Responsive and interactive frontend development using React.js.\n- Backend development using Node.js and Express.js.\n- Database management using MongoDB.\n- Building and integrating REST APIs.\n- Understanding frontend and backend integration.\n- Version control and project management using Git and GitHub.\n- Developing full-stack web applications using the MERN stack.",
+      "downloadUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634960/isunldyroktihckkxbcc.pdf",
+      "featured": false,
+      "fileName": "certificate-sigma-9-web-development-69c9356a9e30e49dd00cc35c.pdf",
+      "fileType": "pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634960/isunldyroktihckkxbcc.pdf",
+      "imageUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1796634960/isunldyroktihckkxbcc.jpg",
+      "issueDate": "2026",
+      "issuer": "Apna College",
+      "published": true,
+      "skillsCovered": "HTML, CSS, JavaScript, React, Node.js, Express.js, MongoDB, REST APIs, Git, Express, redux & toolkit",
+      "status": "Verified",
+      "title": "Full Stack Web Development",
+      "updatedAt": "2026-12-13T18:24:59.093Z",
+      "year": "2026"
+    },
+    {
+      "id": "cert-1796635490397",
+      "badgeText": "DSA with Java",
+      "category": "Full Stack Development",
+      "createdAt": "2026-12-07T09:24:50.482Z",
+      "credentialId": "APNA-2026-BH7D",
+      "credentialUrl": "",
+      "description": "This curriculum covers fundamental and advanced data structures and algorithms using Java. Students gain hands-on problem-solving experience to prepare for technical interviews and efficient software development.",
+      "downloadUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796635487/aqyu7aym2poevvjufjus.pdf",
+      "featured": true,
+      "fileName": "certificate-sigma-90-69189c68c6c025e40a03af27.pdf",
+      "fileType": "pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796635487/aqyu7aym2poevvjufjus.pdf",
+      "imageUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1796635487/aqyu7aym2poevvjufjus.jpg",
+      "issueDate": "2026",
+      "issuer": "Apna College",
+      "published": true,
+      "skillsCovered": "Data Structures, Algorithms, Java, Problem Solving, Object-Oriented Programming",
+      "status": "Verified",
+      "title": "DSA with Java",
+      "updatedAt": "2026-12-13T18:24:59.093Z",
+      "year": "2026"
+    },
+    {
+      "id": "cert-1796636099516",
+      "category": "Information Technology (IT) / Computer Science",
+      "createdAt": "2026-12-07T09:34:59.601Z",
+      "credentialId": "CISC-24 October 2026-BKCV",
+      "credentialUrl": "",
+      "description": "This course covers the foundational concepts of the Python programming language. Students learn about data types, variables, basic input-output operations, and fundamental control flow structures like conditional statements and loops.",
+      "downloadUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636095/eam8zdddvcyf3sogbehc.pdf",
+      "featured": false,
+      "fileName": "PythonEssentials1Update20261024-20-57ld6c.pdf",
+      "fileType": "pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636095/eam8zdddvcyf3sogbehc.pdf",
+      "imageUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1796636095/eam8zdddvcyf3sogbehc.jpg",
+      "issueDate": "24 October 2026",
+      "issuer": "Cisco Networking Academy",
+      "published": true,
+      "skillsCovered": "Python, Programming Fundamentals, Data Types, Control Flow, Functions",
+      "status": "Verified",
+      "title": "Python Essentials 1",
+      "updatedAt": "2026-12-13T18:24:59.093Z",
+      "year": "24 October 2026",
+      "badgeText": "Python Essentials 1"
+    },
+    {
+      "id": "cert-1796636348715",
+      "badgeText": "Python Essentials 2",
+      "category": "Information Technology (IT) / Computer Science",
+      "createdAt": "2026-12-07T09:39:08.812Z",
+      "credentialId": "CISC-\t24 October 2026-EVZW",
+      "credentialUrl": "",
+      "description": "This course covers advanced Python programming concepts including object-oriented programming, exception handling, and file operations. Students learn to build modular, maintainable applications and work with various data structures.",
+      "downloadUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636344/va8xxmrvq08xgwvwzf8a.pdf",
+      "featured": false,
+      "fileName": "PythonEssentials2Update20261024-20-7ow7ie.pdf",
+      "fileType": "pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636344/va8xxmrvq08xgwvwzf8a.pdf",
+      "imageUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/pg_1,w_1200,c_limit,f_auto,q_auto/v1796636344/va8xxmrvq08xgwvwzf8a.jpg",
+      "issueDate": "\t24 October 2026",
+      "issuer": "Cisco Networking Academy",
+      "published": true,
+      "skillsCovered": "Python, Object-Oriented Programming, Exception Handling, File I/O",
+      "status": "Verified",
+      "title": "Python Essentials 2",
+      "updatedAt": "2026-12-13T18:24:59.093Z",
+      "year": "\t24 October 2026"
     }
   ],
   "media": [
     {
-      "id": "media-4d0857e32e",
-      "filename": "asset-1796208077526-16dd9aa3.png",
-      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
-      "mimeType": "image/png",
-      "sizeBytes": 802344,
-      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208082/sky20nht4f4cdzlpif88.png",
-      "role": "milestones",
-      "folder": "argon-portfolio/milestones",
+      "id": "media-6aff92255d",
+      "alt": "Full-Stack Airbnb Clone",
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "asset-1796497920976-b643caff.jpg",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/jpeg",
+      "originalName": "WhatsApp_Image_2026-12-06_at_12.31.54_AM.jpeg",
+      "role": "projects",
+      "sizeBytes": 64586,
       "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497923/sgo5cy21mxhyr9z176y3.jpg"
+    },
+    {
+      "id": "media-992e7555fc",
+      "alt": "Full-Stack Airbnb Clone",
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "asset-1796497790260-775b60dd.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-11-10_153656.png",
+      "role": "projects",
+      "sizeBytes": 1608688,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497794/gul67baeg0trzz4jtetc.png"
+    },
+    {
+      "id": "media-1d5bfffb01",
+      "alt": "Full-Stack Airbnb Clone",
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "asset-1796497692224-0b0119ee.jpg",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/jpeg",
+      "originalName": "WhatsApp_Image_2026-12-06_at_12.08.04_AM.jpeg",
+      "role": "projects",
+      "sizeBytes": 51794,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497694/yabglcw4ymctuavxqjnk.jpg"
+    },
+    {
+      "id": "media-4d0857e32e",
       "alt": "🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop",
-      "createdAt": "2026-12-02T10:41:23.084Z"
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "asset-1796208077526-16dd9aa3.png",
+      "folder": "argon-portfolio/milestones",
+      "mimeType": "image/png",
+      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
+      "role": "milestones",
+      "sizeBytes": 802344,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208082/sky20nht4f4cdzlpif88.png"
     },
     {
       "id": "media-76fcfb66e9",
-      "filename": "resume-1796208009438-54be5f1f.pdf",
-      "originalName": "Ayush_Prajapati_Resume.pdf",
-      "mimeType": "application/pdf",
-      "sizeBytes": 538916,
-      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf",
-      "role": "resume",
-      "folder": "argon-portfolio/profile",
-      "storage": "cloudinary",
       "alt": "Official Resume PDF",
-      "createdAt": "2026-12-02T10:40:15.165Z"
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "resume-1796208009438-54be5f1f.pdf",
+      "folder": "argon-portfolio/profile",
+      "mimeType": "application/pdf",
+      "originalName": "Ayush_Prajapati_Resume.pdf",
+      "role": "resume",
+      "sizeBytes": 538916,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf"
     },
     {
       "id": "media-0c309df638",
-      "filename": "asset-1796207870607-c53d3b6b.png",
-      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
-      "mimeType": "image/png",
-      "sizeBytes": 802344,
-      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796207875/wilx530068lsyot2vltx.png",
-      "role": "projects",
-      "folder": "argon-portfolio/projects",
-      "storage": "cloudinary",
       "alt": "AI Chat Assistant",
-      "createdAt": "2026-12-02T10:37:55.982Z"
+      "createdAt": "2026-12-06T13:18:26.819Z",
+      "filename": "asset-1796207870607-c53d3b6b.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "WhatsApp_Image_2026-11-14_at_6.24.41_PM.png",
+      "role": "projects",
+      "sizeBytes": 802344,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796207875/wilx530068lsyot2vltx.png"
+    },
+    {
+      "id": "media-2e443907ed",
+      "alt": "Full-Stack Airbnb Clone",
+      "createdAt": "2026-12-07T06:05:28.244Z",
+      "filename": "asset-1796623518193-a81eb749.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_113150.png",
+      "role": "projects",
+      "sizeBytes": 1650330,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623527/jzocweiuhajytl9efj7g.png"
+    },
+    {
+      "id": "media-6a430f2569",
+      "alt": "Full-Stack Airbnb Clone Screenshot 1",
+      "createdAt": "2026-12-07T06:05:45.681Z",
+      "filename": "asset-1796623539874-db4cb10d.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_113150.png",
+      "role": "projects",
+      "sizeBytes": 1650330,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623545/kgfko901pj3hbnhrnqly.png"
+    },
+    {
+      "id": "media-546c89cf1b",
+      "alt": "Full-Stack Airbnb Clone Screenshot 2",
+      "createdAt": "2026-12-07T06:05:59.914Z",
+      "filename": "asset-1796623556653-a6e5a114.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_113408.png",
+      "role": "projects",
+      "sizeBytes": 181042,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623559/ozbkf02jgrveg8excphz.png"
+    },
+    {
+      "id": "media-38fa78423e",
+      "alt": "Full-Stack Airbnb Clone Screenshot 3",
+      "createdAt": "2026-12-07T06:06:01.758Z",
+      "filename": "asset-1796623560229-44576b61.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_113222.png",
+      "role": "projects",
+      "sizeBytes": 819884,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623561/f5lruott0whmpmi3dt3f.png"
+    },
+    {
+      "id": "media-07a70ea786",
+      "alt": "Full-Stack Airbnb Clone Screenshot 4",
+      "createdAt": "2026-12-07T06:07:04.621Z",
+      "filename": "asset-1796623621449-550fabed.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_113633.png",
+      "role": "projects",
+      "sizeBytes": 680249,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796623624/kt0jdnoku8amrwygsfan.png"
+    },
+    {
+      "id": "media-4e216b17ae",
+      "alt": "Introduction To Programming in C",
+      "createdAt": "2026-12-07T07:34:57.562Z",
+      "filename": "asset-1796628876366-861aa964.png",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-10-25_132717.png",
+      "role": "certificates",
+      "sizeBytes": 760618,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796628896/idnsrlszwxj9ohxiwvka.png"
+    },
+    {
+      "id": "media-b1695c7229",
+      "alt": "Introduction to Programming in C",
+      "createdAt": "2026-12-07T09:10:30.433Z",
+      "filename": "certificate-1796634624392-69ca1fa1.pdf",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "application/pdf",
+      "originalName": "Introduction_to_Programming_in_C.pdf",
+      "role": "certificates",
+      "sizeBytes": 1441254,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634628/zo87n7lghbvsjrxm3bze.pdf"
+    },
+    {
+      "id": "media-994ceb86a4",
+      "alt": "Full Stack Web Development",
+      "createdAt": "2026-12-07T09:16:01.794Z",
+      "filename": "certificate-1796634957819-548ccf40.pdf",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "application/pdf",
+      "originalName": "certificate-sigma-9-web-development-69c9356a9e30e49dd00cc35c.pdf",
+      "role": "certificates",
+      "sizeBytes": 69453,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796634960/isunldyroktihckkxbcc.pdf"
+    },
+    {
+      "id": "media-72279966d4",
+      "alt": "DSA with Java",
+      "createdAt": "2026-12-07T09:24:48.448Z",
+      "filename": "certificate-1796635485319-8f35c60f.pdf",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "application/pdf",
+      "originalName": "certificate-sigma-90-69189c68c6c025e40a03af27.pdf",
+      "role": "certificates",
+      "sizeBytes": 55205,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796635487/aqyu7aym2poevvjufjus.pdf"
+    },
+    {
+      "id": "media-9720b2124c",
+      "alt": "Python Essentials 1",
+      "createdAt": "2026-12-07T09:34:56.820Z",
+      "filename": "certificate-1796636091345-3e94d7d0.pdf",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "application/pdf",
+      "originalName": "PythonEssentials1Update20261024-20-57ld6c.pdf",
+      "role": "certificates",
+      "sizeBytes": 1206343,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636095/eam8zdddvcyf3sogbehc.pdf"
+    },
+    {
+      "id": "media-f691a7404e",
+      "alt": "Python Essentials 2",
+      "createdAt": "2026-12-07T09:39:06.156Z",
+      "filename": "certificate-1796636340358-dbf60606.pdf",
+      "folder": "argon-portfolio/certificates",
+      "mimeType": "application/pdf",
+      "originalName": "PythonEssentials2Update20261024-20-7ow7ie.pdf",
+      "role": "certificates",
+      "sizeBytes": 1385692,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796636344/va8xxmrvq08xgwvwzf8a.pdf"
+    },
+    {
+      "id": "media-f227140ed7",
+      "alt": "My Personal OS — Personal & Placement Management System",
+      "createdAt": "2026-12-07T12:52:54.735Z",
+      "filename": "asset-1796647971487-e0712beb.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182240.png",
+      "role": "projects",
+      "sizeBytes": 216617,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796647973/f0dz2wguj8jvpaj0jtr0.png"
+    },
+    {
+      "id": "media-8e890d7614",
+      "alt": "My Personal OS — Personal & Placement Management System",
+      "createdAt": "2026-12-07T13:11:33.483Z",
+      "filename": "asset-1796649089546-21be1d79.jpg",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/jpeg",
+      "originalName": "personal_os_hero_1796648921115.jpg",
+      "role": "projects",
+      "sizeBytes": 580039,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649092/cjh3adpx7qr4zngyexdr.jpg"
+    },
+    {
+      "id": "media-275b2bf60d",
+      "alt": "My Personal OS — Personal & Placement Management System Screenshot 1",
+      "createdAt": "2026-12-07T13:17:16.131Z",
+      "filename": "asset-1796649432801-a950680f.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182741.png",
+      "role": "projects",
+      "sizeBytes": 184013,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649435/xq2svujl45gwvji4c3iq.png"
+    },
+    {
+      "id": "media-c60211bbb2",
+      "alt": "My Personal OS — Personal & Placement Management System Screenshot 2",
+      "createdAt": "2026-12-07T13:17:19.638Z",
+      "filename": "asset-1796649436953-6bc11744.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182654.png",
+      "role": "projects",
+      "sizeBytes": 258132,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649438/vxglyrzw0uumnnexxvnn.png"
+    },
+    {
+      "id": "media-72a244b851",
+      "alt": "My Personal OS — Personal & Placement Management System Screenshot 3",
+      "createdAt": "2026-12-07T13:17:22.285Z",
+      "filename": "asset-1796649440308-d6926267.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182638.png",
+      "role": "projects",
+      "sizeBytes": 322653,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649441/ggl8r8hd8xpatcvngzmo.png"
+    },
+    {
+      "id": "media-ca4ebd844f",
+      "alt": "My Personal OS — Personal & Placement Management System Screenshot 4",
+      "createdAt": "2026-12-07T13:17:24.768Z",
+      "filename": "asset-1796649443029-9df716a0.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182518.png",
+      "role": "projects",
+      "sizeBytes": 233157,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649443/gtezjnzhk93wmujttyoa.png"
+    },
+    {
+      "id": "media-2a65c98e64",
+      "alt": "My Personal OS — Personal & Placement Management System Screenshot 5",
+      "createdAt": "2026-12-07T13:17:27.490Z",
+      "filename": "asset-1796649445655-c67d586d.png",
+      "folder": "argon-portfolio/projects",
+      "mimeType": "image/png",
+      "originalName": "Screenshot_2026-12-07_182240.png",
+      "role": "projects",
+      "sizeBytes": 216617,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796649446/ua3vt3he6b2hpgw4ejqk.png"
+    },
+    {
+      "id": "media-2ecbdd2992",
+      "alt": "Winner — College Website Making Competition (SISTec - GN)",
+      "createdAt": "2026-12-08T13:01:33.581Z",
+      "filename": "asset-1796734890573-ae48c480.jpg",
+      "folder": "argon-portfolio/milestones",
+      "mimeType": "image/jpeg",
+      "originalName": "f6a49af2-97bc-4ed7-9ef0-6e44196ffbc3.jpg",
+      "role": "milestones",
+      "sizeBytes": 136932,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796734892/oi8whfnmjajbxacp1yia.jpg"
+    },
+    {
+      "id": "media-7ad2ce2eda",
+      "alt": "Winner — College Website Making Competition (SISTec - GN)",
+      "createdAt": "2026-12-08T13:10:25.561Z",
+      "filename": "asset-1796735422357-773117a7.jpg",
+      "folder": "argon-portfolio/milestones",
+      "mimeType": "image/jpeg",
+      "originalName": "WhatsApp_Image_2026-10-25_at_12.42.08_PM.jpeg",
+      "role": "milestones",
+      "sizeBytes": 167749,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796735424/anohqd0lrv0bnsjotigl.jpg"
+    },
+    {
+      "id": "media-354b9d7348",
+      "alt": "Winner — College Website Making Competition (SISTec - GN)",
+      "createdAt": "2026-12-08T13:11:03.748Z",
+      "filename": "asset-1796735460733-193063ed.jpg",
+      "folder": "argon-portfolio/milestones",
+      "mimeType": "image/jpeg",
+      "originalName": "WhatsApp_Image_2026-10-25_at_12.42.09_PM__1_.jpeg",
+      "role": "milestones",
+      "sizeBytes": 173548,
+      "storage": "cloudinary",
+      "updatedAt": "2026-12-13T18:24:59.074Z",
+      "url": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796735462/mmkj9yi4preskt4v7yl9.jpg"
     }
   ],
   "messages": [
     {
-      "id": "msg-4da255495f",
-      "createdAt": "2026-12-03T06:10:01.328Z",
-      "email": "rohit@gmail.com",
-      "message": "Dear Ayush Prajapati,\n\nI would like to hire you.\n\nBest regards,\nRohit Prajapati",
-      "name": "Rohit Prajapati",
-      "status": "read",
+      "id": "msg-4a06bdaa1d",
+      "createdAt": "2026-12-13T16:59:42.699Z",
+      "email": "ayushprajapati7162@gmail.com",
+      "message": "Dear AYUSH PRAJAPATI,\n\nI am writing to inform you that I would like to hire you.\n\nBest regards,\nAyush Prajapati",
+      "name": "Ayush Prajapati",
+      "status": "replied",
       "subject": "hiring",
-      "updatedAt": "2026-12-03T18:11:12.003Z"
+      "updatedAt": "2026-12-13T18:24:59.080Z",
+      "replies": [
+        {
+          "id": "reply-1797181488267",
+          "sender": "AYUSH  PRAJAPATI (Email)",
+          "subject": "Re: hiring",
+          "text": "Dear Sender, thank you for reaching out regarding potential hiring opportunities. As a student at SISTec Bhopal graduating in 2026 with skills in C, C++, Java, JavaScript, and Python, I would love to discuss this further. You can reach me at ayushprajapati9669@gmail.com. Best regards, AYUSH PRAJAPATI.",
+          "sentViaEmail": true,
+          "recipientEmail": "ayushprajapati7162@gmail.com",
+          "ccOwner": false,
+          "emailProvider": "brevo",
+          "emailMessageId": "<202612131704.41799956601@smtp-relay.mailin.fr>",
+          "sentAt": "2026-12-13T17:04:48.267Z",
+          "time": "05:04 PM",
+          "date": "12/13/2026"
+        }
+      ]
     }
   ],
   "settings": {
     "siteName": "AYUSH  PRAJAPATI",
     "siteTitle": "Ayush Prajapati — Full-Stack Developer Portfolio",
     "seoTitle": "Ayush Prajapati | Full-Stack Developer & Software Engineer",
-    "seoDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.",
+    "seoDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.12) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.",
     "ogTitle": "Ayush Prajapati — Full-Stack Developer & Software Engineer",
-    "ogDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.42) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.",
+    "ogDescription": "Portfolio of Ayush Prajapati, B.Tech CSE student at SISTec, Bhopal (CGPA: 8.12) specializing in MERN stack development, C, Java, Python, MySQL, and MongoDB.",
     "ogImage": "/og-image.png",
-    "canonicalUrl": "https://ayushprajapati.dev",
+    "canonicalUrl": "https://ayushprajapati.me",
     "contactEmail": "ayushprajapati9669@gmail.com",
     "contactPhone": "(+91) 9669802554",
     "contactNote": "",
     "copyrightText": "© 2026 AYUSH  PRAJAPATI. All rights reserved.",
-    "accentColor": "#f43f5e",
+    "accentColor": "#dfb740",
     "themeMode": "dark",
-    "bgBase": "#0a0d14",
-    "bgSurface": "#121826",
+    "bgBase": "#000000",
+    "bgSurface": "#0a0a0f",
     "glowIntensity": "medium",
     "maintenanceMode": false,
     "particlesEnabled": true,
     "showLeetCodeCard": false,
     "robotsIndex": "index, follow",
-    "updatedAt": "2026-12-03T18:11:12.244Z",
-    "fontHeading": "'Plus Jakarta Sans', sans-serif",
+    "updatedAt": "2026-12-13T18:24:59.402Z",
+    "fontHeading": "'Cormorant Garamond', Georgia, serif",
     "fontBody": "'Plus Jakarta Sans', sans-serif",
     "seoKeywords": "Ayush Prajapati, Full-Stack Developer, MERN Stack, React.js, Node.js, SISTec Bhopal, Software Engineer, Portfolio",
     "author": "Ayush Prajapati",
@@ -812,10 +1423,298 @@
     "cloudinaryCloudName": "",
     "cloudinaryUploadPreset": "",
     "adminWorkspace": {
-      "milestoneTrash": [],
-      "milestoneActivityLogs": [],
+      "milestoneTrash": [
+        {
+          "id": "m-workshop-mern-lead",
+          "title": "🎤 Lead Speaker & Instructor: MERN Stack & Cloud Architecture Workshop",
+          "desc": "<h3>Hands-on Architecture Workshop</h3><p>Organized and conducted a flagship 2-day technical bootcamp on <strong>MERN Stack Engineering and Cloud Deployment</strong> at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.</p><h3>Live Demo & Lab Outcomes</h3><ul><li>Live-coded a full-stack real-time collaboration app with Socket.io on stage.</li><li>Guided students through Git branching workflows and live cloud deployment on Render and Vercel.</li><li>Rated 4.9/5 across attendee feedback surveys.</li></ul>",
+          "description": "Organized and conducted a flagship 2-day technical bootcamp on MERN Stack Engineering and Cloud Deployment at SISTec Bhopal. Mentored 120+ engineering students building scalable REST APIs with Express & Node.js, reactive state with React, and robust schema modeling with MongoDB.",
+          "year": "Year 3",
+          "yearBadge": "Year 3",
+          "status": "completed",
+          "metaLabel": "Workshop · Technical Leadership",
+          "phase": "Workshop · Technical Leadership",
+          "progress": 100,
+          "rating": 5,
+          "tags": [
+            "React JS",
+            "Node.js",
+            "MongoDB",
+            "Socket.io",
+            "Express.js",
+            "Tailwind CSS"
+          ],
+          "skills": [
+            "React JS",
+            "Node.js",
+            "MongoDB",
+            "Socket.io",
+            "Express.js",
+            "Tailwind CSS"
+          ],
+          "icon": "fa-chalkboard-user",
+          "image": null,
+          "images": [],
+          "hdImages": [],
+          "imageAlt": "Ayush Prajapati delivering MERN Stack Workshop on stage in front of students",
+          "link": "https://github.com/ayushprajapati9669-dev",
+          "metric": "120+ Attendees · 2-Day Live Coding Lab & Project Deployment",
+          "badgeText": "",
+          "badgeIcon": "",
+          "challenge": "",
+          "solution": "",
+          "outcome": "",
+          "metrics": [],
+          "links": [],
+          "deepdive": "",
+          "proofs": [],
+          "published": true,
+          "pinned": true,
+          "spotlight": true,
+          "views": 320,
+          "createdAt": "2026-10-24T19:30:00.000Z",
+          "deletedAt": 1796666928644
+        },
+        {
+          "id": "m-2",
+          "title": "Stock Trading Platform & Gemini AI ChatGPT Clone",
+          "desc": "Engineered a full-stack Stock Trading Platform (holdings, orders, positions, funds, Market/Limit Buy & Sell) and a ChatGPT Clone using React.js, Node.js, Express.js, MongoDB, and Gemini API.",
+          "description": "Engineered a full-stack Stock Trading Platform (holdings, orders, positions, funds, Market/Limit Buy & Sell) and a ChatGPT Clone using React.js, Node.js, Express.js, MongoDB, and Gemini API.",
+          "year": "Year 1-2",
+          "yearBadge": "Year 1-2",
+          "status": "completed",
+          "metaLabel": "ACADEMIC PROJECTS · MERN & AI",
+          "phase": "ACADEMIC PROJECTS · MERN & AI",
+          "progress": 100,
+          "rating": 5,
+          "tags": [],
+          "skills": [],
+          "icon": "fa-layer-group",
+          "image": null,
+          "images": [],
+          "hdImages": [],
+          "imageAlt": "",
+          "link": "",
+          "metric": "",
+          "badgeText": "",
+          "badgeIcon": "",
+          "challenge": "",
+          "solution": "",
+          "outcome": "",
+          "metrics": [],
+          "links": [],
+          "deepdive": "",
+          "proofs": [],
+          "published": true,
+          "pinned": false,
+          "spotlight": false,
+          "views": 150,
+          "createdAt": "2026-12-02T13:14:25.807Z",
+          "deletedAt": 1796666928644
+        },
+        {
+          "id": "m-3",
+          "title": "Airbnb Clone Live Deployment & Competition Winner",
+          "desc": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
+          "description": "Won a website-making competition at college, completed the Apna College Delta Full-Stack Web Development course, and deployed a live Airbnb Clone on Render.",
+          "year": "Present",
+          "yearBadge": "Present",
+          "status": "completed",
+          "metaLabel": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
+          "phase": "ACHIEVEMENTS & LIVE DEPLOYMENTS",
+          "progress": 100,
+          "rating": 5,
+          "tags": [],
+          "skills": [],
+          "icon": "fa-layer-group",
+          "image": null,
+          "images": [],
+          "hdImages": [],
+          "imageAlt": "",
+          "link": "",
+          "metric": "",
+          "badgeText": "",
+          "badgeIcon": "",
+          "challenge": "",
+          "solution": "",
+          "outcome": "",
+          "metrics": [],
+          "links": [],
+          "deepdive": "",
+          "proofs": [],
+          "published": true,
+          "pinned": false,
+          "spotlight": false,
+          "views": 175,
+          "createdAt": "2026-12-02T13:14:25.807Z",
+          "deletedAt": 1796666928644
+        }
+      ],
+      "milestoneActivityLogs": [
+        {
+          "id": 1796736916249,
+          "action": "Move Up",
+          "details": "Moved \"B.Tech CSE — SISTec, Bhopal (CGPA: 8.12)\" up",
+          "time": "07:05 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736912580,
+          "action": "Move Up",
+          "details": "Moved \"B.Tech CSE — SISTec, Bhopal (CGPA: 8.12)\" up",
+          "time": "07:05 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736890671,
+          "action": "Move Up",
+          "details": "Moved \"Completed Full-Stack Web Development (MERN Stack)\" up",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736884771,
+          "action": "Move Up",
+          "details": "Moved \"Completed Full-Stack Web Development (MERN Stack)\" up",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736874706,
+          "action": "Move Up",
+          "details": "Moved \"Completed Full-Stack Web Development (MERN Stack)\" up",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736857028,
+          "action": "Move Up",
+          "details": "Moved \"Winner — College Website Making Competition (SISTec - GN)\" up",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736855409,
+          "action": "Move Up",
+          "details": "Moved \"Winner — College Website Making Competition (SISTec - GN)\" up",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736845451,
+          "action": "Reorder",
+          "details": "Reordered \"Winner — College Website Making Competition (SISTec - GN)\" to position 3",
+          "time": "07:04 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736767887,
+          "action": "Create Milestone",
+          "details": "Added \"Currently Learning AI & Machine Learning\"",
+          "time": "07:02 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736632074,
+          "action": "Create Milestone",
+          "details": "Added \"Programming Foundations: C Language & OOP with Java\"",
+          "time": "07:00 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736231438,
+          "action": "Edit Milestone",
+          "details": "Updated \"Winner — College Website Making Competition (SISTec - GN)\"",
+          "time": "06:53 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736173357,
+          "action": "Edit Milestone",
+          "details": "Updated \"Completed Full-Stack Web Development (MERN Stack)\"",
+          "time": "06:52 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736104978,
+          "action": "Edit Milestone",
+          "details": "Updated \"Completed Full-Stack Web Development (MERN Stack)\"",
+          "time": "06:51 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796736062148,
+          "action": "Create Milestone",
+          "details": "Added \"Completed Data Structures & Algorithms (DSA) with Java\"",
+          "time": "06:51 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796735898221,
+          "action": "Create Milestone",
+          "details": "Added \"Completed Full-Stack Web Development (MERN Stack)\"",
+          "time": "06:48 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796735463918,
+          "action": "Edit Milestone",
+          "details": "Updated \"Winner — College Website Making Competition (SISTec - GN)\"",
+          "time": "06:41 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796735311194,
+          "action": "Edit Milestone",
+          "details": "Updated \"Winner — College Website Making Competition (SISTec - GN)\"",
+          "time": "06:38 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796735257909,
+          "action": "Edit Milestone",
+          "details": "Updated \"Winner — College Website Making Competition (SISTec - GN)\"",
+          "time": "06:37 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796735158722,
+          "action": "Create Milestone",
+          "details": "Added \"Winner — College Website Making Competition (SISTec - GN)\"",
+          "time": "06:35 PM",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796667031246,
+          "action": "Spotlight Toggle",
+          "details": "Removed from Spotlight: \"B.Tech CSE — SISTec, Bhopal (CGPA: 8.12)\"",
+          "time": "11:40 pm",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796667002064,
+          "action": "Spotlight Toggle",
+          "details": "Featured Spotlight: \"B.Tech CSE — SISTec, Bhopal (CGPA: 8.12)\"",
+          "time": "11:40 pm",
+          "device": "Chrome on Windows"
+        },
+        {
+          "id": 1796666928644,
+          "action": "Bulk Delete",
+          "details": "Deleted 3 milestones",
+          "time": "11:38 pm",
+          "device": "Chrome on Windows"
+        }
+      ],
       "milestoneTemplates": [],
-      "heroMediaLibrary": []
+      "heroMediaLibrary": [
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796497244/f4hfvaoy7sk1f8g70joc.webp",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796496878/dqlx14jtzdwqdtzrwstm.webp",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796496707/hdoaskadkeicqr6vd3ww.webp",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796496557/unjjvlr1ew7kfnrmiozv.webp",
+        "https://res.cloudinary.com/drbehqnnv/image/upload/v1796496306/axgpcy2k5c38qgmd9skk.webp"
+      ]
     }
   },
   "users": [
@@ -823,10 +1722,10 @@
       "username": "ayushprajapati9669@gmail.com",
       "createdAt": "2026-10-31T08:52:17.811Z",
       "id": "usr-1d2682326313",
-      "lastLoginAt": "2026-12-03T18:13:26.840Z",
-      "passwordHash": "scrypt$16384$8$1$23374f6cf2674f51aecf099c9f946927$40ba49540b0cd3987d2fef453e84d7364b776468dfcc3bef9da649a1b60cb6e39182540a315742ca79dc629ed428af4fc91871128b6b63fa445b3d6de2b7edee",
+      "lastLoginAt": "2026-12-13T17:09:31.549Z",
+      "passwordHash": "scrypt$16384$8$1$b696b30ea4471bcff01711bace0022a5$78d04f7f2cf81fadabe6bb97e30fd0d4c2f728d3a210aa932d4ef57bd820d507bccddb89ced85860fda71d32df4d05e1f06b885224bfdc958fff3b8111383c82",
       "role": "admin",
-      "updatedAt": "2026-12-03T18:13:19.174Z"
+      "updatedAt": "2026-12-13T18:24:59.261Z"
     },
     {
       "username": "ayush",
@@ -835,7 +1734,7 @@
       "lastLoginAt": "2026-12-03T13:06:03.064Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T18:11:12.070Z"
+      "updatedAt": "2026-12-13T18:24:59.261Z"
     },
     {
       "username": "admin",
@@ -844,7 +1743,7 @@
       "lastLoginAt": "2026-11-15T04:40:09.843Z",
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T18:11:12.070Z"
+      "updatedAt": "2026-12-13T18:24:59.261Z"
     },
     {
       "username": "Ayush7162",
@@ -853,21 +1752,21 @@
       "lastLoginAt": null,
       "passwordHash": "scrypt$16384$8$1$41539aa71df252238e2a4dcf7afc213b$a92581f60f952c24be2c06f2a1f273bfa4b74a3d011cc2c99cd7652192cffb6e6f98a9791dc132227fee908d492b9a072febacb830522cd933e59c45b17492bc",
       "role": "admin",
-      "updatedAt": "2026-12-03T18:11:12.070Z"
+      "updatedAt": "2026-12-13T18:24:59.261Z"
     }
   ],
   "resumes": [
     {
       "id": "res-1796228791095",
       "createdAt": "2026-12-02T16:26:31.118Z",
-      "fileName": "Ayush_Prajapati_Resume.pdf",
+      "fileName": "nxpjpjapizzcl3xh6qs9.pdf",
       "fileType": "application/pdf",
-      "fileUrl": "/images/Ayush_Prajapati_Resume.pdf",
+      "fileUrl": "https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf",
       "isActive": true,
-      "sizeBytes": 0,
+      "sizeBytes": 538916,
       "title": "Ayush Prajapati - Official Resume",
-      "updatedAt": "2026-12-03T18:11:12.001Z",
-      "uploadedAt": "2026-12-03T13:05:28.855Z",
+      "updatedAt": "2026-12-13T18:24:59.079Z",
+      "uploadedAt": "2026-12-07T16:57:06.849Z",
       "versionLabel": "Primary Resume"
     }
   ],
@@ -903,7 +1802,7 @@
     "homeJourneyEyebrow": "05 · EDUCATION & ACADEMIC PROJECTS",
     "homeJourneyHeading": "Academic Qualifications & Project Highlights",
     "homeBannerEyebrow": "OPEN FOR INTERNSHIPS & FULL-STACK ROLES",
-    "homeBannerHeading": "Looking for a dedicated Full-Stack MERN Developer?",
+    "homeBannerHeading": "Open for Full-Stack SWE roles, internships, and custom product builds",
     "confirmEyebrow": "Confirm Action",
     "confirmCancel": "Cancel",
     "confirmAction": "Confirm",
@@ -917,6 +1816,6 @@
     "skillsDescription": "A complete overview of my technical proficiencies across frontend, backend, databases, programming languages, and developer tools.",
     "certificatesDescription": "Accredited certifications and professional credentials earned across software engineering, cloud computing, and full-stack web development.",
     "contactReachBadge": "open for full stack internship",
-    "contactReachDesc": "Available for freelance web engineering, custom MERN products, and technical consulting."
+    "contactReachDesc": "Open for Full-Stack SWE roles, internships, and custom product builds"
   }
 }
