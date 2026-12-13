@@ -28,7 +28,7 @@ export function SEO({
   const p = appState?.profile || {};
 
   useEffect(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me';
     const effectiveBase = s.canonicalUrl ? s.canonicalUrl.replace(/\/+$/, '') : origin;
     const currentUrl = url || `${effectiveBase}${location.pathname}`;
 
@@ -37,7 +37,7 @@ export function SEO({
       ? effectiveImage
       : `${effectiveBase}${effectiveImage.startsWith('/') ? '' : '/'}${effectiveImage}`;
 
-    const brandAuthor = p.displayName || p.name || s.author || 'Ayush Prajapati';
+    const brandAuthor = String(p.displayName || p.name || s.author || 'Ayush Prajapati').replace(/\s+/g, ' ').trim();
     const resolvedTitle = title || s.seoTitle || s.ogTitle || s.siteTitle;
     const formattedTitle = resolvedTitle
       ? ((resolvedTitle.toLowerCase().includes(brandAuthor.toLowerCase()) || /ayush\s+prajapati/i.test(resolvedTitle)) ? resolvedTitle : `${resolvedTitle} | ${brandAuthor}`)
@@ -46,7 +46,7 @@ export function SEO({
     const resolvedDescription = description || s.seoDescription || s.ogDescription || `${brandAuthor} — Full-Stack Developer & Computer Science Student at SISTec Bhopal. Specializing in MERN stack, resilient backend systems, scalable cloud architectures, and algorithmic problem-solving.`;
     const resolvedAuthor = brandAuthor;
     const resolvedRobots = robots || s.robotsIndex || 'index, follow';
-    const resolvedSiteName = s.siteName || `${brandAuthor} Portfolio`;
+    const resolvedSiteName = String(s.siteName || brandAuthor).replace(/\s+/g, ' ').trim();
 
     // 1. Title
     document.title = formattedTitle;

@@ -415,7 +415,7 @@ function validateSettingsPatch(body = {}, current = {}) {
     if (!valid) {
       return {
         valid: false,
-        error: 'Canonical URL must be a valid HTTP or HTTPS URL (e.g. https://ayushprajapati.dev).',
+        error: 'Canonical URL must be a valid HTTP or HTTPS URL (e.g. https://ayushprajapati.me).',
         data: null
       };
     }

@@ -13,7 +13,7 @@ export function getApiBaseUrl() {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return window.location.origin.replace(/\/+$/, '');
   }
-  return 'https://ayushprajapati.dev';
+  return 'https://ayushprajapati.me';
 }
 
 /**

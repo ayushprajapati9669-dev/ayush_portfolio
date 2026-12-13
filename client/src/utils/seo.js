@@ -3,15 +3,15 @@
  */
 
 export function personSchema(profile = {}, extra = {}) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me';
   const rawPhoto = profile.photoUrl || profile.portrait?.url || 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
   const resolvedImage = rawPhoto.startsWith('http') ? rawPhoto : `${origin}${rawPhoto}`;
-  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
+  const displayName = String(profile.displayName || profile.name || 'Ayush Prajapati').replace(/\s+/g, ' ').trim();
   return {
     '@context': 'https://schema.org',
     '@type': 'Person',
     name: displayName,
-    alternateName: displayName,
+    alternateName: ['Ayush Prajapati', 'ayushprajapati.me'],
     jobTitle: 'Full-Stack Developer & Software Engineer',
     description: profile.headline || 'Building resilient full-stack systems and high-performance interfaces.',
     email: profile.email || 'ayushprajapati9669@gmail.com',
@@ -45,12 +45,13 @@ export function personSchema(profile = {}, extra = {}) {
 }
 
 export function websiteSchema(profile = {}) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
-  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me';
+  const displayName = String(profile.displayName || profile.name || 'Ayush Prajapati').replace(/\s+/g, ' ').trim();
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: `${displayName} | Full-Stack Developer Portfolio`,
+    name: 'Ayush Prajapati',
+    alternateName: [`${displayName} Portfolio`, 'ayushprajapati.me'],
     url: origin,
     author: {
       '@type': 'Person',
@@ -60,7 +61,7 @@ export function websiteSchema(profile = {}) {
 }
 
 export function projectSchema(project = {}) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me';
   const img = project.thumbnailUrl || project.coverImage || project.imageUrl || '';
   return {
     '@context': 'https://schema.org',
@@ -110,8 +111,8 @@ export function itemListSchema(items = [], type = 'SoftwareApplication') {
 }
 
 export function contactPageSchema(profile = {}) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev';
-  const displayName = profile.displayName || profile.name || 'Ayush Prajapati';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me';
+  const displayName = String(profile.displayName || profile.name || 'Ayush Prajapati').replace(/\s+/g, ' ').trim();
   return {
     '@context': 'https://schema.org',
     '@type': 'ContactPage',

@@ -1324,7 +1324,7 @@ export function AdminHeroPortrait({
                     <div className="hero-browser-dot hero-dot-yellow" />
                     <div className="hero-browser-dot hero-dot-green" />
                     <div className="hero-mockup-url-bar">
-                      {(settings.canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.dev')).replace(/^https?:\/\//i, '').replace(/\/+$/, '')} /
+                      {(settings.canonicalUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://ayushprajapati.me')).replace(/^https?:\/\//i, '').replace(/\/+$/, '')} /
                     </div>
                   </div>
 
