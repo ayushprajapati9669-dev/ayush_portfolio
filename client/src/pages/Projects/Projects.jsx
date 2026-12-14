@@ -3,6 +3,7 @@ import '../../styles/pages/projects.css';
 import { useParams } from 'react-router-dom';
 import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { ProjectCard } from '../../components/projects/ProjectCard';
 const LazyCertificatesPage = React.lazy(() => import('../Certificates/Certificates').then(m => ({ default: m.CertificatesPage })));
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
@@ -29,7 +30,8 @@ function normalizeCategoryKey(cat) {
 
 export function ProjectsPage({ viewMode = 'projects' }) {
   const { slug } = useParams();
-  const { appState } = usePortfolio();
+  const { appState, isHydrating } = usePortfolio();
+  const showHydrationSkeleton = useDelayedFlag(isHydrating && (appState.projects || []).length === 0, 180);
   const ui = appState.uiLabels || {};
   const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -249,8 +251,32 @@ export function ProjectsPage({ viewMode = 'projects' }) {
         </div>
       </div>
 
-      {/* Dynamic Masonry Grid or Honest Empty State */}
-      {allProjects.length === 0 ? (
+      {/* Dynamic Masonry Grid, Cold-Start Hydration Skeleton, or Honest Empty State */}
+      {allProjects.length === 0 && isHydrating ? (
+        showHydrationSkeleton ? (
+          <div className="project-grid min-h-[500px]" aria-label="Loading published projects">
+            {[0, 1, 2].map((skeletonIdx) => (
+              <div
+                key={skeletonIdx}
+                className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 space-y-4 animate-pulse min-h-[340px] flex flex-col justify-between"
+              >
+                <div className="space-y-4">
+                  <div className="h-44 w-full rounded-2xl bg-white/[0.06]" />
+                  <div className="h-5 w-2/3 rounded-lg bg-white/10" />
+                  <div className="h-4 w-full rounded bg-white/[0.05]" />
+                  <div className="h-4 w-5/6 rounded bg-white/[0.05]" />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <div className="h-6 w-16 rounded-full bg-white/[0.06]" />
+                  <div className="h-6 w-20 rounded-full bg-white/[0.06]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="project-grid min-h-[500px]" aria-hidden="true" />
+        )
+      ) : allProjects.length === 0 ? (
         <div className="project-empty-state max-w-xl mx-auto text-center py-16 px-6 my-10 rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-xl">
           <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-2xl shadow-lg shadow-amber-500/5">
             <i className="fa-solid fa-layer-group text-2xl" />

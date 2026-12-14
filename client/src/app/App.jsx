@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { ThemeProvider, usePortfolio } from './providers/ThemeProvider';
 import { AuthProvider } from './providers/AuthProvider';
 import { SmoothScrollProvider } from '../components/common/SmoothScrollProvider';
@@ -66,25 +66,34 @@ function LazyModals() {
     }
 
     let idleHandle = null;
-    const interactionEvents = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown', 'mousemove'];
+    const interactionEvents = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'];
     const activate = () => {
       if (typeof window !== 'undefined') {
         window.__earlyUserInteraction = true;
       }
       setLoadIdleOverlays(true);
+      cleanupActivation();
+    };
+    const activateOnRealMove = (e) => {
+      if (e && !(e.clientX > 0 || e.clientY > 0)) return;
+      activate();
+    };
+    const cleanupActivation = () => {
       interactionEvents.forEach((evt) => window.removeEventListener(evt, activate));
+      window.removeEventListener('mousemove', activateOnRealMove);
     };
 
     interactionEvents.forEach((evt) => window.addEventListener(evt, activate, { passive: true, once: true }));
+    window.addEventListener('mousemove', activateOnRealMove, { passive: true });
 
     const timer = setTimeout(() => {
-      idleHandle = runOnIdle(activate, { timeout: 200 });
-    }, 80);
+      idleHandle = runOnIdle(activate, { timeout: 2000 });
+    }, 8500);
 
     return () => {
       clearTimeout(timer);
       cancelIdle(idleHandle);
-      interactionEvents.forEach((evt) => window.removeEventListener(evt, activate));
+      cleanupActivation();
     };
   }, [loadIdleOverlays]);
 
@@ -115,6 +124,8 @@ function LazyFooter() {
     return false;
   });
 
+  const footerSentinelRef = useRef(null);
+
   useEffect(() => {
     if (showFooter) return;
 
@@ -126,8 +137,10 @@ function LazyFooter() {
       return;
     }
 
+    let observer = null;
     const trigger = () => {
       setShowFooter(true);
+      if (observer) observer.disconnect();
       window.removeEventListener('scroll', trigger);
       window.removeEventListener('touchstart', trigger);
       window.removeEventListener('pointerdown', trigger);
@@ -139,17 +152,29 @@ function LazyFooter() {
     window.addEventListener('pointerdown', trigger, { passive: true, once: true });
     window.addEventListener('wheel', trigger, { passive: true, once: true });
 
+    if (footerSentinelRef.current && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting) {
+            trigger();
+          }
+        },
+        { rootMargin: '0px 0px -20px 0px' }
+      );
+      observer.observe(footerSentinelRef.current);
+    }
+
     let idleHandle = null;
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
-    const delayMs = isAdminRoute ? 400 : (isMobile ? 900 : 700);
+    const delayMs = isAdminRoute ? 400 : 9500;
     const timer = setTimeout(() => {
-      idleHandle = runOnIdle(trigger, { timeout: 600 });
+      idleHandle = runOnIdle(trigger, { timeout: 1500 });
     }, delayMs);
 
     return () => {
       clearTimeout(timer);
       cancelIdle(idleHandle);
+      if (observer) observer.disconnect();
       window.removeEventListener('scroll', trigger);
       window.removeEventListener('touchstart', trigger);
       window.removeEventListener('pointerdown', trigger);
@@ -157,7 +182,7 @@ function LazyFooter() {
     };
   }, [showFooter]);
 
-  if (!showFooter) return null;
+  if (!showFooter) return <div ref={footerSentinelRef} className="min-h-[1px]" aria-hidden="true" />;
 
   return (
     <Suspense fallback={null}>
@@ -202,7 +227,7 @@ function AppContent() {
       <Toast />
       <ConfirmModal />
       <LazyModals />
-      <main id="main-content" className="flex-1 relative z-10">
+      <main id="main-content" className="flex-1 min-h-screen relative z-10">
         <AppRouter />
       </main>
       <LazyFooter />

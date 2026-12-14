@@ -25,15 +25,24 @@ if (typeof window !== 'undefined') {
     }
   };
 
-  const deferredEvents = ['scroll', 'wheel', 'pointerdown', 'touchstart', 'keydown', 'mousemove'];
+  const deferredEvents = ['scroll', 'wheel', 'pointerdown', 'touchstart', 'keydown'];
+  const cleanupDeferred = () => {
+    deferredEvents.forEach((evt) => window.removeEventListener(evt, loadDeferredStyles));
+    window.removeEventListener('mousemove', loadDeferredOnRealMove);
+  };
   const loadDeferredStyles = () => {
     window.__earlyUserInteraction = true;
     loadFonts();
     loadIcons();
-    deferredEvents.forEach((evt) => window.removeEventListener(evt, loadDeferredStyles));
+    cleanupDeferred();
+  };
+  const loadDeferredOnRealMove = (e) => {
+    if (e && !(e.clientX > 0 || e.clientY > 0)) return;
+    loadDeferredStyles();
   };
 
   deferredEvents.forEach((evt) => window.addEventListener(evt, loadDeferredStyles, { passive: true, once: true }));
+  window.addEventListener('mousemove', loadDeferredOnRealMove, { passive: true });
 
   window.requestAnimationFrame(() => {
     loadIcons();

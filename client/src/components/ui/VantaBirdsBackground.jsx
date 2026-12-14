@@ -361,7 +361,7 @@ export function VantaBirdsBackground({ scrollProgress = 0 }) {
     let handleVisibilityChange = null;
 
     function updateLoopState() {
-      const isVisibleRange = scrollRef.current < 0.70;
+      const isVisibleRange = scrollRef.current < 0.35;
       const shouldAnimate = isMounted.current && isTabVisible.current && isVisibleRange;
 
       if (shouldAnimate && !isLoopRunning.current && renderer && typeof animate === 'function') {
@@ -377,6 +377,14 @@ export function VantaBirdsBackground({ scrollProgress = 0 }) {
       }
     }
     loopStateRef.current = updateLoopState;
+
+    const handleBgScroll = (e) => {
+      if (typeof e?.detail === 'number') {
+        scrollRef.current = e.detail;
+        updateLoopState();
+      }
+    };
+    window.addEventListener('argon-bg-scroll', handleBgScroll, { passive: true });
 
     handleVisibilityChange = () => {
       isTabVisible.current = !document.hidden;
@@ -699,6 +707,7 @@ export function VantaBirdsBackground({ scrollProgress = 0 }) {
       cancelIdle(idleHandleStep2);
 
       if (animId) cancelAnimationFrame(animId);
+      window.removeEventListener('argon-bg-scroll', handleBgScroll);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (handleMouseMove) window.removeEventListener('mousemove', handleMouseMove);
       if (handleMouseLeave) window.removeEventListener('mouseleave', handleMouseLeave);

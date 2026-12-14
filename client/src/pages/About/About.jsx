@@ -9,6 +9,7 @@ import { personSchema } from '../../utils/seo';
 import { ScrollWriteText } from '../../components/common/ScrollWriteText';
 import { sanitizeHtml } from '../../utils/sanitize';
 import { normalizeDisplayName } from '../../utils/editorialText';
+import { runOnIdle, cancelIdle } from '../../utils/idle';
 
 export function AboutPage() {
   const { appState } = usePortfolio();
@@ -130,6 +131,8 @@ export function AboutPage() {
     let cancelled = false;
     let activeGsap = null;
     let tl = null;
+    let idleHandle = null;
+    let startTimer = null;
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
 
     const charsAyush = Array.from(word1El.querySelectorAll('.char'));
@@ -148,46 +151,90 @@ export function AboutPage() {
       });
     };
 
-    getGsap()
-      .then((gsap) => {
-        if (cancelled || !nameHeading) return;
-        activeGsap = gsap;
+    const startKineticTitle = () => {
+      getGsap()
+        .then((gsap) => {
+          if (cancelled || !nameHeading) return;
+          activeGsap = gsap;
 
-        if (animatableChars.length > 0) {
-          tl = gsap.timeline({
-            delay: 0.2,
-            repeat: -1,
-            repeatDelay: 2.5
-          });
+          if (animatableChars.length > 0) {
+            tl = gsap.timeline({
+              delay: isDesktop ? 0.25 : 0.12,
+              repeat: isDesktop ? -1 : 0,
+              repeatDelay: isDesktop ? 2.8 : 0
+            });
 
-          if (charsAyush.length > 0) {
-            tl.fromTo(
-              charsAyush,
-              { y: '100%', opacity: 0, rotateX: -90 },
-              { y: '0%', opacity: 1, rotateX: 0, duration: 1.2, stagger: 0.05, ease: 'power4.out' }
-            );
+            if (charsAyush.length > 0) {
+              tl.fromTo(
+                charsAyush,
+                { y: '100%', opacity: 0, rotateX: -90 },
+                {
+                  y: '0%',
+                  opacity: 1,
+                  rotateX: 0,
+                  duration: isDesktop ? 1.2 : 0.75,
+                  stagger: isDesktop ? 0.05 : 0.03,
+                  ease: 'power4.out',
+                  clearProps: isDesktop ? undefined : 'transform,opacity,rotateX'
+                }
+              );
+            }
+
+            if (charsPrajapati.length > 0) {
+              tl.fromTo(
+                charsPrajapati,
+                { y: '100%', opacity: 0, rotateX: -90 },
+                {
+                  y: '0%',
+                  opacity: 1,
+                  rotateX: 0,
+                  duration: isDesktop ? 1.2 : 0.75,
+                  stagger: isDesktop ? 0.05 : 0.03,
+                  ease: 'power4.out',
+                  clearProps: isDesktop ? undefined : 'transform,opacity,rotateX'
+                },
+                charsAyush.length > 0 ? '-=1.0' : 0
+              );
+            }
+
+            if (isDesktop) {
+              tl.to(animatableChars, { duration: 1.5 });
+            }
           }
 
-          if (charsPrajapati.length > 0) {
-            tl.fromTo(
-              charsPrajapati,
-              { y: '100%', opacity: 0, rotateX: -90 },
-              { y: '0%', opacity: 1, rotateX: 0, duration: 1.2, stagger: 0.05, ease: 'power4.out' },
-              charsAyush.length > 0 ? '-=1.0' : 0
-            );
+          if (isDesktop) {
+            document.addEventListener('mousemove', handleMouseMove, { passive: true });
           }
+        })
+        .catch(() => {});
+    };
 
-          tl.to(animatableChars, { duration: 1.5 });
-        }
+    const triggerMobileKinetic = () => {
+      cleanupMobileTriggers();
+      if (startTimer) clearTimeout(startTimer);
+      idleHandle = runOnIdle(startKineticTitle, { timeout: 600 });
+    };
 
-        if (isDesktop) {
-          document.addEventListener('mousemove', handleMouseMove, { passive: true });
-        }
-      })
-      .catch(() => {});
+    const cleanupMobileTriggers = () => {
+      if (typeof window === 'undefined') return;
+      window.removeEventListener('scroll', triggerMobileKinetic);
+      window.removeEventListener('touchstart', triggerMobileKinetic);
+      window.removeEventListener('pointerdown', triggerMobileKinetic);
+    };
+
+    if (isDesktop) {
+      startKineticTitle();
+    } else {
+      window.addEventListener('scroll', triggerMobileKinetic, { passive: true, once: true });
+      window.addEventListener('touchstart', triggerMobileKinetic, { passive: true, once: true });
+      window.addEventListener('pointerdown', triggerMobileKinetic, { passive: true, once: true });
+    }
 
     return () => {
       cancelled = true;
+      cleanupMobileTriggers();
+      if (startTimer) clearTimeout(startTimer);
+      cancelIdle(idleHandle);
       if (tl) tl.kill();
       document.removeEventListener('mousemove', handleMouseMove);
       if (activeGsap) {

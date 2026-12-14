@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useMemo, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { resolveMediaUrl } from '../../services/api';
 import { playTick } from '../../utils/audio';
 import { SEO } from '../../components/SEO';
@@ -20,11 +21,12 @@ import {
 } from '../../utils/editorialText';
 
 export function JourneyPage() {
-  const { appState, refreshFromBackend } = usePortfolio();
+  const { appState, refreshFromBackend, isHydrating } = usePortfolio();
   const navigate = useNavigate();
   const p = appState.profile || {};
   const ui = appState.uiLabels || {};
   const showLeetCodeCard = appState.settings?.showLeetCodeCard !== false;
+  const showHydrationSkeleton = useDelayedFlag(isHydrating, 180);
   const containerRef = useRef(null);
 
   // Interactive horizontal resizer state for LeetCode & Achievements panels
@@ -355,7 +357,9 @@ export function JourneyPage() {
                   <span>Achievements & Journey</span>
                 </h2>
                 <span className="text-sm font-mono text-slate-300 font-medium">
-                  {timelineMilestones.length} Verified Entries
+                  {timelineMilestones.length === 0 && isHydrating
+                    ? 'Syncing...'
+                    : `${timelineMilestones.length} Verified Entries`}
                 </span>
               </div>
 
@@ -364,6 +368,18 @@ export function JourneyPage() {
                 tabIndex={0}
                 aria-label="Achievements and journey timeline list"
               >
+                {timelineMilestones.length === 0 && showHydrationSkeleton ? (
+                  <div className="space-y-4 py-2" aria-label="Loading milestones">
+                    {[0, 1, 2].map((idx) => (
+                      <div key={idx} className="timeline-item animate-pulse space-y-2.5">
+                        <div className="timeline-dot" />
+                        <div className="h-4 w-36 rounded bg-white/10" />
+                        <div className="h-5 w-2/3 rounded bg-white/10" />
+                        <div className="h-4 w-full rounded bg-white/[0.05]" />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 {timelineMilestones.map((item, idx) => {
                   const cleanPhase = (item.phase || item.metaLabel || '').replace(/\s*·\s*Year\s*[\d–-]+/i, '').trim();
                   const showYear = item.yearBadge && !cleanPhase.toLowerCase().includes(String(item.yearBadge).toLowerCase());

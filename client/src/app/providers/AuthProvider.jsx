@@ -8,6 +8,7 @@ import {
   verifyPasswordResetOtp
 } from '../../services/api';
 import { usePortfolio } from './ThemeProvider';
+import { runOnIdle, cancelIdle } from '../../utils/idle';
 
 const AuthContext = createContext(null);
 
@@ -34,14 +35,19 @@ export function AuthProvider({ children }) {
   // Synchronize live CSRF token & cookie session on mount, tab changes, and focus
   useEffect(() => {
     let active = true;
+    let idleHandle = null;
+    const path = typeof window !== 'undefined' ? window.location.pathname : '';
+    const isAuthRoute = path.startsWith('/admin') || path.startsWith('/login');
 
     const syncAuthSession = async () => {
-      try {
-        const sessionProbe = await apiRequest('/api/auth/session').catch(() => null);
-        if (active && typeof sessionProbe?.emailRecoveryEnabled === 'boolean') {
-          setEmailRecoveryEnabled(sessionProbe.emailRecoveryEnabled);
-        }
-      } catch (_e) {}
+      if (isAuthRoute) {
+        try {
+          const sessionProbe = await apiRequest('/api/auth/session').catch(() => null);
+          if (active && typeof sessionProbe?.emailRecoveryEnabled === 'boolean') {
+            setEmailRecoveryEnabled(sessionProbe.emailRecoveryEnabled);
+          }
+        } catch (_e) {}
+      }
       const csrf = await refreshSessionFromServer();
       if (!active) return;
       if (csrf) {
@@ -52,7 +58,11 @@ export function AuthProvider({ children }) {
       }
     };
 
-    syncAuthSession();
+    if (isAuthRoute || session?.csrfToken) {
+      syncAuthSession();
+    } else {
+      idleHandle = runOnIdle(syncAuthSession, { timeout: 2500 });
+    }
 
     const handleUpdated = (e) => {
       if (e.detail?.session) {
@@ -84,6 +94,7 @@ export function AuthProvider({ children }) {
     window.addEventListener('argon-auth-expired', handleExpired);
     return () => {
       active = false;
+      cancelIdle(idleHandle);
       if (bc) bc.close();
       window.removeEventListener('argon-auth-updated', handleUpdated);
       window.removeEventListener('argon-auth-expired', handleExpired);
