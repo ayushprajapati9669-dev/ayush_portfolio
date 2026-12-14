@@ -8,6 +8,17 @@ const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 export function applyThemeTokensToRoot(settings = {}, targetRoot = typeof document !== 'undefined' ? document.documentElement : null) {
   if (!targetRoot || !settings || typeof settings !== 'object') return;
 
+  const setVar = (name, value) => {
+    if (targetRoot.style.getPropertyValue(name) !== value) {
+      targetRoot.style.setProperty(name, value);
+    }
+  };
+  const setAttr = (name, value) => {
+    if (targetRoot.getAttribute(name) !== value) {
+      targetRoot.setAttribute(name, value);
+    }
+  };
+
   if (settings.accentColor && HEX_COLOR_RE.test(settings.accentColor)) {
     const hex = settings.accentColor.trim();
     const normHex = hex.length === 4
@@ -18,57 +29,57 @@ export function applyThemeTokensToRoot(settings = {}, targetRoot = typeof docume
     const b = parseInt(normHex.slice(5, 7), 16);
     const rgb = `${r}, ${g}, ${b}`;
 
-    targetRoot.style.setProperty('--brand-color', normHex);
-    targetRoot.style.setProperty('--accent-primary', normHex);
-    targetRoot.style.setProperty('--gold', normHex);
-    targetRoot.style.setProperty('--gold-light', `color-mix(in srgb, ${normHex} 78%, white)`);
-    targetRoot.style.setProperty('--gold-border', `rgba(${rgb}, 0.25)`);
-    targetRoot.style.setProperty('--gold-glow', `rgba(${rgb}, 0.22)`);
-    targetRoot.style.setProperty('--border-gold', `rgba(${rgb}, 0.25)`);
-    targetRoot.style.setProperty('--border-focus', `rgba(${rgb}, 0.45)`);
-    targetRoot.style.setProperty('--accent-1', normHex);
-    targetRoot.style.setProperty('--accent-2', `color-mix(in srgb, ${normHex} 82%, white)`);
-    targetRoot.style.setProperty('--accent-glow', `rgba(${rgb}, 0.30)`);
-    targetRoot.style.setProperty('--brand-glow', `rgba(${rgb}, 0.35)`);
-    targetRoot.style.setProperty('--brand-cyan', normHex);
-    targetRoot.style.setProperty('--brand-cyan-glow', `rgba(${rgb}, 0.16)`);
-    targetRoot.style.setProperty('--vermilion', normHex);
-    targetRoot.style.setProperty('--cyanglow', normHex);
-    targetRoot.style.setProperty('--accent-cyan', normHex);
-    targetRoot.style.setProperty(
+    setVar('--brand-color', normHex);
+    setVar('--accent-primary', normHex);
+    setVar('--gold', normHex);
+    setVar('--gold-light', `color-mix(in srgb, ${normHex} 78%, white)`);
+    setVar('--gold-border', `rgba(${rgb}, 0.25)`);
+    setVar('--gold-glow', `rgba(${rgb}, 0.22)`);
+    setVar('--border-gold', `rgba(${rgb}, 0.25)`);
+    setVar('--border-focus', `rgba(${rgb}, 0.45)`);
+    setVar('--accent-1', normHex);
+    setVar('--accent-2', `color-mix(in srgb, ${normHex} 82%, white)`);
+    setVar('--accent-glow', `rgba(${rgb}, 0.30)`);
+    setVar('--brand-glow', `rgba(${rgb}, 0.35)`);
+    setVar('--brand-cyan', normHex);
+    setVar('--brand-cyan-glow', `rgba(${rgb}, 0.16)`);
+    setVar('--vermilion', normHex);
+    setVar('--cyanglow', normHex);
+    setVar('--accent-cyan', normHex);
+    setVar(
       '--gradient-primary',
       `linear-gradient(135deg, ${normHex} 0%, color-mix(in srgb, ${normHex} 75%, white) 100%)`
     );
   }
 
   if (settings.bgBase && HEX_COLOR_RE.test(settings.bgBase)) {
-    targetRoot.style.setProperty('--bg-base', settings.bgBase);
-    targetRoot.style.setProperty('--bg-obsidian', settings.bgBase);
-    targetRoot.style.setProperty('--bg-dark', settings.bgBase);
+    setVar('--bg-base', settings.bgBase);
+    setVar('--bg-obsidian', settings.bgBase);
+    setVar('--bg-dark', settings.bgBase);
   }
 
   if (settings.bgSurface && HEX_COLOR_RE.test(settings.bgSurface)) {
-    targetRoot.style.setProperty('--bg-surface', settings.bgSurface);
-    targetRoot.style.setProperty('--bg-panel', settings.bgSurface);
+    setVar('--bg-surface', settings.bgSurface);
+    setVar('--bg-panel', settings.bgSurface);
   }
 
   if (settings.fontHeading) {
-    targetRoot.style.setProperty('--font-heading', settings.fontHeading);
+    setVar('--font-heading', settings.fontHeading);
     if (!settings.fontHeading.toLowerCase().includes('plus jakarta sans')) {
-      targetRoot.style.setProperty('--font-display', settings.fontHeading);
-      targetRoot.style.setProperty('--font-editorial', settings.fontHeading);
+      setVar('--font-display', settings.fontHeading);
+      setVar('--font-editorial', settings.fontHeading);
     } else {
-      targetRoot.style.setProperty('--font-display', "'Cormorant Garamond', Georgia, serif");
-      targetRoot.style.setProperty('--font-editorial', "'Cormorant Garamond', Georgia, 'Times New Roman', serif");
+      setVar('--font-display', "'Cormorant Garamond', Georgia, serif");
+      setVar('--font-editorial', "'Cormorant Garamond', Georgia, 'Times New Roman', serif");
     }
   }
 
   if (settings.fontBody) {
-    targetRoot.style.setProperty('--font-sans', settings.fontBody);
+    setVar('--font-sans', settings.fontBody);
   }
 
   if (settings.themeMode) {
-    targetRoot.setAttribute('data-theme', settings.themeMode);
+    setAttr('data-theme', settings.themeMode);
   }
 
   const glowLevel = settings.glowIntensity || 'medium';
@@ -78,10 +89,10 @@ export function applyThemeTokensToRoot(settings = {}, targetRoot = typeof docume
     vibrant: { opacity: '1.00', blur: '32px', spread: '1.4', scale: '1.35' }
   };
   const activeGlow = glowMap[glowLevel] || glowMap.medium;
-  targetRoot.style.setProperty('--glow-opacity', activeGlow.opacity);
-  targetRoot.style.setProperty('--glow-blur', activeGlow.blur);
-  targetRoot.style.setProperty('--glow-spread', activeGlow.spread);
-  targetRoot.style.setProperty('--glow-intensity-scale', activeGlow.scale);
-  targetRoot.setAttribute('data-glow', glowLevel);
-  targetRoot.setAttribute('data-particles', settings.particlesEnabled !== false ? 'on' : 'off');
+  setVar('--glow-opacity', activeGlow.opacity);
+  setVar('--glow-blur', activeGlow.blur);
+  setVar('--glow-spread', activeGlow.spread);
+  setVar('--glow-intensity-scale', activeGlow.scale);
+  setAttr('data-glow', glowLevel);
+  setAttr('data-particles', settings.particlesEnabled !== false ? 'on' : 'off');
 }

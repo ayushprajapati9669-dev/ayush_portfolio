@@ -32,17 +32,15 @@
   background: transparent !important;
 }
 
-/* Subtle dot grid — very faint */
+/* Subtle dot grid — very faint static architectural dot layer */
 .liquid-bg::before,
 .aurora-bg::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
   background-size: 32px 32px;
-  opacity: 0.12;
-  -webkit-mask-image: radial-gradient(ellipse at 40% 35%, black 15%, transparent 70%);
-  mask-image: radial-gradient(ellipse at 40% 35%, black 15%, transparent 70%);
+  opacity: 0.08;
   pointer-events: none;
 }
 
@@ -110,6 +108,12 @@
     filter: none;
     will-change: auto;
   }
+  .aurora-blob,
+  .dusk-horizon-breath,
+  .cosmic-star {
+    animation: none !important;
+    will-change: auto !important;
+  }
 }
 
 .aurora-1 {
@@ -167,6 +171,7 @@
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
+  contain: strict;
 }
 
 .cosmic-star {
@@ -174,30 +179,43 @@
   border-radius: 50%;
   background: #ffffff;
   pointer-events: none;
+  contain: layout style;
 }
 
 .cosmic-star-gold {
   background: #f5d77f;
-  box-shadow: 0 0 6px rgba(245, 215, 127, 0.8);
 }
 
 .cosmic-star-diamond {
   background: #ffffff;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
 }
 
-.twinkle-1 { animation: starTwinkle1 4s ease-in-out infinite; }
-.twinkle-2 { animation: starTwinkle2 6s ease-in-out infinite; }
-.twinkle-3 { animation: starTwinkle3 5s ease-in-out infinite; }
+@media (max-width: 768px) {
+  .aurora-blob,
+  .dusk-horizon-breath {
+    animation: none !important;
+    will-change: auto !important;
+  }
+
+  .twinkle-1,
+  .twinkle-2,
+  .twinkle-3 {
+    animation: none !important;
+    opacity: 0.55;
+  }
+}
 
 /* 7. Noise Overlay */
 .bg-noise {
   position: fixed;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.015'/%3E%3C/svg%3E");
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+  background-size: 3px 3px;
   z-index: 1;
   pointer-events: none;
-  opacity: 0.4;
+  opacity: 0.32;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 /* ==========================================================================
@@ -226,23 +244,24 @@ span.scroll-write-container {
   margin-bottom: -0.12em;
 }
 
-/* Kinetic Word Token: 3D perspective slide-up + optical ink de-blur */
+/* Kinetic Word Token: GPU-composited slide-up reveal (zero per-word filter churn during scroll) */
 .scroll-write-token {
   display: inline-block;
   opacity: 0;
-  transform: translateY(115%) rotateX(-16deg);
+  transform: translate3d(0, 108%, 0);
   transform-origin: center bottom;
-  filter: blur(5px);
-  transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.68s cubic-bezier(0.16, 1, 0.3, 1),
-              filter 0.52s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform, filter;
+  transition: opacity 0.56s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-write-container:not(.is-revealed) .scroll-write-token {
+  will-change: opacity, transform;
 }
 
 .scroll-write-container.is-revealed .scroll-write-token {
   opacity: 1;
-  transform: translateY(0%) rotateX(0deg);
-  filter: blur(0px);
+  transform: translate3d(0, 0, 0);
+  will-change: auto;
 }
 
 /* Interactive Levitation on Hover */
@@ -399,8 +418,7 @@ span.scroll-write-container {
 .milestone-item,
 .about-card,
 .stat-card {
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease !important;
-  will-change: transform, box-shadow;
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.32s ease, background-color 0.32s ease, box-shadow 0.32s ease !important;
 }
 
 .project-card:hover,
@@ -409,6 +427,7 @@ span.scroll-write-container {
 .milestone-item:hover,
 .about-card:hover,
 .stat-card:hover {
+  will-change: transform;
   transform: translateY(-5px) !important;
   border-color: rgba(212, 175, 55, 0.38) !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(212, 175, 55, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
@@ -484,13 +503,32 @@ button.btn-outline:hover {
   display: none !important;
 }
 
-/* High-End Micro-Film Grain — Subtle Luxury Tactile Feel Without Washing Out Blacks */
-.bg-noise {
-  position: fixed !important;
-  inset: 0 !important;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.025'/%3E%3C/svg%3E") !important;
-  z-index: 1 !important;
-  pointer-events: none !important;
-  opacity: 0.14 !important;
-  mix-blend-mode: soft-light !important;
+/* Ambient Film Grain — Zero blend-mode readback or SVG filter rasterization */
+@media (min-width: 769px) {
+  .twinkle-1 { animation: starTwinkle1 4s ease-in-out infinite; }
+  .twinkle-2 { animation: starTwinkle2 6s ease-in-out infinite; }
+  .twinkle-3 { animation: starTwinkle3 5s ease-in-out infinite; }
+}
+
+/* Mobile GPU Rasterization Optimization: preserve dark obsidian surface without stacked 24-40px backdrop-blur shaders */
+@media (max-width: 768px) {
+  html body .about-page .about-card,
+  html body .project-card,
+  html body .cert-card,
+  html body .certificate-card,
+  html body .glass-card,
+  html body .stat-card,
+  html body .milestone-item,
+  html body .bento-bio-card,
+  html body .bento-focus-card,
+  html body .hero-announcement-capsule,
+  html body .hero-btn-secondary,
+  html body .projects-page .toolbar,
+  html body .projects-page .filter-btn,
+  html body .about-hero-badge,
+  html body .about-cta-card,
+  html body .about-page .about-journey-cta-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }

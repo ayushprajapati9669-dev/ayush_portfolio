@@ -75,7 +75,7 @@ const getGsap = async () => {
 };
 
 export function HomePage() {
-  const { appState, openResumeModal, showToast } = usePortfolio();
+  const { appState, isHydrating, openResumeModal, showToast } = usePortfolio();
   const lenis = useSmoothScroll();
   const navigate = useNavigate();
   const p = appState.profile || {};
@@ -113,9 +113,25 @@ export function HomePage() {
   useEffect(() => {
     const idleHandle = runOnIdle(checkPhotoFit, { timeout: 1500 });
     window.addEventListener('resize', checkPhotoFit);
+
+    // Pre-warm HomeBelowTheFold chunk silently on real pointer move/touch so fast scrolling never stalls on network
+    let prefetched = false;
+    const warmBelowFold = (e) => {
+      if (prefetched) return;
+      if (e && e.type === 'mousemove' && !(e.clientX > 0 || e.clientY > 0)) return;
+      prefetched = true;
+      import('./components/HomeBelowTheFold').catch(() => {});
+      window.removeEventListener('mousemove', warmBelowFold);
+      window.removeEventListener('touchstart', warmBelowFold);
+    };
+    window.addEventListener('mousemove', warmBelowFold, { passive: true });
+    window.addEventListener('touchstart', warmBelowFold, { passive: true, once: true });
+
     return () => {
       cancelIdle(idleHandle);
       window.removeEventListener('resize', checkPhotoFit);
+      window.removeEventListener('mousemove', warmBelowFold);
+      window.removeEventListener('touchstart', warmBelowFold);
     };
   }, []);
 
@@ -490,7 +506,11 @@ export function HomePage() {
         title="Portfolio Modules Recovered"
         message="Network constraints interrupted chunk delivery. Click below to retry loading."
       >
-        <LazyInView rootMargin="60px 0px" minHeight="1200px" forceLoad={forceBelowFold}>
+        <LazyInView
+          rootMargin="0px 0px -12% 0px"
+          minHeight="1200px"
+          forceLoad={forceBelowFold}
+        >
           <HomeBelowTheFold
             ui={ui}
             p={p}
@@ -500,6 +520,7 @@ export function HomePage() {
             allSkillItems={allSkillItems}
             certificates={certificates}
             milestoneCount={milestoneCount}
+            isHydrating={isHydrating}
             goTo={goTo}
             handleCardMouseMove={handleCardMouseMove}
             handleCardMouseLeave={handleCardMouseLeave}

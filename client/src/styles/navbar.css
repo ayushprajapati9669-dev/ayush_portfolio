@@ -171,8 +171,8 @@ body.has-admin-sidebar .notif-btn:hover .fa-bell {
   align-items: center;
   justify-content: space-between;
   background: rgba(10, 10, 10, 0.8) !important;
-  backdrop-filter: blur(30px) saturate(200%);
-  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-radius: 58px;
   padding: 6px 14px 6px 18px;
   transform-style: preserve-3d;
@@ -435,8 +435,6 @@ body.has-admin-sidebar .notif-btn:hover .fa-bell {
   width: 350px;
   max-height: 450px;
   background: rgba(12, 17, 23, 0.97);
-  backdrop-filter: blur(40px) saturate(200%);
-  -webkit-backdrop-filter: blur(40px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 25px rgba(212, 175, 55, 0.08);
@@ -1372,9 +1370,9 @@ a.btn-primary:hover {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  background: rgba(10, 12, 16, 0.8) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  background: rgba(10, 12, 16, 0.85) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
   border-radius: 9999px !important;
   padding: 5px 8px 5px 14px !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -1432,8 +1430,6 @@ a.btn-primary:hover {
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 9999px !important;
   padding: 3px 5px !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
   gap: 2px !important;
   z-index: 2 !important;
 }
@@ -1631,9 +1627,9 @@ a.btn-primary:hover {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 12px !important;
-  background: rgba(10, 12, 16, 0.85) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  background: rgba(10, 12, 16, 0.88) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: 9999px !important;
   padding: 5px 8px 5px 14px !important;
@@ -1703,8 +1699,6 @@ a.btn-primary:hover {
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 9999px !important;
   padding: 3px 5px !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
   gap: 2px !important;
   z-index: 2 !important;
 }
@@ -1972,9 +1966,9 @@ a.btn-primary:hover {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    background: rgba(9, 10, 15, 0.88) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    background: rgba(9, 10, 15, 0.92) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
     border: 1px solid rgba(223, 183, 64, 0.22) !important;
     border-radius: 9999px !important;
     box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.85), 0 0 18px rgba(223, 183, 64, 0.12) !important;
@@ -2165,8 +2159,6 @@ a.btn-primary:hover {
     box-shadow: 0 25px 60px rgba(0, 0, 0, 0.95), 0 0 30px rgba(212, 175, 55, 0.15) !important;
     border: 1px solid rgba(212, 175, 55, 0.3) !important;
     background: rgba(10, 14, 22, 0.98) !important;
-    backdrop-filter: blur(30px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
     z-index: 100000 !important;
     transform: none !important;
     opacity: 0;
@@ -2433,8 +2425,6 @@ a.btn-primary:hover {
   inset: 0;
   z-index: 99998;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.35s ease, visibility 0s 0.35s;
@@ -2443,6 +2433,8 @@ a.btn-primary:hover {
 .mobile-menu-backdrop.show {
   opacity: 1;
   visibility: visible;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   transition: opacity 0.35s ease;
 }
 
@@ -2460,7 +2452,6 @@ a.btn-primary:hover {
   display: flex !important;
   flex-direction: column !important;
   touch-action: pan-y;
-  will-change: transform;
   padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) 20px !important;
   background:
     radial-gradient(110% 40% at 100% 0%, rgba(223, 183, 64, 0.12), transparent 70%),

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import '../../../styles/components/home-below-the-fold.css';
 import { LazyInView } from '../../../components/common/LazyInView';
 import { TiltCard } from '../../../components/ui/TiltCard';
+import { prefetchRoute } from '../../../utils/routePrefetch';
 import {
   formatEditorialString,
   DEFAULT_HOME_INTRO_EYEBROW,
@@ -32,6 +33,7 @@ export function HomeBelowTheFold({
   allSkillItems = [],
   certificates = [],
   milestoneCount = 0,
+  isHydrating = false,
   goTo,
   handleCardMouseMove,
   handleCardMouseLeave,
@@ -155,9 +157,6 @@ export function HomeBelowTheFold({
       }, foldRef);
 
       ScrollTrigger.refresh();
-      refreshTimer = setTimeout(() => {
-        if (!cancelled && ScrollTrigger) ScrollTrigger.refresh();
-      }, 500);
     }).catch(() => {});
 
     return () => {
@@ -207,7 +206,7 @@ export function HomeBelowTheFold({
             <div className="absolute bottom-3 right-4 z-10 font-mono text-xs text-slate-400 pointer-events-none">
               {isTouchDevice ? 'Touch to ripple' : 'Hover to ripple'}
             </div>
-            <LazyInView rootMargin="80px 0px" minHeight="270px" className="absolute inset-0">
+            <LazyInView rootMargin="100px 0px" minHeight="270px" className="absolute inset-0">
               <InteractiveMeshWave className="absolute inset-0" />
             </LazyInView>
           </div>
@@ -220,9 +219,18 @@ export function HomeBelowTheFold({
             onMouseLeave={handleCardMouseLeave}
           >
             <div className="space-y-4">
-              {(p.aboutBio || []).map((para, i) => (
-                <p key={i} className="text-sm sm:text-base leading-relaxed">{para}</p>
-              ))}
+              {(!p.aboutBio || p.aboutBio.length === 0) && isHydrating ? (
+                <div className="space-y-3 animate-pulse" aria-label="Loading biography">
+                  <div className="h-4 w-full rounded bg-white/10" />
+                  <div className="h-4 w-11/12 rounded bg-white/[0.07]" />
+                  <div className="h-4 w-4/5 rounded bg-white/[0.06]" />
+                  <div className="h-4 w-5/6 rounded bg-white/[0.05] pt-2" />
+                </div>
+              ) : (
+                (p.aboutBio || []).map((para, i) => (
+                  <p key={i} className="text-sm sm:text-base leading-relaxed">{para}</p>
+                ))
+              )}
             </div>
             <div className="pt-4 border-t hairline-border flex flex-wrap items-center gap-2.5 text-xs font-mono">
               <a
@@ -245,7 +253,7 @@ export function HomeBelowTheFold({
           </TiltCard>
 
           <div className="order-2 lg:order-2 lg:col-span-6 flex items-stretch">
-            <LazyInView rootMargin="80px 0px" minHeight="240px" className="h-full w-full">
+            <LazyInView rootMargin="120px 0px" minHeight="240px" className="h-full w-full">
               <CinematicParticleCard className="h-full min-h-[240px] sm:min-h-[300px] lg:min-h-[380px]" />
             </LazyInView>
           </div>
@@ -257,17 +265,26 @@ export function HomeBelowTheFold({
         <div className="pointer-events-none absolute inset-y-0 left-0 w-20 bg-gradient-to-r from-[#07090e] to-transparent z-10" />
         <div className="pointer-events-none absolute inset-y-0 right-0 w-20 bg-gradient-to-l from-[#07090e] to-transparent z-10" />
         <div className="animate-marquee flex items-center gap-6 whitespace-nowrap">
-          {[...coreTechList, ...coreTechList].map((tech, idx) => (
-            <div
-              key={idx}
-              className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/[0.03] border border-white/10 hover:border-amber-400/40 hover:bg-white/[0.07] transition-all shrink-0 cursor-default group"
-            >
-              <TechLogo name={tech.name} className="w-4 h-4 group-hover:scale-110 transition-transform" />
-              <span className="font-mono text-xs text-white/85 font-medium tracking-wide">
-                {tech.label}
-              </span>
-            </div>
-          ))}
+          {coreTechList.length === 0 && isHydrating ? (
+            [0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+              <div
+                key={idx}
+                className="h-8 w-28 rounded-full bg-white/[0.04] border border-white/10 animate-pulse shrink-0"
+              />
+            ))
+          ) : (
+            [...coreTechList, ...coreTechList].map((tech, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/[0.03] border border-white/10 hover:border-amber-400/40 hover:bg-white/[0.07] transition-all shrink-0 cursor-default group"
+              >
+                <TechLogo name={tech.name} className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                <span className="font-mono text-xs text-white/85 font-medium tracking-wide">
+                  {tech.label}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
@@ -293,6 +310,8 @@ export function HomeBelowTheFold({
           {/* Button 1: See My Projects */}
           <button
             type="button"
+            onMouseEnter={() => prefetchRoute('/projects')}
+            onFocus={() => prefetchRoute('/projects')}
             onClick={() => goTo('/projects')}
             className="home-nav-executive-btn btn-projects group"
             title="Explore all production engineering projects"
@@ -332,6 +351,8 @@ export function HomeBelowTheFold({
           {/* Button 2: See My Skills */}
           <button
             type="button"
+            onMouseEnter={() => prefetchRoute('/skills')}
+            onFocus={() => prefetchRoute('/skills')}
             onClick={() => goTo('/skills')}
             className="home-nav-executive-btn btn-skills group"
             title="Explore full interactive skills matrix"
@@ -378,6 +399,8 @@ export function HomeBelowTheFold({
           {/* Button 3: See My Certificates */}
           <button
             type="button"
+            onMouseEnter={() => prefetchRoute('/certificates')}
+            onFocus={() => prefetchRoute('/certificates')}
             onClick={() => goTo('/certificates')}
             className="home-nav-executive-btn btn-certs group"
             title="Inspect verified credentials and accreditations"
@@ -416,6 +439,8 @@ export function HomeBelowTheFold({
           {/* Button 4: My Journey */}
           <button
             type="button"
+            onMouseEnter={() => prefetchRoute('/journey')}
+            onFocus={() => prefetchRoute('/journey')}
             onClick={() => goTo('/journey')}
             className="home-nav-executive-btn btn-journey group"
             title="Discover milestones and algorithmic achievements"

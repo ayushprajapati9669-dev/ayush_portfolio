@@ -59,6 +59,7 @@ export function BackgroundLayers() {
   const birdsWrapRef = useRef(null);
   const goldGlowRef = useRef(null);
   const scrollProgressRef = useRef(0);
+  const lastBroadcastProgressRef = useRef(-1);
 
   // Defer WebGL Three.js scene & mobile landscape photo until post-LCP idle / interaction
   useEffect(() => {
@@ -72,28 +73,38 @@ export function BackgroundLayers() {
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isMobile = window.innerWidth < 768;
 
+    let mounted = true;
+    let fxTimer = null;
+    let fxIdle = null;
     let landscapeIdle = null;
+
     if (!isMobile) {
       setShowLandscape(true);
     } else {
-      landscapeIdle = runOnIdle(() => setShowLandscape(true), { timeout: 1200 });
+      landscapeIdle = setTimeout(() => {
+        if (mounted) setShowLandscape(true);
+      }, 9500);
     }
 
     if (reduceMotion) {
       setShow3dFx(false);
       return () => {
-        cancelIdle(landscapeIdle);
+        mounted = false;
+        clearTimeout(landscapeIdle);
       };
     }
-
-    let mounted = true;
-    let fxTimer = null;
-    let fxIdle = null;
 
     const activateFx = () => {
       if (!mounted) return;
       setShow3dFx(true);
+      setShowLandscape(true);
+      clearTimeout(landscapeIdle);
       cleanupListeners();
+    };
+
+    const activateFxOnRealMove = (e) => {
+      if (e && !(e.clientX > 0 || e.clientY > 0)) return;
+      activateFx();
     };
 
     const cleanupListeners = () => {
@@ -101,6 +112,7 @@ export function BackgroundLayers() {
       window.removeEventListener('pointerdown', activateFx);
       window.removeEventListener('touchstart', activateFx);
       window.removeEventListener('keydown', activateFx);
+      window.removeEventListener('mousemove', activateFxOnRealMove);
     };
 
     window.addEventListener('scroll', activateFx, { passive: true, once: true });
@@ -108,21 +120,20 @@ export function BackgroundLayers() {
     window.addEventListener('touchstart', activateFx, { passive: true, once: true });
     window.addEventListener('keydown', activateFx, { passive: true, once: true });
 
-    // On desktop, activate 3D Twilight Birds immediately on first pointer move or well after initial paint; on mobile load strictly on engagement
+    // On desktop, activate 3D Twilight Birds immediately on first real pointer move or well after initial paint; on mobile load strictly on engagement
     if (!isMobile) {
-      window.addEventListener('mousemove', activateFx, { passive: true, once: true });
+      window.addEventListener('mousemove', activateFxOnRealMove, { passive: true });
       fxTimer = setTimeout(() => {
         fxIdle = runOnIdle(activateFx, { timeout: 2500 });
-      }, 11000);
+      }, 13000);
     }
 
     return () => {
       mounted = false;
       clearTimeout(fxTimer);
       cancelIdle(fxIdle);
-      cancelIdle(landscapeIdle);
+      clearTimeout(landscapeIdle);
       cleanupListeners();
-      window.removeEventListener('mousemove', activateFx);
     };
   }, [isAdmin]);
 
@@ -150,6 +161,15 @@ export function BackgroundLayers() {
       }
       if (goldGlowRef.current) {
         goldGlowRef.current.style.opacity = String(Math.max(0, 1 - clamped * 3.2));
+      }
+      if (
+        typeof window !== 'undefined' &&
+        (Math.abs(clamped - lastBroadcastProgressRef.current) >= 0.02 ||
+          (clamped >= 0.35 && lastBroadcastProgressRef.current < 0.35) ||
+          (clamped < 0.35 && lastBroadcastProgressRef.current >= 0.35))
+      ) {
+        lastBroadcastProgressRef.current = clamped;
+        window.dispatchEvent(new CustomEvent('argon-bg-scroll', { detail: clamped }));
       }
     };
 
@@ -199,6 +219,7 @@ export function BackgroundLayers() {
       {!isAdmin && (
         <div
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+          style={{ contain: 'layout style paint' }}
           aria-hidden="true"
         >
           {/* Layer 0: Base Ambient Twilight Deep Obsidian Sky Canvas */}
@@ -230,7 +251,6 @@ export function BackgroundLayers() {
                 className="w-full h-full object-cover object-bottom will-change-transform"
                 style={{
                   transform: 'translate3d(0, 0px, 0) scale(1.02)',
-                  filter: 'contrast(112%) brightness(92%) saturate(108%)',
                   opacity: isHome ? 0.92 : 0.16
                 }}
                 loading="lazy"

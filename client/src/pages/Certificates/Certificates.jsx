@@ -3,6 +3,7 @@ import '../../styles/pages/certificates.css';
 import { createPortal } from 'react-dom';
 import { getGsap } from '../../utils/lazyGsap';
 import { usePortfolio } from '../../app/providers/ThemeProvider';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { CertificateCard } from '../../components/projects/CertificateCard';
 import { CertificateDocumentStage } from '../../components/ui/CertificateDocumentStage';
 import { resolveCertificateMedia } from '../../utils/certificateMedia';
@@ -28,12 +29,13 @@ export const isCanonicalPublishedCertificate = (c) => {
 };
 
 export function CertificatesPage() {
-  const { appState } = usePortfolio();
+  const { appState, isHydrating } = usePortfolio();
   const ui = appState.uiLabels || {};
 
   // Public certificates must come only from verified, accredited, published CMS data (zero fake fallbacks or dummy data)
   const cmsCerts = (appState.certificates || []).filter(isCanonicalPublishedCertificate);
   const certList = cmsCerts;
+  const showHydrationSkeleton = useDelayedFlag(isHydrating && certList.length === 0, 180);
 
   const containerRef = useRef(null);
 
@@ -298,8 +300,28 @@ export function CertificatesPage() {
         </ScrollWriteText>
       </div>
 
-      {/* Dynamic Masonry Grid or Honest Empty State */}
-      {certList.length === 0 ? (
+      {/* Dynamic Masonry Grid, Cold-Start Hydration Skeleton, or Honest Empty State */}
+      {certList.length === 0 && isHydrating ? (
+        showHydrationSkeleton ? (
+          <div className="cert-grid" aria-label="Loading verified certificates">
+            {[0, 1, 2].map((skeletonIdx) => (
+              <div
+                key={skeletonIdx}
+                className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 space-y-4 animate-pulse min-h-[300px] flex flex-col justify-between"
+              >
+                <div className="space-y-4">
+                  <div className="h-40 w-full rounded-2xl bg-white/[0.06]" />
+                  <div className="h-5 w-3/4 rounded-lg bg-white/10" />
+                  <div className="h-4 w-1/2 rounded bg-white/[0.05]" />
+                </div>
+                <div className="h-8 w-32 rounded-full bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="cert-grid min-h-[300px]" aria-hidden="true" />
+        )
+      ) : certList.length === 0 ? (
         <div className="cert-empty-state max-w-xl mx-auto text-center py-16 px-6 my-10 rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-xl">
           <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl shadow-lg shadow-yellow-500/5">
             <svg

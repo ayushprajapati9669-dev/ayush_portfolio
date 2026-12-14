@@ -70,38 +70,39 @@ export function SmoothScrollProvider({ children }) {
       return;
     }
 
-    // Defer Lenis + GSAP + ScrollTrigger dynamic bundle until user interaction or post-LCP idle
+    // Defer Lenis dynamic bundle until scroll/interaction or post-LCP idle; decouple from eager GSAP/ScrollTrigger boot
     let cancelled = false;
     let activated = false;
-    let onGsapTicker = null;
-    let removeTicker = null;
+    let rafId = null;
     let idleTimer = null;
+
+    let pointerMoves = 0;
+    const handleMouseMove = (e) => {
+      if (!e || (e.clientX <= 0 && e.clientY <= 0)) return;
+      import('lenis').catch(() => {});
+      pointerMoves += 1;
+      if (pointerMoves >= 2) {
+        initSmoothScroll();
+      }
+    };
 
     const initSmoothScroll = () => {
       if (activated || cancelled) return;
       activated = true;
       cleanupActivationListeners();
 
-      Promise.all([import('lenis'), import('gsap'), import('gsap/ScrollTrigger')]).then(([lenisMod, gsapMod, stMod]) => {
+      import('lenis').then((lenisMod) => {
         if (cancelled) return;
         const LenisClass = lenisMod.default || lenisMod;
-        const gsap = gsapMod.default || gsapMod;
-        const { ScrollTrigger } = stMod;
-        try {
-          gsap.registerPlugin(ScrollTrigger);
-        } catch (_e) {}
-        if (typeof window !== 'undefined') {
-          window.gsap = gsap;
-          window.ScrollTrigger = ScrollTrigger;
-        }
 
         const lenis = new LenisClass({
-          duration: 1.2,
+          lerp: 0.11,
+          duration: 1.0,
           easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
           orientation: 'vertical',
           gestureOrientation: 'vertical',
           smoothWheel: true,
-          wheelMultiplier: 0.95,
+          wheelMultiplier: 1.0,
           touchMultiplier: 1.5,
           infinite: false,
           autoRaf: false,
@@ -123,29 +124,31 @@ export function SmoothScrollProvider({ children }) {
         if (typeof window !== 'undefined') window.__lenis = lenis;
 
         lenis.on('scroll', (e) => {
-          ScrollTrigger.update();
           if (typeof window !== 'undefined') {
+            window.ScrollTrigger?.update?.();
             window.dispatchEvent(new CustomEvent('lenis-scroll', { detail: e }));
           }
         });
-        onGsapTicker = (time) => {
-          lenis.raf(time * 1000);
+
+        const raf = (time) => {
+          if (cancelled) return;
+          lenis.raf(time);
+          rafId = window.requestAnimationFrame(raf);
         };
-        gsap.ticker.add(onGsapTicker);
-        removeTicker = () => {
-          if (onGsapTicker) gsap.ticker.remove(onGsapTicker);
-        };
+        rafId = window.requestAnimationFrame(raf);
       });
     };
 
     const cleanupActivationListeners = () => {
       if (typeof window === 'undefined') return;
+      window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('wheel', initSmoothScroll);
       window.removeEventListener('scroll', initSmoothScroll);
       window.removeEventListener('pointerdown', initSmoothScroll);
       window.removeEventListener('keydown', initSmoothScroll);
     };
 
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
     window.addEventListener('wheel', initSmoothScroll, { passive: true, once: true });
     window.addEventListener('scroll', initSmoothScroll, { passive: true, once: true });
     window.addEventListener('pointerdown', initSmoothScroll, { passive: true, once: true });
@@ -157,7 +160,7 @@ export function SmoothScrollProvider({ children }) {
       cancelled = true;
       clearTimeout(idleTimer);
       cleanupActivationListeners();
-      if (removeTicker) removeTicker();
+      if (rafId) window.cancelAnimationFrame(rafId);
       if (typeof window !== 'undefined' && window.__lenis === lenisRef.current) window.__lenis = null;
       if (lenisRef.current) {
         lenisRef.current.destroy();

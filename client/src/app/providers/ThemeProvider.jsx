@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { getDefaultPortfolioState, STORAGE_KEY, SESSION_KEY } from '../../services/defaultPortfolioState';
 import { apiRequest, resolveMediaUrl, syncStateToMongoBackend } from '../../services/api';
 import { applyThemeTokensToRoot } from '../../utils/themeTokens';
@@ -33,14 +33,13 @@ function isDeepEqual(a, b) {
   return true;
 }
 
-export function ThemeProvider({ children }) {
-  const [appState, setAppState] = useState(() => {
-    const defaults = getDefaultPortfolioState();
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw);
-      if (!parsed.profile) return defaults;
+function loadInitialPortfolioState() {
+  const defaults = getDefaultPortfolioState();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { state: defaults, fromCache: false };
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.profile) return { state: defaults, fromCache: false };
       // Auto-purge deleted local asset refs, legacy stand-in images, and bloated base64 resumes from client localStorage
       const verifiedPortraitUrl = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796497360/dlkznkc2tzfhjyimtrcs.webp';
       const verifiedResumeUrl = 'https://res.cloudinary.com/drbehqnnv/image/upload/v1796208013/nxpjpjapizzcl3xh6qs9.pdf';
@@ -141,24 +140,34 @@ export function ThemeProvider({ children }) {
         } catch (_e) {}
       }
       return {
-        ...defaults,
-        ...parsed,
-        projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
-        skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : defaults.skills,
-        certificates: Array.isArray(parsed.certificates) ? parsed.certificates : defaults.certificates,
-        uiLabels: { ...defaults.uiLabels, ...(parsed.uiLabels || {}) },
-        settings: { ...defaults.settings, ...(parsed.settings || {}) }
+        state: {
+          ...defaults,
+          ...parsed,
+          projects: Array.isArray(parsed.projects) ? parsed.projects : defaults.projects,
+          skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : defaults.skills,
+          certificates: Array.isArray(parsed.certificates) ? parsed.certificates : defaults.certificates,
+          uiLabels: { ...defaults.uiLabels, ...(parsed.uiLabels || {}) },
+          settings: { ...defaults.settings, ...(parsed.settings || {}) }
+        },
+        fromCache: true
       };
     } catch (_err) {
-      return defaults;
+      return { state: defaults, fromCache: false };
     }
-  });
+}
+
+export function ThemeProvider({ children }) {
+  const [initialBootstrap] = useState(() => loadInitialPortfolioState());
+  const [appState, setAppState] = useState(initialBootstrap.state);
+  const [hasHydrated, setHasHydrated] = useState(initialBootstrap.fromCache);
 
   const [toastData, setToastData] = useState(null);
   const [confirmState, setConfirmState] = useState({ open: false, title: '', desc: '', onConfirm: null, confirmText: '' });
   const [resumeModalOpen, setResumeModalOpen] = useState(false);
   const [activeCertLightbox, setActiveCertLightbox] = useState(null);
   const latestRequestIdRef = useRef(0);
+  const inFlightRefreshRef = useRef(null);
+  const lastFetchedAtRef = useRef(0);
 
   const showToast = useCallback((msg, type = null) => {
     if (!msg) {
@@ -210,9 +219,18 @@ export function ThemeProvider({ children }) {
   }, [appState.settings]);
 
   // Primary loader & revalidator from backend (authoritative admin bootstrap on /admin when signed in, public bootstrap otherwise)
-  const refreshFromBackend = useCallback(({ admin = false } = {}) => {
-    const requestId = ++latestRequestIdRef.current;
+  const refreshFromBackend = useCallback(({ admin = false, force = false } = {}) => {
     const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+    const shouldForce = Boolean(force || admin);
+    const now = Date.now();
+    if (!shouldForce && inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+    if (!shouldForce && lastFetchedAtRef.current > 0 && now - lastFetchedAtRef.current < 20000) {
+      return Promise.resolve(null);
+    }
+
+    const requestId = ++latestRequestIdRef.current;
     let hasSession = false;
     try {
       const rawSession = sessionStorage.getItem(SESSION_KEY);
@@ -229,8 +247,9 @@ export function ThemeProvider({ children }) {
         )
       : apiRequest('/api/public/bootstrap').then((data) => ({ data, isAdminData: false }));
 
-    return fetchPromise
+    const wrappedPromise = fetchPromise
       .then(({ data: res, isAdminData }) => {
+        lastFetchedAtRef.current = Date.now();
         if (requestId !== latestRequestIdRef.current) {
           return null;
         }
@@ -284,14 +303,23 @@ export function ThemeProvider({ children }) {
       })
       .catch(() => {
         // Fallback to offline cache
+      })
+      .finally(() => {
+        setHasHydrated((prev) => (prev ? prev : true));
+        if (inFlightRefreshRef.current === wrappedPromise) {
+          inFlightRefreshRef.current = null;
+        }
       });
+
+    inFlightRefreshRef.current = wrappedPromise;
+    return wrappedPromise;
   }, []);
 
   // Revalidate immediately on idle after first mount (non-blocking for LCP, removes multi-second stale cache delay)
   useEffect(() => {
     const idleHandle = runOnIdle(() => {
-      refreshFromBackend();
-    }, { timeout: 120 });
+      refreshFromBackend({ force: true });
+    }, { timeout: 80 });
 
     return () => {
       cancelIdle(idleHandle);
@@ -306,7 +334,7 @@ export function ThemeProvider({ children }) {
         bc = new BroadcastChannel('argon_portfolio_channel');
         bc.onmessage = (event) => {
           if (event.data?.type === 'PORTFOLIO_STATE_UPDATED') {
-            refreshFromBackend();
+            refreshFromBackend({ force: true });
           }
         };
       } catch (_e) {}
@@ -314,7 +342,7 @@ export function ThemeProvider({ children }) {
 
     const handleStorageChange = (e) => {
       if (e.key === 'portfolio_last_synced') {
-        refreshFromBackend();
+        refreshFromBackend({ force: true });
       }
     };
 
@@ -452,28 +480,54 @@ export function ThemeProvider({ children }) {
     setActiveCertLightbox(null);
   }, []);
 
+  const openResumeModal = useCallback(() => setResumeModalOpen(true), []);
+  const closeResumeModal = useCallback(() => setResumeModalOpen(false), []);
+
+  const contextValue = useMemo(
+    () => ({
+      appState,
+      isHydrating: !hasHydrated,
+      hasHydrated,
+      updateAppState,
+      refreshFromBackend,
+      toastData,
+      showToast,
+      hideToast,
+      confirmState,
+      openConfirmModal,
+      closeConfirmModal,
+      resumeModalOpen,
+      openResumeModal,
+      closeResumeModal,
+      downloadOrPrintResume,
+      activeCertLightbox,
+      setActiveCertLightbox,
+      openCertificateLightbox,
+      closeCertificateLightbox
+    }),
+    [
+      appState,
+      hasHydrated,
+      updateAppState,
+      refreshFromBackend,
+      toastData,
+      showToast,
+      hideToast,
+      confirmState,
+      openConfirmModal,
+      closeConfirmModal,
+      resumeModalOpen,
+      openResumeModal,
+      closeResumeModal,
+      downloadOrPrintResume,
+      activeCertLightbox,
+      openCertificateLightbox,
+      closeCertificateLightbox
+    ]
+  );
+
   return (
-    <PortfolioContext.Provider
-      value={{
-        appState,
-        updateAppState,
-        refreshFromBackend,
-        toastData,
-        showToast,
-        hideToast,
-        confirmState,
-        openConfirmModal,
-        closeConfirmModal,
-        resumeModalOpen,
-        openResumeModal: () => setResumeModalOpen(true),
-        closeResumeModal: () => setResumeModalOpen(false),
-        downloadOrPrintResume,
-        activeCertLightbox,
-        setActiveCertLightbox,
-        openCertificateLightbox,
-        closeCertificateLightbox
-      }}
-    >
+    <PortfolioContext.Provider value={contextValue}>
       {children}
     </PortfolioContext.Provider>
   );

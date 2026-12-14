@@ -1294,19 +1294,9 @@
     width: 270px !important;
     height: 270px !important;
     opacity: 0.55 !important;
-    filter: blur(40px) !important;
-    animation: heroAuraBreathMobile 7s ease-in-out infinite alternate !important;
-  }
-
-  @keyframes heroAuraBreathMobile {
-    0% {
-      transform: translateX(50%) scale(0.94);
-      opacity: 0.45;
-    }
-    100% {
-      transform: translateX(50%) scale(1.08);
-      opacity: 0.7;
-    }
+    filter: none !important;
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.22) 0%, rgba(212, 175, 55, 0.06) 45%, transparent 72%) !important;
+    animation: none !important;
   }
 
   .hero-photo-container {
@@ -1357,7 +1347,7 @@
     max-width: 80%;
     width: auto;
     object-fit: contain;
-    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.7));
+    filter: none;
     -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 96%);
     mask-image: linear-gradient(to bottom, #000 62%, transparent 96%);
     opacity: 0.76;

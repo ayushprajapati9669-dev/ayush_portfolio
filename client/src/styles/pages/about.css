@@ -73,7 +73,12 @@
 .char {
   display: inline-block !important;
   transform-origin: bottom center !important;
-  will-change: transform, opacity !important;
+}
+
+@media (min-width: 768px) {
+  .char {
+    will-change: transform, opacity !important;
+  }
 }
 
 .gold-text .char {

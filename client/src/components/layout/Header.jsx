@@ -9,6 +9,7 @@ import { useScrollLock } from '../../utils/scrollLock';
 import { useFocusTrap } from '../../utils/focusTrap';
 import { runOnIdle, cancelIdle } from '../../utils/idle';
 import { extractHeroTagline, normalizeDisplayName } from '../../utils/editorialText';
+import { prefetchRoute } from '../../utils/routePrefetch';
 
 const CommandPalette = React.lazy(() =>
   import('../ui/CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -893,7 +894,9 @@ export function Header() {
                   onMouseEnter={(e) => {
                     playTick();
                     updatePill(e.currentTarget);
+                    prefetchRoute(item.path);
                   }}
+                  onFocus={() => prefetchRoute(item.path)}
                   onMouseLeave={() => updatePill()}
                 >
                   {({ isActive }) => (
@@ -1213,6 +1216,8 @@ export function Header() {
                     to="/contact"
                     className="btn-primary nav-talk-btn"
                     onClick={() => playTick()}
+                    onMouseEnter={() => prefetchRoute('/contact')}
+                    onFocus={() => prefetchRoute('/contact')}
                   >
                     <span>{ui.hireConnect || ui.navCta || "Let's talk"}</span>
                     <span style={{ fontSize: '12px', marginLeft: '4px' }} aria-hidden="true">↗</span>
@@ -1338,6 +1343,8 @@ export function Header() {
                       to={item.path}
                       end={item.path === '/'}
                       className={({ isActive }) => (isActive ? 'active' : '')}
+                      onTouchStart={() => prefetchRoute(item.path)}
+                      onFocus={() => prefetchRoute(item.path)}
                       onClick={() => {
                         playTick();
                         setMobileMenuOpen(false);
